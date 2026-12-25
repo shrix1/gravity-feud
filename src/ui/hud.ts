@@ -416,8 +416,8 @@ class View {
       case 'trickFail':
         return this.feedRow('Trick lost', '', 'bad');
       case 'land':
-        if (byMe && e.quality === 'perfect' && e.airTime > 0.5) this.feedRow('Perfect landing', '', 'perf', 1.6);
-        else if (byMe && e.quality === 'sketchy' && e.airTime > 0.5) this.feedRow('Sketchy', '', 'dim', 1.1);
+        if (byMe && e.quality === 'perfect' && e.airTime > 0.8) this.feedRow('Perfect landing', '', 'perf', 1.6);
+        else if (byMe && e.quality === 'sketchy' && e.airTime > 0.7) this.feedRow('Sketchy', '', 'dim', 1.1);
         return;
       case 'hit':
         if (byMe) e.down ? this.shout('You decked', who || 'a rider', 'won') : this.say(`${WEAPON_NAMES[e.weapon]} on ${who || 'a rider'}`);

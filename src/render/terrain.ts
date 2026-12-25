@@ -443,21 +443,19 @@ export class Terrain {
   /** Valley and mountains around the course, one coarse mesh. */
   addFar(maps: GroundMaps, L: GroundLayers, look: FarLook, sky?: Sky) {
     const f = maps.far;
-    const level = sky ? (f.lake ?? -1e9) : -1e9;
+    const { hf } = this.w;
+    const wet = !!sky && f.lake !== undefined && !!f.deep;
     const pos = new Float32Array(f.nx * f.nz * 3);
-    // metres of water above the ground
-    const deep = new Float32Array(f.nx * f.nz);
     for (let j = 0; j < f.nz; j++)
       for (let i = 0; i < f.nx; i++) {
         const k = j * f.nx + i;
-        pos.set([f.x0 + i * f.cell, Math.max(f.h[k], level), f.z0 + j * f.cell], k * 3);
-        deep[k] = Math.max(-40, level - f.h[k]);
+        // the lake is flat, whatever the ground below it does
+        pos.set([f.x0 + i * f.cell, wet && f.deep![k] > 0 ? f.lake! : f.h[k], f.z0 + j * f.cell], k * 3);
       }
     // in squares, so that what lies behind the camera costs nothing
     const SQ = 64;
     const blocks = new Map<number, number[]>();
     const all: number[] = [];
-    const { hf } = this.w;
     for (let j = 0; j < f.nz - 1; j++)
       for (let i = 0; i < f.nx - 1; i++) {
         const x = f.x0 + i * f.cell;
@@ -473,7 +471,7 @@ export class Terrain {
       }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    g.setAttribute('deep', new THREE.BufferAttribute(deep, 1));
+    g.setAttribute('deep', new THREE.BufferAttribute(f.deep ?? new Float32Array(f.nx * f.nz).fill(-40), 1));
     g.setIndex(all);
     g.computeVertexNormals();
     const m = new THREE.MeshStandardNodeMaterial({ metalness: 0, roughness: 0.95 });
@@ -486,7 +484,7 @@ export class Terrain {
       const q = farColour(L, look, p, n);
       gN.assign(q.normal);
       glow.assign(T.vec3(0));
-      if (level < -1e8) return q.colour;
+      if (!wet) return q.colour;
       const c = q.colour.toVar();
       const deep = T.attribute('deep', 'float').toVar();
       // everything about water is worked out only where there is some

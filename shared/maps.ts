@@ -11,7 +11,7 @@ export interface GroundMaps {
   trail: Uint8Array;
   /** 1 m grid, RGBA8: canopy, grass cover, moss/litter mix, burnt */
   cover: Uint8Array;
-  far: { nx: number; nz: number; x0: number; z0: number; cell: number; h: Float32Array; /** height of the lake in the valley */ lake?: number };
+  far: { nx: number; nz: number; x0: number; z0: number; cell: number; h: Float32Array; /** height of the lake in the valley, and metres of water above the ground (negative: dry) */ lake?: number; deep?: Float32Array };
 }
 
 export function buildMaps(w: World): GroundMaps {
@@ -91,6 +91,7 @@ function farLand(w: World): GroundMaps['far'] {
   const x0 = Math.floor((cx - R) / cell) * cell;
   const z0 = Math.floor((cz - R - 1200) / cell) * cell;
   const h = new Float32Array(nx * nz);
+  const deep = new Float32Array(nx * nz).fill(-40);
   const seed = w.def.seed + 900;
   // the course runs out onto the valley floor; it does not end on a table above it
   const floor = Math.min(hf.h(hf.x0, hf.z1), hf.h(hf.x1, hf.z1), hf.h(cx, hf.z1)) - 5;
@@ -119,7 +120,9 @@ function farLand(w: World): GroundMaps['far'] {
       // two octaves: anything finer comes close to the 32 m grid and turns into corrugated iron
       const rough = 28 * fbm2(x / 290, z / 290, 2, seed + 1) * smoothstep(0, 220, d);
       const roll = fbm2(x / 500, z / 500, 3, seed + 2);
-      const valley = floor + 18 * roll * smoothstep(60, 700, d);
+      let valley = floor + 18 * roll * smoothstep(60, 700, d);
+      // where the course has cut deeper than the valley, the land comes down to meet it instead of ending in a wall
+      valley -= Math.max(0, valley - (edge - 4)) * (1 - smoothstep(0, 760, d));
       // rounded where the slope meets the floor
       const a = slope + rough;
       const k = 26;
@@ -137,10 +140,11 @@ function farLand(w: World): GroundMaps['far'] {
         const bank = lake + (e > 0 ? e * 0.085 : Math.max(-16, e * 0.12));
         const u = clamp(0.5 + (0.5 * (bank - y)) / 9, 0, 1);
         y = bank + (y - bank) * u - 9 * u * (1 - u);
+        if (e < 90) deep[j * nx + i] = Math.max(-40, lake - y);
       }
       h[j * nx + i] = y;
     }
-  return { nx, nz, x0, z0, cell, h, lake };
+  return { nx, nz, x0, z0, cell, h, lake, deep: lake === undefined ? undefined : deep };
 }
 
 export const packHeightField = (h: HeightField) => ({ nx: h.nx, nz: h.nz, x0: h.x0, z0: h.z0, cell: h.cell, data: h.data });

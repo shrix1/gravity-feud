@@ -119,8 +119,8 @@ export class Dresser {
     glass.depthWrite = false;
     if (ghost) {
       const edge = T.normalView.dot(T.positionViewDirection).abs().oneMinus().toVar();
-      glass.opacityNode = edge.mul(0.55).add(0.28).clamp(0, 0.85);
-      glass.emissiveNode = rgb(0x58c8ff).mul(edge.pow(2).mul(0.9).add(0.12));
+      glass.opacityNode = edge.mul(0.5).add(0.42).clamp(0, 0.9);
+      glass.emissiveNode = rgb(0x58c8ff).mul(edge.pow(2).mul(1.3).add(0.16));
     } else glass.opacityNode = value('clear', 0).oneMinus().clamp(0, 1);
     const out = { depth, glass };
     cache.set(of, out);
