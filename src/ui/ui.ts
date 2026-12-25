@@ -112,7 +112,9 @@ export const createUi: CreateUi = (root, game) => {
     loading.hide();
     hud.show(false);
     if (to === 'setup') s.reset(menu(c), page());
-    else if (to === 'room') game.net.room ? s.reset(...home(c), room(c)) : s.reset(menu(c), hub(c));
+    // also for somebody who is out of the race but still in the room: the others see him there and wait for him
+    else if (game.net.room) s.reset(...home(c), room(c));
+    else if (to === 'room') s.reset(menu(c), hub(c));
     else s.reset(menu(c));
   };
 
