@@ -43,6 +43,13 @@ export const RUST = look(PAINT, 0x5a3422, 0.8, 0.3);
 export const ROPE = look(PAINT, 0xc9bb98, 0.95);
 export const WALL = look(STONE, 0x9a9284, 0.95);
 
+/** Small things stay out of the farthest of the sun's three shadow maps, where nobody could make out their shadow (compare CastLayers in foliage.ts). */
+export class NearShadow extends THREE.Layers {
+  test(l: THREE.Layers) {
+    return l.mask === 1 || (0b0110 & l.mask) !== 0;
+  }
+}
+
 const C = new THREE.Color();
 const sub = (a: V, b: V): V => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const cross = (a: V, b: V): V => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];

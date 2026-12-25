@@ -10,7 +10,7 @@ import type { Lamps } from './lamps.ts';
 import { extras, landmarks, type Turning } from './landmarks.ts';
 import { lanterns, type Spot } from './lanterns.ts';
 import type { Models } from './models.ts';
-import { CLOTH, DARK, GREY, look, PAINT, ROPE, STEEL, STRAW, Yard, yardMaterial } from './places.ts';
+import { CLOTH, DARK, GREY, look, NearShadow, PAINT, ROPE, STEEL, STRAW, Yard, yardMaterial } from './places.ts';
 import type { Sky } from './sky.ts';
 import { panorama } from './skyline.ts';
 import { falloff, matte, type N, rgb, T } from './tsl.ts';
@@ -114,12 +114,13 @@ export class Props {
         this.group.add(m);
         return m;
       });
-    add(this.yard, 'places', 380);
+    add(this.yard, 'places', 600);
     for (const q of turning)
       for (const m of add(q.yard, 'wheel')) {
         m.position.set(...q.at);
         m.rotation.set(0, q.yaw, 0, 'YXZ');
         m.scale.setScalar(q.scale);
+        m.layers = new NearShadow();
         this.wheels.push({ o: m, about: q.about, speed: q.speed });
       }
   }
@@ -923,39 +924,15 @@ export class Props {
   }
 
   // ------------------------------------------------------------ pickups
-  private readonly badges: { kind: THREE.InstancedMesh; k: number; at: THREE.Vector3; yaw: number; size: number }[] = [];
+  /** 1 while it can be taken, 0 while it is gone; one number per pickup, in one mesh with all the others */
+  private readonly uThere: { array: number[] } & N = T.uniformArray(Array(64).fill(1), 'float');
   private pools: THREE.InstancedMesh | null = null;
   private tokens() {
-    const mat = enamel();
-    if (this.lamps) mat.emissiveNode = (mat.emissiveNode as N).mul(1.7);
-    this.shiny(mat, 0.12);
-    const kinds = [...new Set(this.w.pickups.map((p) => p.kind))];
-    for (const kind of kinds) {
-      const mine = this.w.pickups.filter((p) => p.kind === kind);
-      const g = badge(kind);
-      g.setAttribute('hub', new THREE.InstancedBufferAttribute(new Float32Array(mine.flatMap((p) => [p.x, this.g.height(p.x, p.z, p.y + 9) + 1.05, p.z])), 3));
-      const m = new THREE.InstancedMesh(g, mat, mine.length);
-      m.castShadow = m.receiveShadow = true;
-      m.frustumCulled = false;
-      m.name = `pickup_${kind}`;
-      this.group.add(m);
-    }
-    // a faint pool of its colour on the ground says from afar where it hangs
-    const glow = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
-    const r = T.uv().sub(0.5).length().mul(2);
-    glow.colorNode = T.varying(T.attribute('hue', 'vec3'));
-    glow.opacityNode = falloff(0.1, 1, r).mul(0.17);
-    const disc = new THREE.CircleGeometry(0.85, 28).rotateX(-Math.PI / 2);
-    disc.setAttribute('hue', new THREE.InstancedBufferAttribute(new Float32Array(this.w.pickups.flatMap((p) => new THREE.Color(PICKUP_COLOURS[p.kind]).toArray())), 3));
-    this.pools = new THREE.InstancedMesh(disc, glow, this.w.pickups.length);
-    this.pools.frustumCulled = false;
-    this.pools.renderOrder = 3;
-    this.group.add(this.pools);
-    const used = new Map<string, number>();
     const n = { x: 0, y: 1, z: 0 };
+    const shapes = new Map<PickupKind, THREE.BufferGeometry>();
+    const all: THREE.BufferGeometry[] = [];
+    this.pools = new THREE.InstancedMesh(new THREE.CircleGeometry(0.85, 28).rotateX(-Math.PI / 2), pool(this.w.pickups.map((p) => PICKUP_COLOURS[p.kind])), this.w.pickups.length);
     this.w.pickups.forEach((p, i) => {
-      const k = used.get(p.kind) ?? 0;
-      used.set(p.kind, k + 1);
       // planks lie higher than the ground they cross
       const y = this.g.height(p.x, p.z, p.y + 9);
       // it looks up the trail, towards whoever comes down
@@ -970,10 +947,30 @@ export class Props {
           const k = Math.max(0, j - 34);
           yaw = Math.atan2(p.x - L.x[k], p.z - L.z[k]);
         }
-      this.badges.push({ kind: this.group.children.find((o) => o.name === `pickup_${p.kind}`) as THREE.InstancedMesh, k, at: new THREE.Vector3(p.x, y, p.z), yaw: yaw + Math.PI, size: 1 });
+      let g = shapes.get(p.kind);
+      if (!g) shapes.set(p.kind, (g = badge(p.kind)));
+      const one = g.clone();
+      const v = one.attributes.position.count;
+      const hub = new Float32Array(v * 4);
+      for (let k = 0; k < v; k++) hub.set([p.x, y + 1.05, p.z, yaw + Math.PI], k * 4);
+      one.setAttribute('hub', new THREE.BufferAttribute(hub, 4));
+      one.setAttribute('which', new THREE.BufferAttribute(new Float32Array(v).fill(i), 1));
+      all.push(one);
       this.w.hf.normal(p.x, p.z, n, 0.8);
       this.pools!.setMatrixAt(i, M.compose(P.set(p.x + n.x * 0.05, y + 0.05, p.z + n.z * 0.05), y > p.y + 0.2 ? Qa.identity() : Qa.setFromUnitVectors(S.set(0, 1, 0), new THREE.Vector3(n.x, n.y, n.z)), S.set(1, 1, 1)));
     });
+    if (!all.length) return;
+    const mat = enamel(this.uTime, this.uThere);
+    if (this.lamps) mat.emissiveNode = (mat.emissiveNode as N).mul(1.7);
+    this.shiny(mat, 0.12);
+    const m = new THREE.Mesh(mergeGeometries(all)!, mat);
+    m.castShadow = m.receiveShadow = true;
+    m.frustumCulled = false;
+    m.layers = new NearShadow();
+    m.name = 'pickups';
+    this.pools.frustumCulled = false;
+    this.pools.renderOrder = 3;
+    this.group.add(m, this.pools);
   }
 
   // ------------------------------------------------------------ running water
@@ -1026,20 +1023,16 @@ export class Props {
   /** hidden = seconds until each pickup is back */
   update(time: number, hidden: number[]) {
     this.uTime.value = time;
-    this.badges.forEach((b, i) => {
-      const gone = hidden[i] ?? 0;
-      const was = b.size;
-      b.size += ((gone > 0 ? 0 : 1) - b.size) * 0.2;
-      // swings to and fro and never shows its edge
-      E.set(Math.sin(time * 1.9 + i * 1.7) * 0.07, b.yaw + Math.sin(time * 1.25 + i * 2.1) * 0.65, 0);
-      b.kind.setMatrixAt(b.k, M.compose(P.set(b.at.x, b.at.y + 1.05 + Math.sin(time * 2.1 + i) * 0.07, b.at.z), Qa.setFromEuler(E), S.setScalar(Math.max(0.001, b.size))));
-      b.kind.instanceMatrix.needsUpdate = true;
-      if (this.pools && Math.abs(was - b.size) > 0.001) {
-        this.pools.getMatrixAt(i, M);
-        M.decompose(P, Qa, S);
-        this.pools.setMatrixAt(i, M.compose(P, Qa, S.setScalar(Math.max(0.001, b.size))));
-        this.pools.instanceMatrix.needsUpdate = true;
-      }
+    this.w.pickups.forEach((_, i) => {
+      const was = this.uThere.array[i];
+      const now = was + (((hidden[i] ?? 0) > 0 ? 0 : 1) - was) * 0.2;
+      if (Math.abs(was - now) < 0.0005) return;
+      this.uThere.array[i] = now;
+      if (!this.pools) return;
+      this.pools.getMatrixAt(i, M);
+      M.decompose(P, Qa, S);
+      this.pools.setMatrixAt(i, M.compose(P, Qa, S.setScalar(Math.max(0.001, now))));
+      this.pools.instanceMatrix.needsUpdate = true;
     });
     void this.uCheer;
     for (const q of this.wheels) q.o.rotation[q.about] = time * q.speed;
@@ -1159,20 +1152,43 @@ function badge(kind: PickupKind): THREE.BufferGeometry {
   add(new THREE.TorusGeometry(0.055, 0.016, 6, 12).translate(0, kind === 'upgrade' ? 0.51 : 0.57, 0), steel, 0);
   return mergeGeometries(parts)!;
 }
-function enamel(): THREE.MeshPhysicalNodeMaterial {
+/** A faint pool of its colour on the ground says from afar where a badge hangs. */
+function pool(colours: number[]): THREE.MeshBasicNodeMaterial {
+  const glow = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+  const hues = T.uniformArray(colours.length ? colours.map((c) => new THREE.Color(c)) : [new THREE.Color()], 'color');
+  glow.colorNode = T.varying(hues.element(T.instanceIndex));
+  glow.opacityNode = falloff(0.1, 1, T.uv().sub(0.5).length().mul(2)).mul(0.17);
+  return glow;
+}
+/** All badges of a course hang in one mesh: every corner knows its hub and its number, and swings by itself. */
+function enamel(time: N, there: N): THREE.MeshPhysicalNodeMaterial {
   const m = new THREE.MeshPhysicalNodeMaterial({ clearcoat: 0.5, clearcoatRoughness: 0.18 });
   const g = T.attribute('glaze', 'vec4');
-  const hub = T.attribute('hub', 'vec3');
-  // no two are chipped in the same places
-  const p = T.positionGeometry.add(T.varying(hub.mul(0.37)));
-  const q = T.positionGeometry;
-  // seen from afar it is drawn larger, or its sign would be lost at 60 m
+  const hub = T.attribute('hub', 'vec4');
+  const which = T.attribute('which', 'float');
+  const vN = T.varyingProperty('vec3', 'badgeN');
+  // to and fro and never showing its edge
+  const turn = (q: N, t: N) => {
+    const a = hub.w.add(T.sin(t.mul(1.25).add(which.mul(2.1))).mul(0.65));
+    const b = T.sin(t.mul(1.9).add(which.mul(1.7))).mul(0.07);
+    const y = q.y.mul(T.cos(b)).sub(q.z.mul(T.sin(b)));
+    const z = q.y.mul(T.sin(b)).add(q.z.mul(T.cos(b)));
+    return T.vec3(q.x.mul(T.cos(a)).add(z.mul(T.sin(a))), y, z.mul(T.cos(a)).sub(q.x.mul(T.sin(a))));
+  };
+  const hang = (t: N, size: N) => hub.xyz.add(T.vec3(0, T.sin(t.mul(2.1).add(which)).mul(0.07), 0)).add(turn(T.positionGeometry, t).mul(size));
+  const size = there.element(T.int(which.add(0.5)));
   m.positionNode = T.Fn((b: N) => {
-    const k = T.smoothstep(16, 62, T.cameraPosition.sub(hub).length()).mul(0.8).add(1).toVar();
-    if (b.needsPreviousData?.()) T.positionPrevious.assign(hub.add(T.positionPrevious.sub(hub).mul(k)));
-    return hub.add(T.positionLocal.sub(hub).mul(k));
+    vN.assign(turn(T.normalGeometry, time));
+    // seen from afar it is drawn larger, or its sign would be lost at 60 m
+    const k = T.smoothstep(16, 62, T.cameraPosition.sub(hub.xyz).length()).mul(0.8).add(1).mul(size).toVar();
+    if (b.needsPreviousData?.()) T.positionPrevious.assign(hang(time.sub(0.0166), k));
+    return hang(time, k);
   })();
-  m.castShadowPositionNode = T.positionLocal;
+  m.castShadowPositionNode = hang(time, size);
+  m.normalNode = T.cameraViewMatrix.transformDirection(vN.normalize());
+  // no two are chipped in the same places
+  const p = T.positionGeometry.add(T.varying(hub.xyz.mul(0.37)));
+  const q = T.positionGeometry;
   // chipped along the edges and scratched: steel shows through
   const worn = T.smoothstep(0.28, 0.42, T.mx_noise_float(p.mul(11)).mul(0.5).add(T.mx_noise_float(p.mul(37)).mul(0.28)).add(T.smoothstep(0.36, 0.45, q.xy.length()).mul(0.2)));
   const glaze = g.w.mul(worn.oneMinus()).toVar();

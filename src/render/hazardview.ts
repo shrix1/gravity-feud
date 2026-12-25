@@ -4,6 +4,7 @@ import type { HazardPose } from '../../shared/hazards.ts';
 import type { World } from '../../shared/world.ts';
 import { extras } from './landmarks.ts';
 import type { Item, Models } from './models.ts';
+import { NearShadow } from './places.ts';
 import { falloff, matte, type N, rgb, T } from './tsl.ts';
 
 const X = new THREE.Vector3(1, 0, 0);
@@ -72,9 +73,11 @@ export class HazardView {
       if (!q) sets.set(key, (q = { id, m: [] }));
       q.m.push(m);
     };
+    // neighbours share one draw
+    const near = (id: string, x: number, z: number) => [...sets].find(([, q]) => q.id === id && Math.hypot(q.m[0].elements[12] - x, q.m[0].elements[14] - z) < 90)?.[0];
     const one = new THREE.Vector3(1, 1, 1);
     const e = new THREE.Euler(0, 0, 0, 'YXZ');
-    for (const q of extras(this.w)) put(`${q.spot}${q.id}`, q.id, new THREE.Matrix4().compose(new THREE.Vector3(q.x, q.y + (q.lies ? 0.31 : 0), q.z), new THREE.Quaternion().setFromEuler(e.set(0, q.yaw, q.lies ? Math.PI / 2 : 0)), one));
+    for (const q of extras(this.w)) put(near(q.id, q.x, q.z) ?? `${q.spot}${q.id}`, q.id, new THREE.Matrix4().compose(new THREE.Vector3(q.x, q.y + (q.lies ? 0.31 : 0), q.z), new THREE.Quaternion().setFromEuler(e.set(0, q.yaw, q.lies ? Math.PI / 2 : 0)), one));
     if (this.w.def.biome === 'canyon')
       this.w.pads.forEach((p, i) => {
         const y = this.w.hf.h(p.x, p.z);
@@ -97,6 +100,7 @@ export class HazardView {
         const im = new THREE.InstancedMesh(g, item.material, m.length);
         m.forEach((q, i) => im.setMatrixAt(i, q.clone().setPosition(new THREE.Vector3().setFromMatrixPosition(q).sub(o.position))));
         im.computeBoundingSphere();
+        im.layers = new NearShadow();
         o.add(im);
       }
       o.userData.lods = lods.length;
