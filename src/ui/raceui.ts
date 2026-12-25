@@ -105,6 +105,38 @@ export function mineOf(r: RaceResult[], cfg: RaceConfig): RaceResult[] {
   return r.filter((q) => q.human).sort((a, b) => a.id - b.id).slice(0, cfg.players.length);
 }
 
+/** The race again on the whole screen: only a small tag says that this is not live. */
+const replay = (c: Ctx): Make => () => {
+  const { s, game } = c;
+  const who = document.createTextNode('');
+  const at = document.createTextNode('');
+  const slow = h('em', null, 'Slow motion');
+  const next = (what: 'camera' | 'rider') => () => (game.sound('tick'), game.watchNext(what));
+  const back = () => (game.sound('back'), s.pop());
+  game.watch(true);
+  return {
+    name: 'replay',
+    el: h('section.again', null, h('div.tag', null, h('b', null, h('i'), 'Replay'), h('span', null, who), h('u', null, at), slow)),
+    items: [],
+    back,
+    close: () => game.watch(false),
+    tick() {
+      const w = game.watching();
+      if (who.data !== w.name) who.data = w.name;
+      const t = clock(w.time);
+      if (at.data !== t) at.data = t;
+      slow.classList.toggle('on', w.slow);
+    },
+    press(p) {
+      if (p.key === 'back') return false;
+      if (p.repeat) return true;
+      next(p.key === 'left' || p.key === 'right' ? 'rider' : 'camera')();
+      return true;
+    },
+    prompts: () => [{ key: 'ok', label: 'Next camera', run: next('camera') }, { key: 'leftright', label: 'Next rider', run: next('rider') }, { key: 'back', label: 'Back to the results' }],
+  };
+};
+
 export const results = (c: Ctx, r: RaceResult[], cfg: RaceConfig, best: { time: number; isNew: boolean } | null, cup: CupState | null, done: (what: 'again' | 'course' | 'menu' | 'room' | 'standings') => void): Make => () => {
   const { s, game } = c;
   const mph = game.settings.graphics.units === 'mph';
@@ -156,6 +188,7 @@ export const results = (c: Ctx, r: RaceResult[], cfg: RaceConfig, best: { time: 
   const act = (id: string, label: string, what: 'again' | 'course' | 'menu' | 'room' | 'standings', cls = 'line') => button(id, label, () => (game.sound(what === 'again' ? 'start' : 'ok'), done(what)), cls);
   const leave = () => (game.sound('ok'), s.push(askLeave(c, () => done('menu')), true));
   const items: Item[] = cup ? [act('standings', cup.over ? 'Final standings' : 'Cup standings', 'standings', 'big'), ...(cup.over ? [] : [button('leave', 'Leave cup', leave, 'line')])] : cfg.online ? [act('room', 'Back to the room', 'room', 'big'), act('menu', 'Leave', 'menu')] : [act('again', trial ? 'Go again' : 'Race again', 'again', 'big'), act('course', 'Change course', 'course'), act('menu', 'Main menu', 'menu')];
+  if (game.canWatch) items.splice(1, 0, button('watch', 'Replay', () => (game.sound('ok'), s.push(replay(c))), 'line'));
   return {
     name: 'results',
     el: h('section.results' + (trial ? '.timed' : ''), null, h('div.left', null, sign(cup ? `Race ${cup.round} of ${cup.rounds}` : 'Finish'), boards, line), ...(trial ? [figures, public10!.el] : [table]), h('div.acts', null, ...items.map((i) => i.el))),

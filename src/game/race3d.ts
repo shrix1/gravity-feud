@@ -124,6 +124,20 @@ export class Race3D {
       if (this.sim.remote[i]) Object.assign(this.shown[i], r.s);
       else lerpState(this.prev[i], r.s, t, this.shown[i]);
     });
+    this.pose(d);
+    this.haunt(d);
+    this.flying.forEach((o, i) => {
+      const b = this.sim.bottles[i];
+      o.visible = !!b;
+      if (!b) return;
+      o.position.set(b.x, b.y, b.z);
+      o.rotation.set(b.t * 17, b.t * 5, i);
+    });
+    return out;
+  }
+
+  /** Bikes and bodies follow the states on show. */
+  private pose(d: number) {
     this.riders.forEach((v, i) => {
       const s = this.shown[i];
       // the hill leaves its mark: slowly while riding, all at once in a fall
@@ -135,15 +149,18 @@ export class Race3D {
       const p = this.stage.foliage.uPush.array[i] as THREE.Vector4;
       if (i < 8) p.set(s.x, s.y, s.z, s.mode === RiderMode.AIR ? 0 : 1);
     });
-    this.haunt(d);
-    this.flying.forEach((o, i) => {
-      const b = this.sim.bottles[i];
-      o.visible = !!b;
-      if (!b) return;
-      o.position.set(b.x, b.y, b.z);
-      o.rotation.set(b.t * 17, b.t * 5, i);
-    });
-    return out;
+  }
+  /** Show recorded states instead of racing on. `jump`: a cut in time, nothing may fly across the picture. */
+  play(states: BikeState[], dt: number, jump: boolean) {
+    const d = Math.min(0.1, dt);
+    this.time += d;
+    states.forEach((q, i) => this.shown[i] && Object.assign(this.shown[i], q, { id: i }));
+    if (jump) {
+      this.cams.forEach((c) => c.cut());
+      this.shot.until = 0;
+    }
+    this.pose(d);
+    for (const o of this.flying) o.visible = false;
   }
 
   // ------------------------------------------------------------------ ghost
@@ -240,11 +257,12 @@ export class Race3D {
   }
 
   // ------------------------------------------------------------------ cameras nobody steers
-  private shot = { kind: -1, until: 0, who: 0, side: 1 };
+  readonly shot = { kind: -1, until: 0, who: 0, side: 1 };
   private readonly tvAt = new THREE.Vector3();
   private readonly tvLook = new THREE.Vector3();
   /** Like a live broadcast: trackside, chase and drone shots, cutting every few seconds. */
-  television(view: View, time: number, dt: number, fallback: () => void) {
+  /** `star`: whoever the cameras follow most of the time; `centre`: nothing stands on the left of the picture */
+  television(view: View, time: number, dt: number, fallback: () => void, star = -1, centre = false) {
     const cam = view.camera;
     const g = this.stage.ground;
     const riders = this.sim.riders;
@@ -252,11 +270,15 @@ export class Race3D {
     const s0 = this.shown[sh.who];
     if (!s0) return fallback();
     const passed = sh.kind === 0 && this.tvAt.distanceTo(D.set(s0.x, s0.y, s0.z)) > 46 && time > sh.until - 5;
-    const cut = time > sh.until || passed || s0.mode === RiderMode.CRASH || s0.mode === RiderMode.FINISHED;
+    // a fall is worth watching to the end, but not behind a menu
+    const cut = time > sh.until || passed || (s0.mode === RiderMode.CRASH && !centre) || s0.mode === RiderMode.FINISHED;
     if (cut) {
-      const alive = riders.map((r, i) => (r.s.mode === RiderMode.RIDE || r.s.mode === RiderMode.AIR ? i : -1)).filter((i) => i >= 0);
+      const alive = riders.map((_, i) => (this.shown[i].mode === RiderMode.RIDE || this.shown[i].mode === RiderMode.AIR ? i : -1)).filter((i) => i >= 0);
       if (!alive.length) return fallback();
-      sh.who = alive[Math.floor(Math.random() * alive.length)];
+      // now and then a look at somebody who is close
+      const me = this.shown[star];
+      const near = me ? alive.filter((i) => i !== star && Math.abs(this.shown[i].progress - me.progress) < 45) : alive;
+      sh.who = me && (alive.includes(star) || !near.length) && (Math.random() < 0.8 || !near.length) ? star : (near.length ? near : alive)[Math.floor(Math.random() * (near.length ? near : alive).length)];
       sh.kind = (sh.kind + 1 + Math.floor(Math.random() * 2)) % 3;
       sh.until = time + 5 + Math.random() * 4;
       sh.side = Math.random() < 0.5 ? 1 : -1;
@@ -303,7 +325,7 @@ export class Race3D {
       cam.updateProjectionMatrix();
     }
     // logo and menus stand on the left: the action belongs into the right third of the picture
-    if (cam.aspect > 1.2) cam.rotateY(Math.atan(0.44 * Math.tan((cam.fov * Math.PI) / 360) * cam.aspect));
+    if (cam.aspect > 1.2 && !centre) cam.rotateY(Math.atan(0.44 * Math.tan((cam.fov * Math.PI) / 360) * cam.aspect));
     let near = 1e9;
     this.riders.forEach((r, i) => {
       const d = cam.position.distanceTo(D.set(this.shown[i].x, this.shown[i].y, this.shown[i].z));

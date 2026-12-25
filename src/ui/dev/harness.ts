@@ -147,6 +147,10 @@ const game: GameApi = {
     }
     startHud(cfg);
   },
+  canWatch: true,
+  watch: (on) => void calls.push(['watch', on]),
+  watchNext: (what) => void calls.push(['watchNext', what]),
+  watching: () => ({ name: 'Sorrel', time: 61.4, slow: false }),
   resume: () => void (calls.push(['resume']), (frozen = false)),
   restart: () => {
     calls.push(['restart']);

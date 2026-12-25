@@ -47,6 +47,18 @@ async function ride(track) {
   });
   checks.push(['results name all eight riders', r.all === 8, r.all]);
   checks.push(['my time is a real time', r.me > 60 && r.me < 240, `${r.me.toFixed(2)} s`]);
+  if (track === 'blackpine') {
+    await p.getByText('Replay', { exact: true }).first().click();
+    await sleep(500);
+    const a = await p.evaluate(() => ({ t: window.__game.watching().time, tag: !!document.querySelector('.again') }));
+    await sleep(1600);
+    await shot('replay');
+    const b = await p.evaluate(() => ({ t: window.__game.watching().time, still: window.__game.race.shown.every((s) => s.speed < 0.5) }));
+    checks.push(['the replay runs from the start', a.tag && a.t < 4 && b.t > a.t + 0.5 && !b.still, `${a.t.toFixed(1)} s, then ${b.t.toFixed(1)} s`]);
+    await p.keyboard.press('Escape', { delay: 60 });
+    await sleep(500);
+    checks.push(['and leads back to the results', await p.evaluate(() => !document.querySelector('.again') && document.body.innerText.includes('Race again'))]);
+  }
   await p.evaluate(() => window.__game.quitToMenu());
   await sleep(900);
   const back = await p.evaluate(() => ({ phase: window.__game.phase, best: JSON.parse(localStorage.getItem('gravity-feud:1') ?? '{}') }));

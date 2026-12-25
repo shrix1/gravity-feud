@@ -151,6 +151,11 @@ export interface GameApi {
   /** persist after changing the live objects above; also applies graphics and audio changes at once */
   save(): void;
   startRace(cfg: RaceConfig): Promise<void>;
+  /** after a race: is there a recording, show it full screen (or back behind the results), next camera or rider */
+  readonly canWatch: boolean;
+  watch(on: boolean): void;
+  watchNext(what: 'camera' | 'rider'): void;
+  watching(): { name: string; time: number; slow: boolean };
   resume(): void;
   restart(): void;
   quitToMenu(): void;

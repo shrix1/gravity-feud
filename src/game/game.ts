@@ -18,6 +18,7 @@ import { type BoardEntry, type BoardSubmit, toBase64 } from '../../shared/protoc
 import { TRACKS } from '../../shared/tracks/index.ts';
 import type { BoardRow, CreateUi, CupState, GameApi, HudFrame, Profile, Settings, TrackInfo, UiApi } from '../ui/api.ts';
 import { Coach } from './coach.ts';
+import { Replay } from './replay.ts';
 import { Ghost, loadGhost, packRun, Recorder, type Run, saveGhost, unpackRun } from './ghost.ts';
 import { Race3D } from './race3d.ts';
 import { ROSTER } from './roster.ts';
@@ -417,6 +418,7 @@ export class Game implements GameApi {
     const race = new Race3D(this.stage!, cfg, looks, kinds, seed, sets);
     this.race = race;
     this.recorder = cfg.mode === 'trial' && !net ? new Recorder() : null;
+    this.replay = new Replay(looks.length, this.stage!.world.hazards);
     if (cfg.mode === 'trial' && !net) {
       const run = await this.findGhost(cfg.track);
       if (run) {
@@ -492,6 +494,7 @@ export class Game implements GameApi {
   }
   quitToMenu() {
     writeSave(this.saved);
+    this.replay = null;
     this.opening = 0;
     this.ui.opening(null);
     this.cup = null;
@@ -684,6 +687,12 @@ export class Game implements GameApi {
     }
     if (this.cup) this.scoreCup(list);
     if (mine) this.keepRun(cfg, mine.time, best?.isNew === true);
+    this.star = Math.max(0, me ?? 0);
+    if (this.replay?.begin(cfg.track, this.race.looks, this.race.sim.smashed, this.race.sim.time)) {
+      this.race.shot.until = 0;
+      // one picture is enough for a film
+      if (this.splitN > 1) this.busy = this.busy.then(() => (this.phase === 'results' ? this.setViews(1) : undefined)).catch(() => {});
+    }
     this.audio.music('results');
     this.ui.results(list, cfg, best);
   }
@@ -753,6 +762,7 @@ export class Game implements GameApi {
       r.slow += ((this.slowT > 0 ? 0.32 : 1) - r.slow) * (1 - Math.exp(-dt * (this.slowT > 0 ? 22 : 7)));
       events = r.update(dt);
     }
+    if (r.sim.phase === 'race') this.replay?.record(r.sim.riders.map((q) => q.s), r.sim.time);
     if (this.recorder && r.sim.phase === 'race' && r.sim.time >= 0) this.recorder.push(r.sim.riders[humans[0]].s, r.sim.time);
     // online, the server announces finishes (ours too), so that everybody sees the same order
     for (const e of events) if (!(this.raceNet && e.t === 'finish')) this.happened(e);
@@ -763,9 +773,40 @@ export class Game implements GameApi {
     }
   }
 
+  // ------------------------------------------------------------------ replay
+  private replay: Replay | null = null;
+  get canWatch() {
+    return this.phase === 'results' && !!this.replay?.on;
+  }
+  /** full screen from the start, or back behind the results */
+  watch(on: boolean) {
+    if (!this.canWatch || !this.race) return;
+    if (on) this.replay!.seek(0);
+    this.race.cams.forEach((c) => c.cut());
+    this.race.shot.until = 0;
+  }
+  watchNext(what: 'camera' | 'rider') {
+    const r = this.race;
+    if (!r || !this.canWatch) return;
+    if (what === 'rider') this.star = (this.star + 1) % r.riders.length;
+    r.shot.until = 0;
+  }
+  watching(): { name: string; time: number; slow: boolean } {
+    const p = this.replay;
+    return { name: this.race?.looks[this.race.shot.who]?.name ?? '', time: p?.time ?? 0, slow: (p?.rate ?? 1) < 1 };
+  }
+  private star = 0;
+
   /** menus and results: the race goes on behind them, seen by a wandering camera */
   private idle(dt: number) {
     const r = this.race!;
+    const p = this.replay;
+    if (this.phase === 'results' && p?.on) {
+      const jump = p.advance(dt);
+      r.play(p.states(), dt * p.rate, jump);
+      this.sounds(dt);
+      return;
+    }
     if (r.sim.phase === 'over' && this.phase === 'menu') {
       // start the next demo lap without a pause
       void this.reDemo();
@@ -814,7 +855,10 @@ export class Game implements GameApi {
       if (e.t === 'finish' && victim >= 0) this.slowT = 0.8;
     }
     const cam = r.cams[victim];
+    if (doer >= 0 && doer !== victim && e.t === 'crash') this.replay?.mark(r.sim.time, 3);
     if (victim >= 0) {
+      if (e.t === 'land' && e.airTime > 1.1) this.replay?.mark(r.sim.time - 0.4, e.airTime);
+      if (e.t === 'crash') this.replay?.mark(r.sim.time + 0.3, 1.6);
       if (e.t === 'land') {
         cam.hit(e.impact);
         this.shake(victim, clamp(e.impact * 0.075, 0.1, 1), clamp(e.impact * 0.04, 0, 0.7), 90 + e.impact * 14);
@@ -906,7 +950,8 @@ export class Game implements GameApi {
         this.endOpening();
         r.frame(views, dt);
       }
-    } else if (this.phase === 'race' || this.phase === 'results' || this.phase === 'loading') r.frame(views, dt);
+    } else if (this.canWatch) r.television(views[0], this.time, dt, () => r.frame(views, dt), this.star, true);
+    else if (this.phase === 'race' || this.phase === 'results' || this.phase === 'loading') r.frame(views, dt);
     if (this.phase === 'menu' || this.phase === 'boot') {
       if (this.showing && this.model) {
         const m = this.model;
@@ -918,7 +963,8 @@ export class Game implements GameApi {
       }
       else r.television(this.views[0], this.time, dt, () => attract(this.views[0].camera, st.ground, this.time));
     }
-    st.hazards.update(r.sim.hazards, r.sim.smashed, r.sim.time, views.map((v) => v.camera.position));
+    const p = this.canWatch ? this.replay : null;
+    st.hazards.update(p?.poses ?? r.sim.hazards, p?.smashed ?? r.sim.smashed, p?.time ?? r.sim.time, views.map((v) => v.camera.position));
     const g = this.settings.graphics;
     let began = false;
     views.forEach((v, k) => {
