@@ -43,6 +43,8 @@ export class Props {
     p.arches(banners);
     p.fences(banners);
     p.arena(banners);
+    // nobody flies in a storm
+    if (!sky.look.weather) p.birds(w.def.biome !== 'evergreen');
     p.fans(crowd);
     p.tape();
     p.tokens();
@@ -345,6 +347,61 @@ export class Props {
   }
 
   // ------------------------------------------------------------ people
+  /** Ravens over the woods, eagles over rock and ice: a few of them in wide circles beside the course. One draw, flown by the card. */
+  private birds(big: boolean) {
+    const from: number[] = [];
+    const how: number[] = [];
+    let n = 0;
+    for (let s = 90; s < this.w.finishS - 60; s += 260 + hash2(Math.floor(s), 3, 71) * 160) {
+      const sd = hash2(Math.floor(s), 1, 72) < 0.5 ? 1 : -1;
+      const c = this.along(s, sd * (34 + 40 * hash2(Math.floor(s), 2, 73)));
+      const m = big ? 1 + Math.floor(hash2(Math.floor(s), 4, 74) * 2.4) : 3 + Math.floor(hash2(Math.floor(s), 4, 74) * 5);
+      for (let i = 0; i < m; i++, n++) {
+        const r = (k: number) => hash2(Math.floor(s) + i * 13, k, 75);
+        from.push(c.x + (r(1) - 0.5) * 26, c.y + (big ? 26 : 17) + r(2) * 15, c.z + (r(3) - 0.5) * 26, (big ? 24 : 12) + r(4) * 16);
+        how.push(r(5) * 6.283, (r(6) < 0.5 ? -1 : 1) * (big ? 0.2 : 0.38) * (0.8 + r(7) * 0.4), big ? 1.75 : 1, r(8) * 40);
+      }
+    }
+    if (!n) return;
+    const g = new THREE.InstancedBufferGeometry();
+    // nose, tail, and two jointed wings, half a metre each
+    const wing = (d: number) => [[0.04, 0.09], [0.04, -0.09], [0.3, 0.12], [0.3, 0.12], [0.04, -0.09], [0.3, -0.06], [0.3, 0.12], [0.3, -0.06], [0.62, -0.04]].flatMap(([x, z]) => [x * d, 0, z]);
+    const body = [0, 0.02, 0.27, 0.05, 0, 0.05, -0.05, 0, 0.05, 0.05, 0, 0.05, 0.035, 0, -0.16, -0.05, 0, 0.05, -0.05, 0, 0.05, 0.035, 0, -0.16, -0.035, 0, -0.16, 0, 0, -0.14, 0.09, 0, -0.33, -0.09, 0, -0.33];
+    g.setAttribute('position', new THREE.Float32BufferAttribute([...body, ...wing(1), ...wing(-1)], 3));
+    g.computeVertexNormals();
+    g.setAttribute('nest', new THREE.InstancedBufferAttribute(new Float32Array(from), 4));
+    g.setAttribute('flight', new THREE.InstancedBufferAttribute(new Float32Array(how), 4));
+    g.instanceCount = n;
+    const m = new THREE.MeshStandardNodeMaterial({ color: big ? 0x2a2019 : 0x0f0f12, roughness: 0.8, side: THREE.DoubleSide });
+    const a = T.attribute('nest', 'vec4');
+    const h = T.attribute('flight', 'vec4');
+    const fly = (t: N) => {
+      const p = T.positionGeometry;
+      const at = h.x.add(t.mul(h.y));
+      const drift = T.vec3(T.sin(t.mul(0.05).add(h.w)).mul(14), T.sin(t.mul(0.13).add(h.w)).mul(2.5), T.cos(t.mul(0.04).add(h.w)).mul(14));
+      // they glide most of the time and beat their wings in between
+      const beat = T.smoothstep(-0.1, 0.6, T.sin(t.mul(big ? 0.35 : 0.8).add(h.w)));
+      const flap = T.sin(t.mul(big ? 9 : 15).add(h.w)).mul(beat.mul(0.62)).add(0.16);
+      const x = p.x.abs();
+      const up = T.sin(flap).mul(x).add(T.sin(flap.mul(0.7)).mul(x.sub(0.3).max(0)).mul(-0.8));
+      // leaning into the circle
+      const s = h.y.sign();
+      const q = T.vec3(p.x.mul(T.cos(flap.mul(0.6))), up.sub(p.x.mul(s).mul(0.38)), p.z).mul(h.z);
+      const fw = T.vec3(T.cos(at).mul(s), 0, T.sin(at).mul(s).negate());
+      const rt = T.vec3(fw.z, 0, fw.x.negate());
+      return a.xyz.add(drift).add(T.vec3(T.sin(at).mul(a.w), 0, T.cos(at).mul(a.w))).add(rt.mul(q.x)).add(fw.mul(q.z)).add(T.vec3(0, q.y, 0));
+    };
+    m.positionNode = T.Fn((b: N) => {
+      if (b.needsPreviousData?.()) T.positionPrevious.assign(fly(this.uTime.sub(0.0166)));
+      return fly(this.uTime);
+    })();
+    m.normalNode = T.cameraViewMatrix.transformDirection(T.vec3(0, 1, 0));
+    const mesh = new THREE.Mesh(g, m);
+    mesh.frustumCulled = false;
+    mesh.name = 'birds';
+    this.group.add(mesh);
+  }
+
   /** Tall flags in the wind and the tents of the sponsors: what makes a piece of trail an event. */
   private arena(t: THREE.Texture) {
     const L = this.w.lines[0];
