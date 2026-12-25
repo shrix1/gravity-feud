@@ -231,13 +231,38 @@ export class Particles {
     let sun = 1 - 0.85 * crowns;
     if (y > -1e8) {
       // (from a little above the ground: dust rises out of the shadow of small bumps)
-      for (let t = 3; t < 100; t *= 1.6)
-        if (this.g.w.hf.h(x + d.x * t, z + d.z * t) > y + d.y * t + 0.55) {
+      // (and further away the crags on top of a wall stand a little higher than the ground they stand in)
+      for (let t = 3; t < 100; t *= 1.24)
+        if (this.g.w.hf.h(x + d.x * t, z + d.z * t) > y + d.y * t + (t < 8 ? 0.55 : -0.9)) {
           sun = 0;
           break;
         }
     }
+    if (sun > 0.2 && this.behindTree(x, y > -1e8 ? y : this.g.w.hf.h(x, z), z)) sun *= 0.12;
     return 0.84 * sun + 0.17 * this.fill * this.openAt(x, z);
+  }
+  /** Does a single crown stand between a place and the sun? Crowns are cones; what the world knows is the trunk. */
+  private behindTree(x: number, y: number, z: number) {
+    const flat = Math.hypot(this.sun.x, this.sun.z);
+    if (flat < 0.05) return false;
+    const ux = this.sun.x / flat;
+    const uz = this.sun.z / flat;
+    const rise = this.sun.y / flat;
+    let hit = false;
+    for (let t = 3; t < 45 && !hit; t += 6)
+      this.g.eachSolid(x + ux * t, z + uz * t, (o) => {
+        if (o.kind !== 'cyl' || o.h < 7) return;
+        const dx = o.x - x;
+        const dz = o.z - z;
+        const along = dx * ux + dz * uz;
+        if (along < 0) return;
+        // big firs have thicker trunks: height and width follow from that (see plants.json)
+        const tall = o.h > 8.5 ? (27 * o.r) / 0.34 : (17 * o.r) / 0.22;
+        const at = (y + along * rise - o.y) / tall;
+        if (at < 0.12 || at > 1) return;
+        return (hit = Math.abs(dx * uz - dz * ux) < tall * 0.145 * (1.05 - at));
+      });
+    return hit;
   }
 
   puff(x: number, y: number, z: number, vx: number, vy: number, vz: number, size: number, life: number, surf: number, alpha: number) {
@@ -288,14 +313,14 @@ export class Particles {
       // (so many puffs per metre: a plume without gaps at any speed, small and dense at the tyre, pulled along for a moment)
       const lean = clamp01((Math.abs(s.roll) - 0.3) / 0.45) * clamp01((sp - 7) / 9);
       const stir = clamp01(0.3 + work * 0.55 + lean * 0.5);
-      let want = (this.carry[i * 2] ?? 0) + DUST[surf] * (1 - 0.95 * this.wet) * clamp01((sp - 3) / 9) * stir * sp * 3.4 * dt;
+      let want = (this.carry[i * 2] ?? 0) + DUST[surf] * (1 - 0.95 * this.wet) * clamp01((sp - 3) / 9) * stir * sp * 6.2 * dt;
       while (want > 1) {
         want--;
         const across = (R() - 0.5) * 0.16;
         const back = R() * sp * dt;
         const pull = 0.3 + R() * 0.22;
         const out = -s.steer * lean * (1 + R() * 2.4);
-        this.puff(rx + cy * across - sy * back, gy + 0.05 + R() * 0.07, rz - sy * across - cy * back, s.vx * pull + cy * out + (R() - 0.5) * 1.1, 0.3 + R() * 1.1 + lean * 0.5, s.vz * pull - sy * out + (R() - 0.5) * 1.1, 0.75 + R() * 0.75 + (s.slip + lean) * 0.55, 0.7 + R() * 0.9, surf, (0.24 + 0.34 * stir) * (0.7 + R() * 0.5));
+        this.puff(rx + cy * across - sy * back, gy + 0.05 + R() * 0.07, rz - sy * across - cy * back, s.vx * pull + cy * out + (R() - 0.5) * 1.1, 0.3 + R() * 1.1 + lean * 0.5, s.vz * pull - sy * out + (R() - 0.5) * 1.1, 0.5 + R() * 0.75 * (0.5 + stir) + (s.slip + lean) * 0.55, 0.5 + R() * 0.8 + stir * 0.35, surf, (0.09 + 0.36 * stir) * (0.6 + R() * 0.6));
       }
       this.carry[i * 2] = want;
       // clods off the knobs

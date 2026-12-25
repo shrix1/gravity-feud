@@ -375,11 +375,16 @@ export class Terrain {
       const side = T.vec2(off2(T.vec2(0.7, 0)).sub(off2(T.vec2(-0.7, 0))), off2(T.vec2(0, 0.7)).sub(off2(T.vec2(0, -0.7)))).toVar();
       const sl = side.length().max(0.02);
       const lat = tr.g.oneMinus().mul(2.6).add(n0.mul(0.55)).add(n1.mul(0.07)).add(n2.mul(0.02)).toVar();
+      // nobody rides on rails: every rut wanders on its own, runs out and starts again
+      const own = T.mx_noise_vec3(T.vec3(xz.mul(0.052), 3)).toVar();
+      const some = [T.smoothstep(-0.12, 0.3, own.x), T.smoothstep(0.0, 0.36, own.y)];
+      const drift = [own.y.mul(0.75), own.z.mul(0.9)];
+      let nth = 0;
       const rut = T.float(0).toVar();
       const rutD = T.float(0).toVar();
       for (const [c, wd, a] of [[0.8, 0.11, 1], [1.55, 0.1, 0.6]] as const) {
-        const q = lat.sub(c).div(wd).toVar();
-        const e = T.exp(q.mul(q).negate()).mul(a).toVar();
+        const q = lat.add(drift[nth]).sub(c).div(wd).toVar();
+        const e = T.exp(q.mul(q).negate()).mul(a).mul(some[nth++]).toVar();
         rut.addAssign(e);
         rutD.addAssign(e.mul(q));
       }
