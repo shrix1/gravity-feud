@@ -31,8 +31,14 @@ export class Loaders {
     const k = this.ktx2 as unknown as { init(): Promise<void>; transcoderPending: Promise<void> | null };
     const init = k.init.bind(k);
     k.init = () => {
+      // (it also counts every start as another loader, and warns about the second one: here it is the same one that starts again)
+      const first = k.transcoderPending;
       const p = init();
-      p.catch(() => (k.transcoderPending = null));
+      if (!first)
+        p.catch(() => {
+          k.transcoderPending = null;
+          this.ktx2.dispose();
+        });
       return p;
     };
     this.gltf = new GLTFLoader().setKTX2Loader(this.ktx2).setMeshoptDecoder(MeshoptDecoder);

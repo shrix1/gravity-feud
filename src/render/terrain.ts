@@ -575,8 +575,14 @@ export class Terrain {
       const n = T.normalWorldGeometry.normalize().toVar();
       const q = this.farAt(look, p, n, p.sub(T.cameraPosition).length());
       gN.assign(q.normal);
-      // the picture is made for things that lie there; a light is seen from much farther away than it is large
-      if (sky?.look.night) glow.assign(rgb(0xffb260).mul(T.texture(this.valley!.rt.textures[1], p.xz.sub(T.vec2(this.valley!.lo.x, this.valley!.lo.y)).div(T.vec2(this.valley!.size.x, this.valley!.size.y))).bias(T.float(-2)).a.mul(14)));
+      // the picture is made for things that lie there; a light is seen from much farther away than it is large,
+      // and from close by it must not become a glowing disc on the ground
+      if (sky?.look.night) {
+        const v = this.valley!;
+        const a = T.texture(v.rt.textures[1], p.xz.sub(T.vec2(v.lo.x, v.lo.y)).div(T.vec2(v.size.x, v.size.y))).bias(T.float(-2)).a;
+        const away = T.smoothstep(350, 2400, p.sub(T.cameraPosition).length()).toVar();
+        glow.assign(rgb(0xffb260).mul(T.smoothstep(T.mix(0.62, 0.02, away), T.mix(1, 0.7, away), a).mul(T.mix(6, 15, away))));
+      }
       else glow.assign(T.vec3(0));
       if (!wet) return q.colour;
       const c = q.colour.toVar();
@@ -896,7 +902,7 @@ function farColour(L: GroundLayers, look: FarLook, p: N, n: N): { colour: N; mas
     const roll = T.hash(plot.x.floor().mul(12.9).add(plot.y.floor().mul(78.2)).add(4e5)).toVar();
     const house = falloff(0.26, 0.34, plot.fract().sub(0.5).abs().mul(T.vec2(1, 1.35)).x.max(plot.fract().sub(0.5).abs().mul(T.vec2(1, 1.35)).y)).mul(T.step(0.52, roll)).mul(near);
     const lantern = p.xz.div(46).toVar();
-    lamp = falloff(0.16, 0.4, plot.fract().sub(0.5).length()).mul(T.step(0.7, roll)).mul(near).max(falloff(0.1, 0.22, lantern.fract().sub(0.5).length()).mul(falloff(0.003, 0.0044, way)).mul(near).mul(0.8));
+    lamp = falloff(0.05, 0.45, plot.fract().sub(0.5).length()).mul(T.step(0.7, roll)).mul(near).max(falloff(0.1, 0.22, lantern.fract().sub(0.5).length()).mul(falloff(0.003, 0.0044, way)).mul(near).mul(0.8));
     green.assign(T.mix(green, rgb(0xa39c8c), road.mul(0.85)));
     green.assign(T.mix(green, T.select(roll.greaterThan(0.8), rgb(0xb9b4a8), T.select(roll.greaterThan(0.66), rgb(0x7a3b2a), rgb(0x5c4a3c))), house));
   }
@@ -904,7 +910,7 @@ function farColour(L: GroundLayers, look: FarLook, p: N, n: N): { colour: N; mas
   const ground = p.xz.div(420).toVar();
   const who = T.hash(ground.x.floor().mul(41.3).add(ground.y.floor().mul(289.1)).add(9e4)).toVar();
   const yard = ground.fract().sub(T.vec2(who.mul(13).fract(), who.mul(29).fract()).mul(0.7).add(0.15)).length().mul(420);
-  lamp = lamp.max(falloff(5, 11, yard).mul(T.step(look.scrub === undefined ? 0.62 : 0.86, who)).mul(falloff(0.05, 0.14, lean)).mul(look.scrub === undefined ? falloff(look.treeLine - 260, look.treeLine - 60, h) : 1));
+  lamp = lamp.max(falloff(0, 13, yard).mul(T.step(look.scrub === undefined ? 0.62 : 0.86, who)).mul(falloff(0.05, 0.14, lean)).mul(look.scrub === undefined ? falloff(look.treeLine - 260, look.treeLine - 60, h) : 1));
   const bare = T.smoothstep(look.treeLine - 90, look.treeLine + 90, h).max(steep.mul(0.85)).toVar();
   const c = T.mix(green, rgb(look.rock).mul(rockTex), bare).toVar();
   const snow = T.smoothstep(look.snowLine - 60, look.snowLine + 120, h.add(b.mul(90))).mul(falloff(0.28, 0.5, lean)).toVar();
