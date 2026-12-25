@@ -732,7 +732,7 @@ function lake(look: FarLook, sky: Sky, p: N, deep: N, fine: N) {
   const r = v.sub(n.mul(v.dot(n).mul(2))).toVar();
   r.y.assign(r.y.abs());
   // the peaks on the other side stand in the water upside down, broken up by the waves
-  const ridge = T.mx_noise_float(T.vec2(T.atan(r.x, r.z).mul(5.5), 3)).mul(0.055).add(0.135);
+  const ridge = T.mx_noise_float(T.vec2(T.atan(r.x, r.z).mul(5.5), 3)).mul(0.06).add(0.25);
   const peaks = falloff(ridge.sub(0.035), ridge.add(0.035), r.y.add(fine.mul(0.012)));
   const above = sky.reflected(r).toVar();
   const mirror = T.mix(above, above.mul(0.42).add(rgb(look.rock).mul(0.06)), peaks);
@@ -742,7 +742,7 @@ function lake(look: FarLook, sky: Sky, p: N, deep: N, fine: N) {
   return {
     mask: T.smoothstep(-0.25, 0.35, at),
     shore: T.smoothstep(-2.6, -0.4, at).mul(falloff(-0.2, 0.4, at)),
-    colour: T.mix(rgb(look.shallow ?? 0x3f8f8c), rgb(look.water ?? 0x0f3a48), T.smoothstep(0.2, 6.5, at)).mul(f.oneMinus()),
+    colour: T.mix(rgb(look.shallow ?? 0x2f5a54), rgb(look.water ?? 0x0f3a48), T.smoothstep(0.1, 2.4, at)).mul(f.oneMinus()),
     light: mirror.mul(f).add(glint),
   };
 }

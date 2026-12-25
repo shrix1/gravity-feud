@@ -219,7 +219,7 @@ export async function fitCliffs(w: World, places: Float32Array, shapes: Shape[],
       const look = (rim: boolean) => (a: number, b: number, c: number) => {
         const d = away(a, b, c);
         if (rim) rims.push(d);
-        // beside a drop one looks down on the piece: it ends where the trail begins
+        // beside a drop one looks down on the piece: it ends well below the trail
         over = Math.max(over, d - room(a, c), b - top);
       };
       each(t, q.rim, step, look(true));
@@ -257,7 +257,7 @@ export async function fitCliffs(w: World, places: Float32Array, shapes: Shape[],
   };
   for (let i = 0; i < places.length; i += S) {
     if (i % (S * 12) === 0) await breathe();
-    const top = places[i + 5] > 0 ? places[i + 6] + 0.1 : 1e9;
+    const top = places[i + 5] > 0 ? places[i + 6] - 1.3 : 1e9;
     const tries: Try[] = [];
     for (let k = 0; k < TRIES; k++) {
       const v = Math.floor(rnd() * shapes.length);

@@ -177,7 +177,9 @@ export class View {
       const v = hdr.rgb.add(glow.rgb).mul(u.exposure).toVar();
       const shown = T.renderOutput(T.vec4(v, 1), this.gfx.renderer.toneMapping, THREE.SRGBColorSpace).rgb.toVar();
       // film-like S curve around middle grey, then colour in shadows and highlights
-      shown.assign(shown.sub(0.45).mul(u.contrast).add(0.45).clamp(0, 1));
+      // (with a toe and a shoulder: a straight line would cut off the bark in the shade and the edges of the clouds)
+      shown.assign(shown.clamp(0, 1));
+      shown.assign(T.mix(shown, shown.mul(shown).mul(T.float(3).sub(shown.mul(2))), u.contrast.sub(1).mul(1.8)));
       const l0 = shown.dot(T.vec3(0.2126, 0.7152, 0.0722)).toVar();
       shown.assign(T.mix(T.vec3(l0), shown, u.saturation));
       shown.addAssign(u.cool.mul(l0.oneMinus().pow(3)));

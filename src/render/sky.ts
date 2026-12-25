@@ -134,10 +134,16 @@ export class Sky {
 
     const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, depthWrite: false, fog: false });
     const dir = T.positionWorld.sub(T.cameraPosition).normalize();
-    const c = this.shown(this.colour(dir, 0)).toVar();
+    // A clear sky is smooth. Where the picture hardly differs from a blurred one, the difference is only the grain of its compression
+    const sharp = this.colour(dir, 0).toVar();
+    const soft = this.colour(dir, 3.4).add(this.colour(dir, 5)).mul(0.5).toVar();
+    const grey = T.vec3(1 / 3);
+    const detail = T.smoothstep(0.07, 0.2, sharp.sub(soft).dot(grey).abs().div(soft.dot(grey).max(0.05)));
+    const c = this.shown(T.mix(soft, sharp, detail)).toVar();
     const s = dir.dot(v3(this.sunDir)).clamp(0, 1);
+    const low = this.sunDir.y < 0.42;
     // the disc itself, a little larger than life, so that bloom has something to work with
-    const disc = T.smoothstep(0.99988, 0.99996, s).mul(90).add(s.pow(1800).mul(5)).add(s.pow(90).mul(0.35));
+    const disc = T.smoothstep(0.99988, 0.99996, s).mul(90).add(s.pow(1800).mul(5)).add(s.pow(90).mul(0.35)).add(s.pow(11).mul(low ? 0.16 : 0.05));
     // nothing burns through a closed cloud cover
     const clear = look.weather ? 0.02 : 1;
     const lit = look.weather?.lightning ? this.uFlash.mul(T.smoothstep(0.35, 1, dir.dot(this.uBolt)).mul(3.2).add(0.7)).add(1) : T.float(1);
@@ -161,8 +167,10 @@ export class Sky {
       const back = this.shown(this.colour(flat, 0, this.haze)).toVar();
       const toSun = dn.dot(v3(this.sunDir)).max(0).toVar();
       const tint = rgb(look.hazeTint);
-      const col = back.min(T.vec3(3)).mul(tint).add(rgb(look.sunColour).mul(toSun.pow(6).mul(look.glow ?? 0.32)));
+      const col = back.min(T.vec3(3)).mul(tint).mul(look.weather ? 1 : 0.86).add(rgb(look.sunColour).mul(toSun.pow(6).mul(look.glow ?? 0.32)));
       const thin = d.mul(look.hazeDensity).toVar();
+      // several kilometres of air: the far end of a valley is as pale as the foot of the mountain behind it
+      if (!look.weather) thin.addAssign(d.div(6300).pow(3));
       const wx = look.weather;
       if (wx && wx.kind !== 'rain') {
         // walls of it come and go
@@ -198,8 +206,10 @@ export class Sky {
     const l = c.dot(T.vec3(0.2126, 0.7152, 0.0722));
     // the film look takes colour out of bright things; put some blue back in first
     const v = T.mix(T.vec3(l), c, this.look.skySat ?? 1.3).max(0).mul(rgb(this.look.skyTint ?? 0xffffff)).toVar();
-    const m = T.max(v.r, T.max(v.g, v.b));
-    return v.mul(T.float(0.78).div(m.mul(0.42).add(1)));
+    const m = T.max(v.r, T.max(v.g, v.b)).toVar();
+    // towards the sun the sky gets brighter and loses its colour: blue, pale gold, white
+    const hot = T.smoothstep(1.8, 8, m);
+    return T.mix(v, T.vec3(m).mul(this.sunDir.y < 0.42 ? T.vec3(1, 0.9, 0.7) : T.vec3(1, 0.98, 0.93)), hot.mul(0.85)).mul(T.float(0.85).div(m.mul(0.29).add(1)));
   }
 
   /** what still water shows of the sky in the direction a look is thrown back */

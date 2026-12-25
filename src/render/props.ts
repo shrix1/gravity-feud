@@ -7,6 +7,7 @@ import { HUT_LEN, type World } from '../../shared/world.ts';
 import type { Ground } from '../../shared/ground.ts';
 import type { Models } from './models.ts';
 import type { Sky } from './sky.ts';
+import { panorama } from './skyline.ts';
 import { falloff, matte, type N, rgb, T } from './tsl.ts';
 import { uWet } from './weather.ts';
 
@@ -66,44 +67,41 @@ export class Props {
     return { x, y: this.w.hf.h(x, z), z, yaw: L.yaw[i], hw: L.w[i] / 2 };
   }
 
-  // ------------------------------------------------------------ far mountains, photographs on a ring
+  // ------------------------------------------------------------ far mountains, a panorama all the way round
   private ranges(tex: THREE.Texture[], sky: Sky, light: number, lost: number) {
     const { hf } = this.w;
     const c = new THREE.Vector3((hf.x0 + hf.x1) / 2, 0, (hf.z0 + hf.z1) / 2);
     const R = 7800;
-    const n = 9;
+    // the second course on the same mountains looks at another one
+    const t = panorama(tex, this.w.def.seed % 2 ? 0 : 2);
+    SIGNS.push(t);
+    const img = t.image as { width: number; height: number };
+    const h = ((2 * Math.PI * R) / img.width) * img.height * 1.06;
     const lowest = Math.min(hf.h(hf.x0, hf.z1), hf.h(hf.x1, hf.z1));
-    for (let i = 0; i < n; i++) {
-      const t = tex[i % 2];
-      const img = t.image as { width: number; height: number };
-      // neighbours stand at different distances: planes that cut through each other show the cut
-      const far = R * (1 + (i % 3) * 0.1);
-      const w = 2 * far * Math.tan(Math.PI / n) * 1.42;
-      const h = (w * img.height) / img.width;
-      const a = (i / n) * Math.PI * 2 + 0.3;
-      const m = new THREE.MeshBasicNodeMaterial({ transparent: false, side: THREE.DoubleSide, fog: false });
-      const flip = i % 4 > 1;
-      const uv = T.uv();
-      const q = T.texture(t, T.vec2(flip ? uv.x.oneMinus() : uv.x, uv.y.oneMinus()));
-      // Towards its ends the skyline runs down in a broken slope, so that no mountain ever stops at a vertical edge. Only the
-      // outline is cut; the rock inside keeps its straight layers.
-      const inwards = T.smoothstep(0.0, 0.22, uv.x).mul(falloff(0.78, 1, uv.x));
-      const crumble = T.mx_fractal_noise_float(T.vec2(uv.x.mul(34).add(i * 7.7), uv.y.mul(5)), 3);
-      const top = inwards.mul(0.78).add(0.24).add(crumble.mul(0.055).mul(falloff(0.75, 1, inwards)));
-      // sink into the same haze as everything else, more so near the valley and at the seams
-      const haze = sky.fogNode.rgb;
-      const depth = T.mix(T.mix(T.float(0.92), T.float(0.34), T.smoothstep(0.05, 0.75, uv.y)), T.float(1), lost);
-      // the ends melt into the range behind
-      const seam = T.smoothstep(0, 0.15, uv.x).mul(falloff(0.85, 1, uv.x)).mul(falloff(-0.004, 0.004, uv.y.sub(top)));
-      m.colorNode = T.vec4(T.mix(q.rgb.mul(1.25).mul(rgb(light)), haze, depth), q.a.mul(seam));
-      m.maskNode = q.a.mul(seam).greaterThan(T.interleavedGradientNoise(T.screenCoordinate.xy.add(T.frameId.mod(32).mul(5.588))).mul(0.9).add(0.05));
-      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), m);
-      mesh.position.set(c.x + Math.sin(a) * far, lowest + h * 0.5 - 420 - (i % 3) * 90, c.z + Math.cos(a) * far);
-      mesh.lookAt(c.x, mesh.position.y, c.z);
-      mesh.renderOrder = -5;
-      mesh.frustumCulled = true;
-      this.group.add(mesh);
-    }
+    const m = new THREE.MeshBasicNodeMaterial({ transparent: false, side: THREE.BackSide, fog: false });
+    const uv = T.uv();
+    const v = T.positionWorld.sub(T.vec3(c.x, 0, c.z)).toVar();
+    // the seam of the texture coordinates lies behind the start
+    const turn = T.atan(v.x, v.z).div(Math.PI * 2).toVar();
+    const q = T.texture(t, T.vec2(turn, uv.y.oneMinus())).grad(T.vec2(T.fwidth(v.x).max(T.fwidth(v.z)).div(2 * Math.PI * R), 0), T.vec2(0, T.fwidth(uv.y)));
+    // sink into the same haze as everything else, more so near the valley
+    const haze = sky.fogNode.rgb;
+    const air = T.mix(T.float(1), T.float(0.24), T.smoothstep(0.1, 0.7, uv.y));
+    // what stands in front of the sun shows its dark side, in glowing air
+    const evening = sky.sunDir.y < 0.42;
+    const at = T.positionWorld.xz.sub(T.cameraPosition.xz).normalize().dot(T.vec2(sky.sunDir.x, sky.sunDir.z).normalize());
+    const against = T.smoothstep(0.62, 0.98, at).toVar();
+    const lit = T.mix(T.vec3(1), evening ? rgb(0x9a90a8).mul(0.62) : T.vec3(0.8, 0.82, 0.87), against);
+    const depth = T.mix(air.add(against.mul(evening ? 0.16 : 0.08)).clamp(0, 1), T.float(1), lost);
+    m.colorNode = T.vec4(T.mix(q.rgb.div(q.a.max(0.2)).mul(1.6).mul(rgb(light)).mul(lit), haze, depth), q.a);
+    // an edge one pixel wide, however large the picture is
+    const edge = q.a.sub(0.5).div(T.fwidth(q.a).max(0.001)).add(0.5);
+    m.maskNode = edge.greaterThan(T.interleavedGradientNoise(T.screenCoordinate.xy.add(T.frameId.mod(32).mul(5.588))).mul(0.9).add(0.05));
+    const mesh = new THREE.Mesh(new THREE.CylinderGeometry(R, R, h, 96, 1, true), m);
+    mesh.position.set(c.x, lowest + h * 0.5 - 420, c.z);
+    mesh.renderOrder = -5;
+    mesh.frustumCulled = false;
+    this.group.add(mesh);
   }
 
   /** A log hut under the last metres of a deck: its roof is the ramp you jump from. */
