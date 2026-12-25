@@ -138,6 +138,7 @@ export const createUi: CreateUi = (root, game) => {
       game.input.takeMenu();
     },
     hud: (i, f) => hud.frame(i, f),
+    hint: (i, t) => hud.hint(i, t),
     event: (i, e, byMe, other) => hud.event(i, e, byMe, other),
     pause(on, by) {
       if (!cfg || on === paused) return;

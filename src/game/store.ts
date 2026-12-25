@@ -8,6 +8,8 @@ interface Saved {
   settings: Settings;
   profile: Profile;
   best: Record<string, number>;
+  /** what player one has done how often, so that hints stop */
+  learned: Record<string, number>;
   id: string;
 }
 const fresh = (): Saved => ({
@@ -22,6 +24,7 @@ const fresh = (): Saved => ({
   },
   profile: { look: { ...DEFAULT_LOOKS[0] }, others: DEFAULT_LOOKS.slice(1).map((l) => ({ ...l })), difficulty: 1, bots: 7, fighting: true, track: 'blackpine', wins: 0, races: 0 },
   best: {},
+  learned: {},
   id: Array.from({ length: 20 }, () => 'abcdefghjkmnpqrstuvwxyz23456789'[Math.floor(Math.random() * 31)]).join(''),
 });
 /** keep only what still has the right shape, so an old save never breaks a new version */
@@ -45,6 +48,7 @@ export function loadSave(): Saved {
       const g = JSON.parse(t);
       const m = merge(d, g);
       m.best = typeof g.best === 'object' && g.best ? g.best : {};
+      m.learned = typeof g.learned === 'object' && g.learned ? g.learned : {};
       return m;
     }
   } catch {

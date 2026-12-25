@@ -262,7 +262,7 @@ export class Race3D {
         // stand beside the trail where they will be in a moment, somewhere without a trunk in the way
         const L = this.stage.world.lines[0];
         for (let k = 0; k < 10; k++) {
-          const at = Math.min(L.length - 5, s.progress + 24 + Math.random() * 26);
+          const at = Math.min(L.length - 5, s.progress + 15 + Math.random() * 17);
           const hw = L.w[Math.round(at * 2)] / 2;
           const p = g.point(0, at, sh.side * (hw - 0.1 + Math.random() * 0.5), { x: 0, y: 0, z: 0, yaw: 0 });
           let ok = true;

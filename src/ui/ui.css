@@ -690,6 +690,11 @@ nav .btn.on::after { right: .7rem; }
 .wrong b { font: 800 2.7em/1 'GF Stencil'; white-space: nowrap; }
 .wrong svg { width: 2.6em; height: 2.6em; }
 .wrong.on { visibility: visible; animation: rattle .3s steps(2) infinite; }
+.tip { visibility: hidden; position: absolute; left: 50%; bottom: 22%; transform: translateX(-50%); display: flex; align-items: center; gap: .32em; padding: .5em .95em; white-space: pre; font-size: 1.45em; font-weight: 700; background: var(--ink); color: var(--plate); border-left: .28em solid var(--hi); }
+.tip.on { visibility: visible; }
+.tip .g, .tip .g span { display: inline-flex; align-items: center; gap: .15em; }
+.tip .g svg { height: 1.55em; width: auto; }
+.tip em { font-style: normal; opacity: .7; }
 .down { visibility: hidden; position: absolute; left: 50%; bottom: 12%; width: 20em; margin-left: -10em; padding: .7em 1em .8em; text-align: center; background: var(--ink); }
 .down.on { visibility: visible; }
 .down b { font: 800 2.7em/1 'GF Stencil'; text-transform: uppercase; color: var(--hi); }

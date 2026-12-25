@@ -5,10 +5,10 @@
  * (all transforms come from tables).
  */
 import type { InputManager } from '../input/input.ts';
-import type { GameEvent, LocalPlayer, RaceConfig } from '../../shared/types.ts';
+import type { DeviceId, GameEvent, LocalPlayer, RaceConfig } from '../../shared/types.ts';
 import type { GameApi, HudFrame } from './api.ts';
 import { clock, h, inkOn, ordinal, raw, thousands } from './dom.ts';
-import { actionGlyph, weaponIcon, WEAPON_NAMES } from './glyphs.ts';
+import { actionGlyph, padGlyph, stickGlyph, weaponIcon, WEAPON_NAMES } from './glyphs.ts';
 
 const DIGIT = Array.from({ length: 11 }, (_, i) => `translateY(${-i}em)`);
 const SCALE = Array.from({ length: 101 }, (_, i) => `scaleX(${i / 100})`);
@@ -79,6 +79,9 @@ class View {
   private down = h('div.down');
   private downFill = h('i');
   private downGlyph = h('span.g');
+  private tip = h('div.tip');
+  private tipText: string | null = null;
+  private tipDev = '';
   private fin = h('div.fin');
   private split = h('div.spl');
   private splitTime = document.createTextNode('');
@@ -151,10 +154,35 @@ class View {
     this.down.append(h('b', null, 'Down'), h('p', null, 'Mash ', this.downGlyph, ' to get up'), h('div', null, this.downFill));
     this.fpsEl.append(this.fps, h('small', null, 'fps'));
     const tag = many ? h('div.hname', null, h('b', null, player.look.number), h('span', null, player.look.name || `Player ${index + 1}`)) : null;
-    this.el.append(this.bar, h('div.c-tl', null, this.place, tag ?? ''), h('div.c-tr', null, this.clockEl, this.dlt, trial && best ? h('div.ref', null, h('small', null, 'Best'), clock(best)) : '', this.ptsEl, this.split, this.fpsEl), h('div.c-bl', null, this.toast, this.lad), h('div.c-br', null, this.feed, this.air, this.spd), this.bal, this.tgt, this.wrong, this.call, this.count, this.down, this.fin);
+    this.el.append(this.bar, h('div.c-tl', null, this.place, tag ?? ''), h('div.c-tr', null, this.clockEl, this.dlt, trial && best ? h('div.ref', null, h('small', null, 'Best'), clock(best)) : '', this.ptsEl, this.split, this.fpsEl), h('div.c-bl', null, this.toast, this.lad), h('div.c-br', null, this.feed, this.air, this.spd), this.bal, this.tgt, this.wrong, this.call, this.count, this.tip, this.down, this.fin);
     for (let i = 0; i < 3; i++) this.speed[i].set(i === 2 ? 0 : BLANK);
     this.time[0].set(BLANK);
     for (let i = 1; i < 5; i++) this.time[i].set(0);
+  }
+
+  /** a hint with this player's own buttons in it */
+  hint(text: string | null) {
+    const dev: DeviceId = this.players === 1 ? this.input.lastDevice : this.player.device;
+    if (text === this.tipText && dev === this.tipDev) return;
+    this.tipText = text;
+    this.tipDev = dev;
+    this.tip.classList.toggle('on', text !== null);
+    if (text === null) return;
+    const pad = dev.startsWith('pad:');
+    const kind = this.input.kindOf(dev);
+    const act = (a: Parameters<typeof actionGlyph>[2]) => actionGlyph(this.input, dev, a);
+    const special: Record<string, () => string> = {
+      steer: () => (pad ? stickGlyph(kind, 'L', 'x') : act('left') + act('right')),
+      trick: () => (!pad ? `${act('pose')}<em>+</em>${act('left')}` : this.input.controls.preset === 'classic' ? padGlyph(kind, 4) + padGlyph(kind, 5) : stickGlyph(kind, 'R', 'x')),
+      flip: () => `${act('flip') || act('hop')}<em>+</em>${pad ? stickGlyph(kind, 'L', 'd') : act('down')}`,
+    };
+    this.tip.replaceChildren(
+      ...text.split(/(\{\w+\})/).map((t) => {
+        const m = /^\{(\w+)\}$/.exec(t);
+        if (!m) return document.createTextNode(t);
+        return h('span.g', null, raw(`<span>${(special[m[1]] ?? (() => act(m[1] as never)))()}</span>`));
+      }),
+    );
   }
 
   size(x: number, y: number, w: number, hh: number) {
@@ -466,6 +494,9 @@ export class Hud {
   }
   frame(i: number, f: HudFrame) {
     this.views[i]?.frame(f, performance.now() / 1000);
+  }
+  hint(i: number, text: string | null) {
+    this.views[i]?.hint(text);
   }
   event(i: number, e: GameEvent, byMe: boolean, other = '') {
     if (e.t === 'checkpoint' && i === 0) this.run[e.index] = e.time;

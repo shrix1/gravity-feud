@@ -17,6 +17,7 @@ import { View } from '../render/view.ts';
 import { type BoardEntry, type BoardSubmit, toBase64 } from '../../shared/protocol.ts';
 import { TRACKS } from '../../shared/tracks/index.ts';
 import type { BoardRow, CreateUi, CupState, GameApi, HudFrame, Profile, Settings, TrackInfo, UiApi } from '../ui/api.ts';
+import { Coach } from './coach.ts';
 import { Ghost, loadGhost, packRun, Recorder, type Run, saveGhost, unpackRun } from './ghost.ts';
 import { Race3D } from './race3d.ts';
 import { ROSTER } from './roster.ts';
@@ -61,6 +62,9 @@ export class Game implements GameApi {
   private last = 0;
   private time = 0;
   private slowT = 0;
+  private lastDt = 0;
+  private coaches: Coach[] = [];
+  private readonly guests: Record<string, number>[] = [];
   private beats: number[] = [];
   private overT = 0;
   private resultsShown = false;
@@ -430,6 +434,8 @@ export class Game implements GameApi {
     this.audio.startRace(kinds.length, this.stage!.world.def.biome);
     this.audio.music('race', 0.6);
     const players: LocalPlayer[] = cfg.players;
+    // player one is known; guests on the same screen start from scratch every evening
+    this.coaches = players.map((_, i) => new Coach(i === 0 ? this.saved.learned : (this.guests[i] ??= {})));
     this.ui.race(players, this.rects, cfg);
     this.phase = 'race';
     this.last = performance.now();
@@ -449,6 +455,7 @@ export class Game implements GameApi {
     if (this.cfg) void this.startRace(this.cfg).catch(() => this.quitToMenu());
   }
   quitToMenu() {
+    writeSave(this.saved);
     this.cup = null;
     this.phase = 'loading';
     this.paused = false;
@@ -640,6 +647,7 @@ export class Game implements GameApi {
   private frame(now: number) {
     const dt = clamp((now - this.last) / 1000, 0, 0.1);
     this.last = now;
+    this.lastDt = dt;
     this.input.poll(now / 1000);
     const inMenu = this.ui.update(dt);
     this.measure(dt);
@@ -928,6 +936,7 @@ export class Game implements GameApi {
         }
       }
       this.ui.hud(k, f);
+      if (this.phase === 'race' && r.sim.phase !== 'grid') this.ui.hint(k, this.coaches[k]?.step(this.paused ? 0 : this.lastDt, r.sim.phase === 'race', rd, r.sim.riders, this.stage!.world, this.cfg!.fighting) ?? null);
       f.time = Math.max(0, r.sim.time);
     });
   }

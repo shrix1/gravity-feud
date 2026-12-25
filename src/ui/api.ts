@@ -195,6 +195,8 @@ export interface UiApi {
   hud(viewport: number, f: HudFrame): void;
   /** race events; viewport = -1 for everybody, otherwise the player it concerns; byMe = this player caused it */
   event(viewport: number, e: GameEvent, byMe: boolean, otherName?: string): void;
+  /** a short hint for a new rider, or null; {hop}, {steer}, {trick} and the like stand for this player's buttons */
+  hint(viewport: number, text: string | null): void;
   pause(on: boolean, by?: DeviceId): void;
   results(r: RaceResult[], cfg: RaceConfig, best: { time: number; isNew: boolean } | null): void;
   /** network trouble, controller unplugged, ... */
