@@ -683,6 +683,9 @@ export function stepRider(r: Rider, g: Ground, dt: number, emit: Emit) {
   if (!frozen && !done) {
     if (spd < 0.8 || off > 32) r.stuck += dt * (off > 32 ? 2 : 1);
     else r.stuck = Math.max(0, r.stuck - dt * 2);
+    // fallen off a ledge: there is no riding back up
+    const L = g.w.lines[r.t.line];
+    if (off > 1.5 && s.mode === RiderMode.RIDE && L.h[clamp(r.t.i, 0, L.n - 1)] - s.y > 3.2) r.stuck += dt * 4;
     // pedalling hard and getting nowhere, like rocking about at the bottom of a ditch
     if ((s.x - r.markX) ** 2 + (s.z - r.markZ) ** 2 > 81) {
       r.markX = s.x;

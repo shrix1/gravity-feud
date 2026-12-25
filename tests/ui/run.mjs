@@ -320,11 +320,15 @@ const cup = (kind) => async () => {
   await sleep(60);
   await d.expect('standings', 'after a failed start');
   assert(/did not load/.test(await page.evaluate(() => document.querySelector('.notes').textContent)), `${kind}: failure is told`);
-  await page.evaluate(() => (window.dev.failRace = ''));
+  await page.evaluate(() => ((window.dev.failRace = ''), (window.dev.dudRace = true)));
+  await d.press('ok');
+  await sleep(60);
+  await d.expect('standings', 'after a start that led nowhere');
+  await page.evaluate(() => (window.dev.dudRace = false));
   await d.press('ok');
   await sleep(150);
   await d.expect('', 'second race');
-  assert((await calls(page, 'nextCupRace')).length === 2, `${kind}: next race`);
+  assert((await calls(page, 'nextCupRace')).length === 3, `${kind}: next race`);
 
   // the last one: podium, own place, new cup, main menu
   await page.evaluate(() => window.dev.cupResults(3));
@@ -334,8 +338,15 @@ const cup = (kind) => async () => {
   await d.expect('podium');
   const end = await page.evaluate(() => ({ first: document.querySelector('.s1 .who span').textContent, yours: document.querySelector('.yours').textContent, rows: document.querySelectorAll('.srow.me').length, steps: document.querySelectorAll('.step').length }));
   assert(end.first === 'Sorrel' && /^1stYour place/.test(end.yours) && end.rows === 1 && end.steps === 3, `${kind}: podium ${JSON.stringify(end)}`);
+  // the game calls menu() late, when its attract scene is up; by then I have walked on
+  await page.evaluate(() => (window.dev.menuDelay = 300));
   await d.press('ok');
   await d.expect('cup', 'new cup');
+  await d.press('up');
+  const was = (await d.state()).focus;
+  await sleep(400);
+  assert((await d.state()).screen === 'cup' && (await d.state()).focus === was, `${kind}: a late menu() moved the player`);
+  await page.evaluate(() => (window.dev.menuDelay = 0));
   assert((await calls(page, 'quitToMenu')).length === 1 && (await page.evaluate(() => window.dev.game.cup)) === null, `${kind}: the old cup is over`);
   await page.evaluate(() => (window.dev.cupResults(3, 1, {}, true), window.dev.click('standings')));
   const lost = await page.evaluate(() => [document.querySelector('.pleft h1').textContent, document.querySelector('.yours b').textContent, document.querySelectorAll('.step.me').length].join());

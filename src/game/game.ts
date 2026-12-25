@@ -255,9 +255,16 @@ export class Game implements GameApi {
   nextCupRace(): Promise<void> {
     const c = this.cup;
     if (!c || c.over || !this.cupCfg || this.phase !== 'results') return Promise.resolve();
+    const gained = c.table.map((r) => r.gained);
     c.round++;
     for (const r of c.table) r.gained = 0;
-    return this.startRace({ ...this.cupCfg, track: c.tracks[c.round - 1] });
+    return this.startRace({ ...this.cupCfg, track: c.tracks[c.round - 1] }).catch((e) => {
+      // could not be loaded: stand where we stood, so that trying again rides the same mountain
+      c.round--;
+      c.table.forEach((r, i) => (r.gained = gained[i]));
+      this.phase = 'results';
+      throw e;
+    });
   }
   private scoreCup(list: RaceResult[]) {
     const c = this.cup;

@@ -26,10 +26,11 @@ Rules the game has to keep:
 - A controller that vanishes mid-race: the UI opens the pause screen itself (`ui.update()` turns true). Freeze the simulation whenever
   that happens in an offline race.
 - `quitToMenu()` should end with `ui.menu()`. The UI remembers whether the player asked for the menu, the course page or the room, and
-  `menu()` goes there.
+  `menu()` goes there. It may come late (after the attract scene has loaded): the page is up long before, and a late call does not move
+  a player who has walked on or started another race.
 - `startRace()` may reject with a readable `Error`: the UI returns to the course page and shows it.
 - Online: the game starts the race by itself when `room.phase` leaves `lobby` (calls `loading`, `race`, ...); the lobby only counts down.
-- `RaceResult.id` equals the slot in online races, and local players come first (0..n-1) offline. That is how "you" is found.
+- `RaceResult.id` equals the slot in online races, and offline the rows with `human` are the local players, in the order of their ids. That is how "you" is found.
 - `event(v, e, byMe, otherName)`: send to the viewport of the rider it happened to (`byMe` false for hits and crashes caused by another
   rider) and to the attacker's viewport with `byMe` true. Own tricks, landings and finishes: `byMe` true. Countdown and go: viewport -1.
 - The rider for `preview(look)` should stand right of the middle: the left 48 % of the window is covered by the form.
@@ -57,6 +58,7 @@ marked. The map keeps the true proportions of `TrackInfo.path`.
   order.
 - `startCup()` and `nextCupRace()` may reject: the UI goes back to the set-up page or to the standings and shows the message. After a
   rejected `nextCupRace()` it can be called again, so `round` must not have moved.
+- A start that resolves without `ui.race()` counts as failed.
 - Leaving asks first, then calls `quitToMenu()`. "New cup" is also `quitToMenu()`; the UI opens the cup page by itself afterwards.
 - The row "Players" opens the split-screen joining page; those players then ride all races.
 - `CupRow.gained` is needed for the old order: rows start at (points - gained) and slide to their place.

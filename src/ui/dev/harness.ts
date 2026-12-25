@@ -140,7 +140,7 @@ const game: GameApi = {
   async startRace(cfg) {
     calls.push(['startRace', structuredClone(cfg)]);
     if (dev.failRace) throw new Error(dev.failRace);
-    if (dev.holdLoading) return;
+    if (dev.holdLoading) return new Promise(() => {});
     for (let i = 1; i <= 4; i++) {
       ui.loading(i / 4, ['Raising the mountain', 'Planting trees', 'Waking up the rivals', 'Ready'][i - 1]);
       await wait(30);
@@ -156,21 +156,24 @@ const game: GameApi = {
     calls.push(['quitToMenu']);
     game.cup = null;
     running = null;
-    if (dev.quitCallsMenu) ui.menu();
+    // the real game loads its attract scene before it calls menu()
+    if (dev.menuDelay) setTimeout(() => ui.menu(), dev.menuDelay);
+    else if (dev.quitCallsMenu) ui.menu();
   },
   cup: null,
   async startCup(cfg) {
     calls.push(['startCup', structuredClone(cfg)]);
     if (dev.failRace) throw new Error(dev.failRace);
-    if (dev.holdLoading) return;
+    if (dev.holdLoading) return new Promise(() => {});
     await wait(40);
     cupTable(cfg, 0);
     startHud({ ...cfg, track: game.cup!.tracks[0] });
   },
   async nextCupRace() {
     calls.push(['nextCupRace']);
+    if (dev.dudRace) return;
     if (dev.failRace) throw new Error(dev.failRace);
-    if (dev.holdLoading) return;
+    if (dev.holdLoading) return new Promise(() => {});
     await wait(40);
     game.cup!.round++;
     startHud({ ...last!, track: game.cup!.tracks[game.cup!.round - 1] });
@@ -288,6 +291,9 @@ const dev = {
   /** press a thing on the open page, as a click would */
   click: (id: string) => void document.querySelector(`.screen:last-child [data-i=${id}]`)?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 })),
   quitCallsMenu: true,
+  menuDelay: 0,
+  /** nextCupRace() resolves without a race */
+  dudRace: false,
   over: null as Partial<HudFrame> | null,
   setPads: (kinds: string[]) => void (pads = kinds.map((k, i) => (k ? makePad(k, i) : (null as unknown as Gamepad)))),
   pads: () => pads,

@@ -20,7 +20,8 @@ export const createUi: CreateUi = (root, game) => {
   let paused = false;
   /** where to go when the game drops us back into the menus after a race */
   let next: 'menu' | 'setup' | 'room' | null = null;
-  let nextUntil = 0;
+  /** the page after a race is already up, but the game's own call to menu() is still to come: it loads the attract scene first */
+  let landed = false;
   let saveT = 0;
 
   document.documentElement.classList.toggle('calm', game.settings.reducedMotion);
@@ -42,10 +43,13 @@ export const createUi: CreateUi = (root, game) => {
       racing = paused = false;
       hud.show(false);
       next = to;
-      nextUntil = performance.now() + 4000;
+      landed = false;
       game.quitToMenu();
       // quitToMenu() may already have called menu(), which opened the right screen
-      if (next) open();
+      if (next) {
+        open();
+        landed = true;
+      }
     },
   };
   const loading = new Loading(c);
@@ -58,14 +62,17 @@ export const createUi: CreateUi = (root, game) => {
     game.save();
     s.clear();
     loading.show(0, label, f.track);
-    job().catch((e: unknown) => {
+    racing = false;
+    const failed = (e?: unknown) => {
       loading.hide();
       racing = false;
       hud.show(false);
       back();
       game.sound('error');
       s.notice(e instanceof Error && e.message ? e.message : 'The race could not be started', 'warn');
-    });
+    };
+    // done without a race is a failure too: nobody should be left on the loading screen
+    job().then(() => !racing && loading.on && failed(), failed);
   };
   /** between two cup races, and after the last */
   const table = (f: RaceConfig, cup: CupState) => {
@@ -90,7 +97,7 @@ export const createUi: CreateUi = (root, game) => {
 
   /** Show the menus where the player wanted to end up. */
   const open = () => {
-    const to = performance.now() < nextUntil ? next : null;
+    const to = next;
     loading.hide();
     hud.show(false);
     if (to === 'setup') s.reset(menu(c), page());
@@ -106,10 +113,13 @@ export const createUi: CreateUi = (root, game) => {
       s.reset(title(c));
     },
     menu() {
+      // the player may have walked on, or even started the next race, in the meantime: leave them where they are
+      const settled = landed && (s.active || loading.on);
+      landed = false;
+      if (settled) return void (next = null);
       racing = paused = false;
       open();
       next = null;
-      nextUntil = 0;
     },
     loading(p, label) {
       if (s.active) s.clear();
@@ -120,6 +130,7 @@ export const createUi: CreateUi = (root, game) => {
       racing = true;
       paused = false;
       next = null;
+      landed = false;
       s.clear();
       loading.hide();
       hud.race(players, rects, f);

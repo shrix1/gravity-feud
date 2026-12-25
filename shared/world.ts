@@ -351,6 +351,8 @@ function carve(
         let lowest = 1e9;
         // only where the other line really runs alongside, not beyond its ends
         for (const L of lines) if (L.id !== 0 && best[L.id].i > 20 && best[L.id].i < L.n - 20 && best[L.id].d2 < 2600) lowest = Math.min(lowest, L.h[best[L.id].i]);
+        // metres outside the edge of the main trail: in there nobody else has a say
+        let aside = 1e9;
         for (const L of lines) {
           const b = best[L.id];
           if (b.i < 0) continue;
@@ -363,7 +365,8 @@ function carve(
           const ed = o.d > 0 ? L.edgeL[u] : L.edgeR[u];
           const S = Math.abs(ed) > 0.5 ? Math.abs(ed) * 0.6 + 34 : 9;
           const past = L.id === 0 ? Math.max(0, -o.s, o.s - L.length) : 0;
-          const wt = (1 - smootherstep(hw * 1.2 + 0.4, hw * 1.2 + 0.4 + S, ad)) * (1 - smoothstep(0, 24, past));
+          if (L.id === 0 && past <= 0) aside = ad - hw;
+          const wt = (1 - smootherstep(hw * 1.2 + 0.4, hw * 1.2 + 0.4 + S, ad)) * (1 - smoothstep(0, 24, past)) * (L.id === 0 ? 1 : smoothstep(0.3, 5.5, aside));
           if (wt <= 0) continue;
           const chatter = L.rough[u] * (0.05 * noise2(x / 1.7, z / 1.7, seed + 21) + 0.09 * noise2(x / 4.1, z / 4.1, seed + 22));
           let y = lineHeight(L, o.s, o.d) + chatter;

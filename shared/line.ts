@@ -324,6 +324,47 @@ export function resolveAt(def: TrackDef, segStart: number[], v: number | string)
   return segStart[i] + Number(m[2] ?? 0);
 }
 
+/** Rounds off every bend tighter than `R` metres, in place; the ends keep their position and direction. */
+function relax(path: [number, number][], R: number) {
+  // even spacing first, or the bends could not be compared
+  const cum = [0];
+  for (let i = 1; i < path.length; i++) cum.push(cum[i - 1] + Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1]));
+  const len = cum[cum.length - 1];
+  const n = Math.max(12, Math.round(len));
+  const q: [number, number][] = [];
+  let j = 0;
+  for (let i = 0; i <= n; i++) {
+    const s = (len * i) / n;
+    while (j < cum.length - 2 && cum[j + 1] < s) j++;
+    const t = (s - cum[j]) / Math.max(1e-6, cum[j + 1] - cum[j]);
+    q.push([lerp(path[j][0], path[j + 1][0], t), lerp(path[j][1], path[j + 1][1], t)]);
+  }
+  const span = 3;
+  for (let round = 0; round < 900; round++) {
+    const move = new Float32Array(q.length);
+    let worst = 0;
+    for (let i = span; i < q.length - span; i++) {
+      const [a, b, c] = [q[i - span], q[i], q[i + span]];
+      const u = [b[0] - a[0], b[1] - a[1]];
+      const v = [c[0] - b[0], c[1] - b[1]];
+      const turn = Math.abs(Math.atan2(u[0] * v[1] - u[1] * v[0], u[0] * v[0] + u[1] * v[1]));
+      const r = Math.hypot(u[0], u[1]) / Math.max(1e-6, turn);
+      if (r > R) continue;
+      worst = Math.max(worst, R / r);
+      for (let k = -4; k <= 4; k++) if (i + k > 2 && i + k < q.length - 3) move[i + k] = 1;
+    }
+    if (worst === 0) break;
+    const old = q.map((p) => [p[0], p[1]]);
+    for (let i = 3; i < q.length - 3; i++)
+      if (move[i]) {
+        q[i][0] += 0.5 * ((old[i - 1][0] + old[i + 1][0]) / 2 - old[i][0]);
+        q[i][1] += 0.5 * ((old[i - 1][1] + old[i + 1][1]) / 2 - old[i][1]);
+      }
+  }
+  path.length = 0;
+  path.push(...q);
+}
+
 export function buildAlt(id: number, a: AltLine, M: Line, from: number, to: number, ridden?: number[]): Line {
   const ia = Math.round(from / DS);
   const ib = Math.round(to / DS);
@@ -369,6 +410,7 @@ export function buildAlt(id: number, a: AltLine, M: Line, from: number, to: numb
     }
   }
   dense.push(P[P.length - 2]);
+  relax(dense, 15);
   let len = 0;
   const cum = [0];
   for (let i = 1; i < dense.length; i++) {

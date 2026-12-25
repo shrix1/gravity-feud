@@ -58,9 +58,12 @@ describe(`${id}: the course`, () => {
   });
   it('has no tree or stone standing in the riding line', () => {
     const L = w.lines[0];
+    // walls under a roof that is ridden over do not count
+    const roofs = w.decks.filter((d) => d.open).flatMap((d) => d.pts.map((p) => ({ ...p, hw: d.hw })));
+    const under = (q: { x: number; y: number; z: number; h?: number }) => roofs.some((p) => Math.hypot(p.x - q.x, p.z - q.z) < p.hw + 0.6 && q.y + (q.h ?? 0) < p.y + 0.3);
     for (let i = 0; i < L.n; i += 2)
       for (const q of w.solids) {
-        if (q.kind !== 'cyl' || Math.abs(q.x - L.x[i]) > 3 || Math.abs(q.z - L.z[i]) > 3) continue;
+        if (q.kind !== 'cyl' || Math.abs(q.x - L.x[i]) > 3 || Math.abs(q.z - L.z[i]) > 3 || under(q as never)) continue;
         expect(Math.hypot(q.x - L.x[i], q.z - L.z[i]) - q.r).toBeGreaterThan(0.6);
       }
   });

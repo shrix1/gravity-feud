@@ -193,6 +193,10 @@ export class InputManager {
   /** latest pad states by gamepad index */
   private pads = new Map<number, { state: PadState; kind: PadKind; id: string; raw: Gamepad }>();
   private keys = new Set<string>();
+  /** pressed since the last poll / before it: a tap shorter than a frame still counts for one */
+  private fresh = new Set<string>();
+  private tapped = new Set<string>();
+  private dt = 1 / 60;
   private mem = new Map<string, Memory>();
   private menuQueue: MenuPress[] = [];
   private now = 0;
@@ -221,7 +225,10 @@ export class InputManager {
       }
       if (typing || !this.enabled) return;
       if (/^(Arrow|Space|Tab|Slash|Quote|Backspace)/.test(e.code) || (e.code === 'Enter' && el === document.body)) e.preventDefault();
-      if (!e.repeat) this.keys.add(e.code);
+      if (!e.repeat) {
+        this.keys.add(e.code);
+        this.fresh.add(e.code);
+      }
       this.keyMenu(e.code, e.repeat);
     });
     target.addEventListener('keyup', (e) => this.keys.delete(e.code));
@@ -257,21 +264,24 @@ export class InputManager {
 
   /** Read all pads. Call once per rendered frame before anything else. */
   poll(now = performance.now() / 1000) {
+    this.dt = Math.min(0.05, Math.max(0, now - this.now));
     this.now = now;
+    [this.tapped, this.fresh] = [this.fresh, this.tapped];
+    this.fresh.clear();
     const seen = new Set<number>();
-    let fresh = false;
+    let news = false;
     for (const g of this.source()) {
       if (!g || !g.connected) continue;
       seen.add(g.index);
-      if (!this.pads.has(g.index)) fresh = true;
+      if (!this.pads.has(g.index)) news = true;
       this.pads.set(g.index, { state: normalisePad(g), kind: padKind(g.id), id: g.id, raw: g });
     }
     for (const i of [...this.pads.keys()])
       if (!seen.has(i)) {
         this.pads.delete(i);
-        fresh = true;
+        news = true;
       }
-    if (fresh) this.changed();
+    if (news) this.changed();
     for (const [i, p] of this.pads) this.padMenu(i, p.state);
   }
 
@@ -354,11 +364,11 @@ export class InputManager {
   private keyboard(which: 'kb1' | 'kb2', out: BikeInput, ex: PlayerExtras, air: boolean) {
     const k = this.controls[which];
     const m = this.memory(which);
-    const on = (a: keyof KeyMap) => k[a].some((q) => this.keys.has(q));
+    const on = (a: keyof KeyMap) => k[a].some((q) => this.keys.has(q) || this.tapped.has(q));
     const dir = (on('right') ? 1 : 0) - (on('left') ? 1 : 0);
     const v = (on('up') ? 1 : 0) - (on('down') ? 1 : 0);
     // keys are on or off; ease them so that a tap is a nudge and a hold is full lock
-    m.kSteer += (dir - m.kSteer) * (dir === 0 ? 0.35 : 0.16);
+    m.kSteer += (dir - m.kSteer) * (1 - Math.exp(-this.dt * (dir === 0 ? 26 : 10.5)));
     if (Math.abs(m.kSteer) < 0.02) m.kSteer = 0;
     add(out, 'steer', m.kSteer);
     if (air) add(out, 'lean', v);

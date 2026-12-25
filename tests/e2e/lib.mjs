@@ -28,7 +28,9 @@ const up = async (url, proc, ms = 20000) => {
 /** The built game served by the real Worker code, as on Cloudflare. Run `npx vite build` first. */
 export async function servers() {
   const port = await free();
-  const p = spawn('node_modules/.bin/wrangler', ['dev', '--local', '-c', 'server/wrangler.jsonc', '--port', String(port), '--ip', '127.0.0.1', '--inspector-port', '0'], { cwd: ROOT, env: { ...process.env, WRANGLER_SEND_METRICS: 'false' }, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
+  // an empty database for every run
+  const state = mkdtempSync(path.join(tmpdir(), 'gfs-'));
+  const p = spawn('node_modules/.bin/wrangler', ['dev', '--persist-to', state, '--local', '-c', 'server/wrangler.jsonc', '--port', String(port), '--ip', '127.0.0.1', '--inspector-port', '0'], { cwd: ROOT, env: { ...process.env, WRANGLER_SEND_METRICS: 'false' }, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
   p.log = '';
   p.stdout.on('data', (d) => (p.log += d));
   p.stderr.on('data', (d) => (p.log += d));
@@ -36,6 +38,7 @@ export async function servers() {
     try {
       process.kill(-p.pid, 'SIGTERM');
     } catch {}
+    rmSync(state, { recursive: true, force: true });
   };
   process.on('exit', stop);
   await up(`http://127.0.0.1:${port}/api/health`, p);
