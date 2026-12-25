@@ -262,7 +262,7 @@ export class RiderView {
     const wob = (1 - s.balance) * Math.sin(s.progress * 1.7 + s.wheelF * 0.21) * 0.14;
     T1.set(
       -s.bodyX * 0.13 + wob + Math.sin(s.crank) * 0.028 * s.pedal + e * side * (s.weapon === Weapon.SHOVE ? 0.3 : 0.1),
-      1.045 - 0.27 * cr + 0.05 * s.pedal,
+      1.1 - 0.31 * cr + 0.03 * s.pedal,
       -0.43 - 0.13 * cr + 0.2 * s.bodyZ + slope + 0.13 * s.pedal,
     );
     if (tr === Trick.SUPERMAN) T1.lerp(T2.set(0, 1.4, -0.95), w);
@@ -289,7 +289,7 @@ export class RiderView {
 
     // ------------------------------------------------ torso
     const lean = clamp(s.roll, -0.9, 0.9);
-    let bend = 1.04 + 0.22 * cr + 0.1 * s.bodyZ - 0.22 * s.pedal + 0.1 * clamp01(s.speed / 26);
+    let bend = 1.13 + 0.16 * cr + 0.1 * s.bodyZ - 0.22 * s.pedal + 0.1 * clamp01(s.speed / 26);
     if (tr === Trick.NO_HANDER) bend = lerp(bend, 0.42, w);
     if (tr === Trick.SUPERMAN) bend = lerp(bend, 1.52, w);
     if (tr === Trick.TABLETOP) bend = lerp(bend, 0.8, w);
@@ -372,7 +372,7 @@ export class RiderView {
       }
       const wrist = T4.copy(at ? at.local : v0).applyQuaternion(hand.r).negate();
       const target = T5.copy(g).lerp(free, off).add(wrist);
-      const pole = T1.set(sd, lerp(0.02 - 0.12 * cr, -0.35, off), lerp(-0.55, -0.6, off));
+      const pole = T1.set(sd, lerp(-0.62 + 0.25 * cr, -0.35, off), lerp(-0.4, -0.6, off));
       rig.limb(`upperarm_${n}` as BoneName, `forearm_${n}` as BoneName, `hand_${n}` as BoneName, target, pole, BACK);
       hand.q.copy(hand.r).multiply(hand.q0);
     }
