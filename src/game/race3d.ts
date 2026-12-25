@@ -53,6 +53,7 @@ export class Race3D {
   private readonly flying: THREE.Object3D[] = [];
   private readonly kits: Kit[];
   private readonly feels: Feel[] = [];
+  private readonly suns: number[] = [];
   /** the wheels of everybody, as they look when they turn fast */
   private readonly spin: Spin;
   /** whom the swing of each rider is meant for (-1 nobody), and how far it was a picture ago */
@@ -295,6 +296,9 @@ export class Race3D {
     kit.beatWas = f.beatWas;
     kit.chain = f.chain;
     kit.chainWas = f.chainWas;
+    // (nobody sees it while the spokes stand still)
+    const sun = Math.max(kit.blurF, kit.blurR) > 0 ? this.stage.particles.sunAt(s.x, s.z, s.y + 0.4) : 1;
+    this.suns[i] = (this.suns[i] ?? sun) + (sun - (this.suns[i] ?? sun)) * (1 - Math.exp(-d * 14));
     const p = v.parts;
     // smoke when they are really hot; in the rain and in a creek steam, much sooner
     const water = Math.max(this.rain, f.soak > was && f.soak > 0.05 && !this.rain ? 1 : 0);
@@ -304,7 +308,7 @@ export class Race3D {
       this.stage.particles.wisp(m[12] + m[0] * 0.05, m[13] + 0.08, m[14] + m[2] * 0.05, s.vx, s.vz, 0.4 + 0.6 * hot, water > 0);
       if (water && Math.random() < 0.08) this.onSteam?.(m[12], m[13], m[14], hot);
     }
-    const more = { clear: v.group.visible ? kit.clear : 1, heat: f.heat, dirt: Math.min(0.9, kit.dirt * 0.7), sky: kit.sky };
+    const more = { clear: v.group.visible ? kit.clear : 1, heat: f.heat, dirt: Math.min(0.9, kit.dirt * 0.7), sky: kit.sky, sun: this.suns[i] };
     this.spin.set(i * 2, { at: p.wheelF.matrixWorld, rate: f.rateF, rear: false, ...more });
     this.spin.set(i * 2 + 1, { at: p.wheelR.matrixWorld, rate: f.rateR, rear: true, ...more });
   }

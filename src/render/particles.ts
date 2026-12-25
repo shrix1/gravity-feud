@@ -251,6 +251,10 @@ export class Particles {
     if (sun > 0.2 && this.behindTree(x, y > -1e8 ? y : this.g.w.hf.h(x, z), z)) sun *= 0.12;
     return 0.84 * sun + 0.17 * this.fill * this.openAt(x, z);
   }
+  /** 1 in the sun, 0 in the shade; 1 everywhere when there is no sun that could throw one */
+  sunAt(x: number, z: number, y: number) {
+    return this.grey ? 1 : clamp01((this.shade(x, z, y) - 0.17 * this.fill * this.openAt(x, z)) / 0.84);
+  }
   /** Does a single crown stand between a place and the sun? Crowns are cones; what the world knows is the trunk. */
   private behindTree(x: number, y: number, z: number) {
     const flat = Math.hypot(this.sun.x, this.sun.z);

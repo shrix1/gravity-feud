@@ -128,8 +128,12 @@ export class View {
       a.scale.value = 1.25;
       a.useTemporalFiltering = l.aa;
       // contact shading is a close-range thing; far away it only turns to noise
-      const near = falloff(40, 120, scenePass.getViewZNode().negate());
-      c = c.mul(T.mix(T.float(1), a.getTextureNode().sample(T.screenUV).r, near));
+      const far = scenePass.getViewZNode().negate();
+      const near = falloff(40, 120, far);
+      // Dust, or the film of a spinning wheel: see-through things leave no depth, so the shading is that of the leaves behind them, and would be
+      // drawn over them as dark specks. The movement buffer holds a distance that is nearer the more of them there is.
+      const veil = far.sub(vel.sample(T.screenUV).z).div(far).mul(3).clamp(0, 1);
+      c = c.mul(T.mix(T.float(1), a.getTextureNode().sample(T.screenUV).r, near.mul(veil.oneMinus())));
     }
     // under a closed cloud cover there are no beams to look for
     if (l.shaftSteps > 0 && shafts > 0) {

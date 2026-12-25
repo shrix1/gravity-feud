@@ -43,6 +43,8 @@ export interface Wheel {
   heat: number;
   dirt: number;
   sky: number;
+  /** 0 in the shade … 1 in the sun: whatever turns that fast averages the shadows of leaves */
+  sun: number;
 }
 
 const C = new THREE.Vector3();
@@ -125,7 +127,7 @@ export class Spin {
     const track = T.smoothstep(0.0815, 0.0835, r).mul(T.mix(1, 0.8, T.smoothstep(0.0855, 0.0865, r).mul(T.smoothstep(0.0958, 0.0968, r).oneMinus()))).mul(T.mix(1, 0.4, T.smoothstep(0.0985, 0.1, r)));
     const rotor = layer.greaterThan(1.5);
     const dust = vMore.x.toVar();
-    m.colorNode = T.mix(T.select(rotor, rgb(0xb4b6b8).mul(tempered(vHow.w)), rgb(0xb0b2b6)), dirt, dust.mul(T.select(rotor, 0.25, 0.7)));
+    m.colorNode = T.mix(T.select(rotor, rgb(0xb4b6b8).mul(tempered(vHow.w)), rgb(0xb0b2b6)), dirt, dust.mul(T.select(rotor, 0.25, 0.7))).mul(T.mix(0.16, 0.6, vMore.z));
     m.roughnessNode = T.mix(T.select(rotor, 0.3, 0.36), 0.95, dust);
     m.metalnessNode = dust.oneMinus().mul(0.95);
     m.aoNode = vMore.y.pow(1.4);
@@ -145,7 +147,7 @@ export class Spin {
     this.mesh.frustumCulled = false;
     // after the ground and its marks, before glass and dust
     this.mesh.renderOrder = 1;
-    this.mesh.receiveShadow = true;
+    this.mesh.receiveShadow = false;
     this.mesh.castShadow = false;
   }
 
@@ -163,7 +165,7 @@ export class Spin {
     Y.setFromMatrixColumn(w.at, 1).normalize();
     b.setXYZW(i, X.x, X.y, X.z, sweepOf(w.rate));
     c.setXYZW(i, Y.x, Y.y, Y.z, w.rear ? 1 : 0);
-    e.setXYZW(i, w.dirt, w.sky, 0, 0);
+    e.setXYZW(i, w.dirt, w.sky, w.sun, 0);
   }
   flush() {
     for (const q of this.rows) q.needsUpdate = true;

@@ -372,7 +372,9 @@ export class Dresser {
       const whip = T.vec3(0, T.sin(u).add(T.sin(u.mul(2)).mul(0.35)).mul(slack).mul(0.024).mul(T.step(q.y, 0.3)), 0);
       const t = value(was ? 'beatWas' : 'beat', 0).toVar();
       const rough = value('rough', 0).toVar();
-      const plate = T.vec3(0, T.sin(t.mul(101)).mul(0.0009), T.sin(t.mul(83)).mul(q.y.sub(1.03).mul(0.055)).add(T.sin(t.mul(117)).mul(q.x.mul(0.035)))).mul(rough);
+      // (two screws hold its upper half: only what hangs below them can shake)
+      const loose = T.float(1.045).sub(q.y).max(0).toVar();
+      const plate = T.vec3(0, 0, T.sin(t.mul(83)).mul(loose.mul(0.05)).add(T.sin(t.mul(117)).mul(q.x.mul(loose).mul(0.35)))).mul(rough);
       const loop = T.smoothstep(0.34, 0.45, q.z).mul(T.smoothstep(0.7, 0.84, q.y));
       const cable = T.vec3(T.sin(t.mul(64).add(q.y.mul(21))).mul(0.0045), T.sin(t.mul(77).add(q.x.mul(17))).mul(0.0055), T.sin(t.mul(58).add(q.y.mul(9))).mul(0.0035)).mul(rough).mul(loop);
       return T.select(of('chain'), whip, T.select(of('plate'), plate, T.select(of('cable'), cable, T.vec3(0))));
