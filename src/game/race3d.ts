@@ -169,7 +169,7 @@ export class Race3D {
   }
 
   // ------------------------------------------------------------------ ghost
-  private ghost: { run: Ghost; view: RiderView } | null = null;
+  private ghost: { run: Ghost; view: RiderView; kit: Kit } | null = null;
   /** `set`: made with sets(…, true) */
   addGhost(run: Ghost, set: RiderSet) {
     const view = new RiderView(this.stage.ground, set.bikes, set.bodies);
@@ -177,7 +177,7 @@ export class Race3D {
     view.group.traverse((o) => (o.castShadow = false));
     view.group.visible = false;
     this.stage.scene.add(view.group);
-    this.ghost = { run, view };
+    this.ghost = { run, view, kit: set.kit };
   }
   /** seconds rider i is behind (+) or ahead of (-) the ghost */
   behindGhost(i: number): number | null {
@@ -476,12 +476,14 @@ export class Race3D {
       az = me.z - cam.position.z;
       far = Math.hypot(ax, ay, az) || 1;
     }
-    this.riders.forEach((v, i) => {
-      const kit = this.kits[i];
+    // a ghost a tenth of a second behind rides exactly where the camera is
+    const g = this.ghost;
+    (g ? [...this.riders, g.view] : this.riders).forEach((v, i) => {
+      const kit = this.kits[i] ?? g?.kit;
       let c = 0;
       if (this.warming) c = 0.5;
       else if (me && i !== who) {
-        const s = this.shown[i];
+        const s = this.shown[i] ?? g!.run.state;
         const x = s.x - cam.position.x;
         const y = s.y + 0.95 - cam.position.y;
         const z = s.z - cam.position.z;
@@ -504,14 +506,16 @@ export class Race3D {
         }
       }
       if (kit) kit.clear = c;
+      // never solid
+      if (v === g?.view) c = Math.max(0.5, c);
       v.glass(kit ? c : 0);
     });
   }
-  frame(views: View[], dt: number) {
+  frame(views: View[], dt: number, still = false) {
     const humans = this.humans();
     views.forEach((view, k) => {
       const i = humans[k] ?? 0;
-      this.cams[k].update(view.camera, this.shown[i], this.riders[i], dt * this.slow, this.back[k]);
+      this.cams[k].update(view.camera, this.shown[i], this.riders[i], dt * this.slow, this.back[k], still);
       this.cuts[k] = this.cams[k].jumped;
     });
     this.riders.forEach((r) => {

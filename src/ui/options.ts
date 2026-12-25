@@ -100,7 +100,7 @@ export const options = (c: Ctx, page?: number): Make => () => {
       slider(s, 'dead', 'Stick dead zone', { min: 0, max: 0.4, step: 0.02, show: pct }, () => k.deadzone, (v) => ((k.deadzone = v), c.save())),
       slider(s, 'sens', 'Steering', { min: 0.6, max: 1.6, step: 0.1, show: (v) => (v < 0.95 ? 'Gentle' : v > 1.05 ? 'Twitchy' : 'Normal') }, () => k.sensitivity, (v) => ((k.sensitivity = v), c.save())),
       toggle(s, 'invert', 'Invert lean', () => k.invertLean, (v) => ((k.invertLean = v), c.save()), 'Stick down leans forward'),
-      slider(s, 'assist', 'Landing help', { min: 0, max: 1, step: 0.1, show: (v) => (v === 0 ? 'Off' : pct(v)) }, () => set.assist, (v) => ((set.assist = v), c.save())),
+      slider(s, 'assist', 'Landing help', { min: 0, max: 1, step: 0.1, show: (v) => (v === 0 ? 'Off' : pct(v)) }, () => set.assist, (v) => ((set.assist = v), c.save()), 'Levels the bike, carries you over the gaps'),
       slider(s, 'rumble', 'Vibration', { min: 0, max: 1, step: 0.1, show: (v) => (v === 0 ? 'Off' : pct(v)) }, () => k.rumble, (v) => ((k.rumble = v), c.save())),
       button('shake', 'Test vibration', () => {
         const pads = game.input.devices().filter((d) => d.id.startsWith('pad:'));

@@ -197,16 +197,17 @@ export class Game implements GameApi {
     this.views.forEach((v, i) => (v.canvas.style.display = i < n ? 'block' : 'none'));
     this.resize();
     const l = this.splitLevel(n);
-    for (let i = 0; i < n; i++) {
+    // another quality makes every picture out of date, also those that are not on show and have to wait for the next split screen
+    if (this.rebuild) this.built = 0;
+    this.rebuild = false;
+    for (let i = this.built; i < n; i++) {
       const v = this.views[i];
-      if (i < this.built && !this.rebuild) continue;
       this.stage!.aim(v.camera);
       await v.build(this.stage!.scene, this.stage!.sky, l, this.stage!.look.shafts);
       v.apply(this.stage!.look.grade);
       if (v.shafts) v.shafts.density.value = this.stage!.look.shafts;
+      this.built = i + 1;
     }
-    this.built = Math.max(this.built, n);
-    this.rebuild = false;
     this.splitN = n;
   }
   private splitN = 1;
@@ -1002,10 +1003,12 @@ export class Game implements GameApi {
     // behind the loading screen already all of them: the first picture of a view takes a while
     const n = this.phase === 'menu' || this.phase === 'boot' ? 1 : this.splitN;
     const views = this.views.slice(0, n);
-    st.particles.update(this.paused ? 0 : dt, r.shown);
-    const boom = st.weather(this.paused ? 0 : dt, this.settings.reducedMotion);
+    // an online race goes on behind the menu, and so do its dust and its rain
+    const step = this.paused && !this.cfg?.online ? 0 : dt;
+    st.particles.update(step, r.shown);
+    const boom = st.weather(step, this.settings.reducedMotion);
     if (boom > 0) this.audio.thunder(boom);
-    st.tracks.update(this.paused ? 0 : dt, r.shown);
+    st.tracks.update(step, r.shown);
     st.props.update(this.time, r.sim.pickupT);
     st.foliage.tick(this.time);
     if (this.opening && this.phase === 'race') {
@@ -1014,7 +1017,7 @@ export class Game implements GameApi {
         r.frame(views, dt);
       }
     } else if (this.canWatch) r.television(views[0], this.time, dt, () => r.frame(views, dt), this.star, true);
-    else if (this.phase === 'race' || this.phase === 'results' || this.phase === 'loading') r.frame(views, dt);
+    else if (this.phase === 'race' || this.phase === 'results' || this.phase === 'loading') r.frame(views, dt, this.paused && !this.cfg?.online);
     if (this.phase === 'menu' || this.phase === 'boot') {
       if (this.showing && this.model) {
         const m = this.model;
@@ -1119,18 +1122,23 @@ export class Game implements GameApi {
   /** Keep it smooth: trade sharpness for speed when the machine cannot follow, and give it back when it can. */
   private measure(dt: number) {
     if (dt <= 0) return;
+    // behind a loading screen pictures come when they come
+    if (this.phase === 'loading') this.frames.length = this.tuneT = 0;
     this.frames.push(dt);
     if (this.frames.length > 90) this.frames.shift();
     this.tuneT += dt;
     if (this.tuneT < 1.5 || this.frames.length < 60) return;
     this.tuneT = 0;
     const s = [...this.frames].sort((a, b) => a - b);
-    const mid = s[Math.floor(s.length * 0.5)];
+    // The screen shows a picture for one beat or for two. A card that needs a beat and a third has most of them ready in time and
+    // every third one late: only the average tells. A hiccup is one late picture, however long it was.
+    const two = 2 * s[Math.floor(s.length * 0.5)];
+    const mid = s.reduce((a, b) => a + Math.min(b, two), 0) / s.length;
     this.fps = 1 / mid;
     if (this.settings.graphics.quality !== 'auto' || this.phase === 'loading' || document.hidden) return;
     const max = Math.min(this.level.scale * this.settings.graphics.scale * (this.splitN > 1 ? 1.1 : 1.5), devicePixelRatio * 1.0);
     const min = 0.55;
-    const late = mid > 1 / 52;
+    const late = mid > 1 / 57;
     // A television with 50 pictures a second or a battery saver with 30 is not a slow computer. Who is to blame: the graphics card,
     // the script, or nobody? Not every browser tells how long the card takes; then trying is the only way to find out.
     const card = this.gpuMs > 0 ? this.gpuMs > mid * 700 : null;
@@ -1141,9 +1149,11 @@ export class Game implements GameApi {
       want = this.scale * (mid > 1 / 40 ? 0.82 : 0.91);
     } else if (!late) {
       this.sharpMid = 0;
-      if (mid < 1 / 57 && this.gpuMs > 0 && this.gpuMs < 8.5) want = this.scale * 1.08;
+      // the next step takes a sixth more time: does that still fit between two beats of the screen, with a fifth to spare?
+      if (this.gpuMs > 0 && this.gpuMs * 1.17 < mid * 800) want = this.scale * 1.08;
     }
-    want = clamp(want, min, max);
+    // whoever turns the resolution down in split screen allows even less than the least
+    want = clamp(want, Math.min(min, max), max);
     const coarse = this.scale <= min + 0.02;
     if (late && card === null && coarse && !this.useless && this.sharpMid > 0 && mid > this.sharpMid * 0.93) {
       // a third of the pixels and not a bit faster: it was not the pixels. Give the sharpness back and leave it alone
@@ -1151,7 +1161,7 @@ export class Game implements GameApi {
       want = max;
     }
     // already as coarse as it gets and still too slow: this computer needs a simpler picture altogether
-    this.slow = mid > 1 / 45 && ((coarse && card !== false && !this.useless) || script) ? this.slow + 1 : 0;
+    this.slow = (late && coarse && card !== false && !this.useless) || (mid > 1 / 45 && script) ? this.slow + 1 : 0;
     if (this.slow >= 3 && !this.stepDown && this.quality !== 'low' && this.saved.slower < 2) {
       this.slow = 0;
       this.saved.slower++;
@@ -1162,6 +1172,9 @@ export class Game implements GameApi {
     if (this.stepDown && this.phase === 'menu') {
       this.stepDown = false;
       this.save();
+      // the simpler picture starts with a sharpness of its own and is judged by its own pictures
+      this.frames.length = 0;
+      return;
     }
     if (Math.abs(want - this.scale) > 0.035) {
       this.scale = want;

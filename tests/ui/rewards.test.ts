@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { cleanLook } from '../../shared/protocol.ts';
 import { FRAMES, nextFrame, openFrames } from '../../src/ui/rewards.ts';
 
@@ -19,4 +19,14 @@ test('metal frames are earned with medals', () => {
 test('a look from the network carries its frame, and nothing odd', () => {
   expect(cleanLook({ frame: 3 }).frame).toBe(3);
   for (const bad of [4, -1, 1.5, '2', null, undefined, {}]) expect(cleanLook({ frame: bad }).frame).toBe(0);
+});
+test('a frame that has been put on is still there after a reload', async () => {
+  const box = new Map<string, string>();
+  vi.stubGlobal('localStorage', { getItem: (k: string) => box.get(k) ?? null, setItem: (k: string, v: string) => box.set(k, v) });
+  const { loadSave, writeSave } = await import('../../src/game/store.ts');
+  const s = loadSave();
+  expect(s.profile.look.frame).toBe(0);
+  s.profile.look.frame = 3;
+  writeSave(s);
+  expect(loadSave().profile.look.frame).toBe(3);
 });

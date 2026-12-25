@@ -57,8 +57,9 @@ export class RideCamera {
     this.rumble = Math.min(1, this.rumble + power * 0.05);
   }
 
-  update(cam: THREE.PerspectiveCamera, s: BikeState, view: RiderView, dt: number, back: boolean) {
-    this.t += dt;
+  /** `still`: the ride is paused. Everything comes to rest, only the shaking would go on for ever */
+  update(cam: THREE.PerspectiveCamera, s: BikeState, view: RiderView, dt: number, back: boolean, still = false) {
+    if (!still) this.t += dt;
     const k = Math.min(dt, 0.05);
     const sp = Math.hypot(s.vx, s.vz);
     const down = s.mode === RiderMode.CRASH;

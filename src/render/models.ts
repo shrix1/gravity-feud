@@ -49,6 +49,8 @@ export class Models {
         return q;
       });
       this.tex.set(key, t);
+      // what did not arrive is asked for again next time, instead of failing until the page is reloaded
+      t.catch(() => this.tex.delete(key));
     }
     return t;
   }
@@ -131,11 +133,12 @@ export class Models {
   /** by id from props.json or rocks.json */
   item(id: string): Promise<Item | null> {
     let p = this.items.get(id);
-    if (!p) this.items.set(id, (p = this.loadItem(id).catch(() => null)));
+    if (!p) this.items.set(id, (p = this.loadItem(id).catch(() => (this.items.delete(id), null))));
     return p;
   }
   private async loadItem(id: string): Promise<Item | null> {
     this.lists ??= Promise.all(['props', 'rocks'].map((n) => fetch(`${this.base}assets/${n}.json`).then((r) => r.json() as Promise<ItemInfo[]>))).then((l) => l.flat());
+    this.lists.catch(() => (this.lists = null));
     const k = (await this.lists).find((i) => i.id === id);
     if (!k?.tex) return null;
     const full = (q: string) => (q.startsWith('assets/') ? q : `assets/${q}`);

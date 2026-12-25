@@ -43,28 +43,34 @@ export class Stage {
     const [layers, sky] = await Promise.all([load.ground(base, world.def.biome), Sky.load({ ...look.sky, weather: look.weather, image: base + look.sky.image })]);
     progress(0.6, 'Planting trees');
     const st = new Stage(gfx, world, maps, look, sky, new Terrain(world, maps, layers, look.ground, look.snow, look.far, look.weather), level);
-    st.terrain.addFar(gfx, maps, layers, look.far, sky, level.plants < 0.5 ? 1536 : 2560);
-    await models.scatter(world, st.foliage, look.moss, look.stone);
-    st.foliage.finish();
-    st.foliage.setLevel(level);
-    progress(0.8, 'Hanging the banners');
-    st.props = await Props.build(world, st.ground, models, sky, base, look.ranges ?? 0xffffff, look.rangeFade ?? 0);
-    st.particles = new Particles(st.ground, sky, world.def.biome, (x, z) => st.canopyAt(x, z), look.dustLight ?? 1);
-    st.hazards = await HazardView.build(world, models, look.dustLight ?? 1);
-    st.tracks = new Tracks(st.ground, !!look.snow);
-    uWet.value = look.weather?.wet ?? 0;
-    st.particles.wet = look.weather?.wet ?? 0;
-    if (look.weather?.cover) st.particles.snow(look.weather.cover * 0.95);
-    if (look.weather) {
-      st.storm = new Storm(look.weather, sky, level.plants < 0.5 ? 0.5 : level.plants < 1 ? 0.75 : 1);
-      st.scene.add(st.storm.mesh);
+    try {
+      st.terrain.addFar(gfx, maps, layers, look.far, sky, level.plants < 0.5 ? 1536 : 2560);
+      await models.scatter(world, st.foliage, look.moss, look.stone);
+      st.foliage.finish();
+      st.foliage.setLevel(level);
+      progress(0.8, 'Hanging the banners');
+      st.props = await Props.build(world, st.ground, models, sky, base, look.ranges ?? 0xffffff, look.rangeFade ?? 0);
+      st.particles = new Particles(st.ground, sky, world.def.biome, (x, z) => st.canopyAt(x, z), look.dustLight ?? 1);
+      st.hazards = await HazardView.build(world, models, look.dustLight ?? 1);
+      st.tracks = new Tracks(st.ground, !!look.snow);
+      uWet.value = look.weather?.wet ?? 0;
+      st.particles.wet = look.weather?.wet ?? 0;
+      if (look.weather?.cover) st.particles.snow(look.weather.cover * 0.95);
+      if (look.weather) {
+        st.storm = new Storm(look.weather, sky, level.plants < 0.5 ? 0.5 : level.plants < 1 ? 0.75 : 1);
+        st.scene.add(st.storm.mesh);
+      }
+      st.scene.add(st.tracks.mesh);
+      st.props.group.name = 'props';
+      st.particles.group.name = 'particles';
+      st.hazards.group.name = 'hazards';
+      st.scene.add(st.props.group, st.particles.group, st.hazards.group);
+      return st;
+    } catch (e) {
+      // a file did not arrive: nobody holds this half of a mountain, and it is a big one
+      st.dispose();
+      throw e;
     }
-    st.scene.add(st.tracks.mesh);
-    st.props.group.name = 'props';
-    st.particles.group.name = 'particles';
-    st.hazards.group.name = 'hazards';
-    st.scene.add(st.props.group, st.particles.group, st.hazards.group);
-    return st;
   }
 
   private constructor(gfx: Gfx, world: World, maps: GroundMaps, look: BiomeLook, sky: Sky, terrain: Terrain, level: Level) {
