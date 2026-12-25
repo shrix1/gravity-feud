@@ -152,11 +152,12 @@ def cbox(c, half, mat, ch=.0008, R=None, bottom=True):
     m = M(v, f, mat, angle=20.); return m.xf(None if R is None else np.asarray(R, float).T, c)
 
 
-def bolt(p, n, r, mat='metal_dark', h=None, seg=10, sock=True):
+def bolt(p, n, r, mat='metal_dark', h=None, seg=8, sock=True):
     """Button-head bolt with a hex socket, standing on p along n."""
     h = h or r * .7
-    prof = [(r, 0), (r, h * .45), (r * .72, h)]
-    prof += [(r * .46, h), (r * .42, h * .35), (0, h * .3)] if sock else [(0, h * 1.03)]
+    big = r > .0070
+    prof = [(r, 0), (r, h * .5), (r * .74, h)] if big else [(r, 0), (r * .80, h)]
+    prof += ([(r * .46, h)] if big else []) + [(r * .42, h * .30), (0, h * .28)] if sock else [(0, h * 1.03)]
     return lathe(prof, seg, mat, angle=40.).at(p, np.asarray(p, float) + n)
 
 

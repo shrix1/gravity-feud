@@ -146,9 +146,9 @@ def protector_field(sf):
 
 def rocker_l():
     F_, A, B = ROCK, R1_REST, R2_REST; x0, x1 = .0290, .0378
-    f = U(.010, bar2(F_, A, .0175, .0125, x0, x1), bar2(F_, B, .0175, .0135, x0, x1), bar2(A, B, .0085, .0085, x0, x1))
+    f = U(.010, bar2(F_, A, .0195, .0140, x0, x1), bar2(F_, B, .0195, .0150, x0, x1), bar2(A, B, .0100, .0100, x0, x1))
     pocket = lambda a, b, r: bar2(a + (b - a) * .28, a + (b - a) * .74, r, r * .8, x1 - .0022, x1 + .01, .0008)
-    f = SUB(.0015, f, pocket(F_, A, .0065), pocket(F_, B, .0065))
+    f = SUB(.0015, f, pocket(F_, A, .0078), pocket(F_, B, .0078))
     return f
 
 
@@ -163,7 +163,7 @@ def shock_parts():
     rc = np.array([0, .0415, 0])
     body = U(.008, body, cyl((0, .002, -.036), (0, .040, -.036), .0125, .003), cyl((0, .0415, -.050), (0, .0415, -.022), .0185, .003))
     parts = {}
-    st_ = solid('shock_head', body, (-.03, -.03, -.06), (.03, .07, .02), .0010, 620, 'metal_dark')
+    st_ = solid('shock_head', body, (-.03, -.03, -.06), (.03, .07, .02), .0010, 450, 'metal_dark')
     res = zl([(0, -.126), (.0140, -.126), (.0168, -.1235), (.0172, -.120), (.0172, -.048)], 18, 'metal_light')
     res.v[:, 1] += rc[1]
     band = zl([(.0174, -.100), (.0178, -.0995), (.0178, -.0735), (.0174, -.073)], 18, 'plastic'); band.v[:, 1] += rc[1]
@@ -174,15 +174,15 @@ def shock_parts():
     parts['shock'] = [st_, res, band, tube_, collar, knob]
     # moving shaft end
     s = U(.004, cyl((-.0145, 0, o), (.0145, 0, o), .0128, .0012), cyl((0, 0, o + .004), (0, 0, o + .021), .0100, .002))
-    parts['shock_shaft'] = [solid('shock_eye', s, (-.02, -.02, o - .02), (.02, .02, o + .03), .0008, 260, 'metal_dark'),
+    parts['shock_shaft'] = [solid('shock_eye', s, (-.02, -.02, o - .02), (.02, .02, o + .03), .0008, 170, 'metal_dark'),
                             zl([(.0062, o + .012), (.0062, o + .150)], 12, 'metal_light'),
                             zl([(.0085, o + .0340), (.0105, o + .040), (.0085, o + .049)], 12, 'plastic'),
                             zl([(.0075, o + .0205), (.0315, o + .0205), (.0330, o + .0220), (.0330, o + .0265), (.0215, o + .0268), (.0205, o + .0320), (.0065, o + .0325)], 24, 'metal_dark')]
     # coil
-    z0, z1 = o + .0265 + .0052, -.0640 - .0052; turns = 6.6; n = int(turns * 13); a = np.linspace(0, turns * 2 * np.pi, n + 1)
+    z0, z1 = o + .0265 + .0052, -.0640 - .0052; turns = 6.6; n = int(turns * 11); a = np.linspace(0, turns * 2 * np.pi, n + 1)
     zz = np.interp(a, [0, 1.1 * np.pi, a[-1] - 1.1 * np.pi, a[-1]], [z0, z0 + .0058, z1 - .0058, z1])
     P = np.stack([.0262 * np.cos(a), .0262 * np.sin(a), zz], 1)
-    coil = tube(P, .0054, 'paint_coil', seg=7, side='raw')
+    coil = tube(P, .0054, 'paint_coil', seg=6, side='raw')
     coil.v[:, 2] += .0640; parts['shock_coil'] = [coil]
     return parts, L, z1
 
@@ -190,28 +190,28 @@ def shock_parts():
 def build():
     out = []; add = lambda node, *ms: out.extend((node, 'world', m) for m in ms if m is not None)
     fr = main_frame()
-    add('frame', solid('frame', fr, (-.052, .305, -.295), (.052, 1.0, .345), .0017, 5200, 'paint', eps=3e-4, w=1.5))
-    add('frame', solid('dt_guard', guard_field(fr), (-.052, .305, -.235), (.052, .74, .14), .0016, 700, 'plastic', eps=3e-4))
-    add('frame', solid('bumpers', bumper_field(fr), (-.05, .84, .22), (.05, .92, .30), .0014, 220, 'plastic', eps=3e-4))
+    add('frame', solid('frame', fr, (-.052, .305, -.295), (.052, 1.0, .345), .0017, 4300, 'paint', eps=3e-4, w=1.5))
+    add('frame', solid('dt_guard', guard_field(fr), (-.052, .305, -.235), (.052, .74, .14), .0016, 460, 'plastic', eps=3e-4))
+    add('frame', solid('bumpers', bumper_field(fr), (-.05, .84, .22), (.05, .92, .30), .0014, 150, 'plastic', eps=3e-4))
     sw = swingarm()
-    add('swingarm', solid('swingarm', sw, (-.09, .32, -.672), (.09, .555, -.165), .0014, 3400, 'paint', eps=2.5e-4, w=1.5))
-    add('swingarm', solid('cs_guard', protector_field(sw), (-.075, .37, -.52), (-.03, .50, -.25), .0011, 420, 'plastic', eps=2e-4))
-    rk = solid('rocker', rocker_l(), (.02, .53, -.335), (.045, .715, -.145), .0009, 420, 'metal_dark', eps=2e-4)
+    add('swingarm', solid('swingarm', sw, (-.09, .32, -.672), (.09, .555, -.165), .0014, 2500, 'paint', eps=2.5e-4, w=1.5))
+    add('swingarm', solid('cs_guard', protector_field(sw), (-.075, .37, -.52), (-.03, .50, -.25), .0011, 340, 'plastic', eps=2e-4))
+    rk = solid('rocker', rocker_l(), (.02, .53, -.335), (.045, .715, -.145), .0009, 330, 'metal_dark', eps=2e-4)
     lk = solid('link', U(.006, bar2(T_REST, R1_REST, .0115, .0115, .0392, .0478, .0016)), (.03, .50, -.37), (.055, .625, -.285), .0009, 90, 'metal_light', eps=2e-4)
     for m in (rk, rk.mir()): add('rocker', m)
     for m in (lk, lk.mir()): add('link', m)
     for s in (1, -1):
         n = (s, 0, 0); p = lambda c, x: (s * x, c[1], c[2])
         add('swingarm', bolt(p(T_REST, .0610), n, .0080), )
-        add('rocker', bolt(p(R1_REST, .0476), n, .0080), bolt(p(ROCK, .0376), n, .0105, seg=12), bolt(p(R2_REST, .0376), n, .0080))
+        add('rocker', bolt(p(R1_REST, .0476), n, .0080), bolt(p(ROCK, .0376), n, .0105, seg=10), bolt(p(R2_REST, .0376), n, .0080))
         add('frame', bolt(p(SHOCK_EYE, .0234), n, .0075))
         # bearing seal rings
         for c, r, x in ((PIVOT, .0205, .0330),):
             add('frame', lathe([(r, 0), (r, .0012), (.010, .0012)], 18, 'metal_dark').at(p(c, x - .0003), np.array(p(c, x)) + n))
-    add('swingarm', bolt((.0478, PIVOT[1], PIVOT[2]), (1, 0, 0), .0165, 'metal_light', .0050, 16))
+    add('swingarm', bolt((.0478, PIVOT[1], PIVOT[2]), (1, 0, 0), .0165, 'metal_light', .0050, 12))
     # headset cups and seat clamp
     for a, b, r in ((HT_BOT - .0015, HT_BOT + .004, .0268), (HT_TOP - .004, HT_TOP + .0095, .0255)):
-        add('frame', lathe([(r - .003, a), (r, a + .001), (r, b - .002), (r - .003, b)], 24, 'metal_dark').at(W(0), W(1)))
+        add('frame', lathe([(r, a), (r, b - .002), (r - .003, b)], 18, 'metal_dark').at(W(0), W(1)))
     add('frame', bolt((.0070, .770, seat_tube(.770) - .0215), (1, 0, 0), .0035, seg=8), tube([(-.008, .770, seat_tube(.770) - .0215), (.008, .770, seat_tube(.770) - .0215)], .0045, 'metal_dark', 8))
     parts, L, zc = shock_parts()
     for k, ms in parts.items(): out.extend((k, 'node', m) for m in ms)

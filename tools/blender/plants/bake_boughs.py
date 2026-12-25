@@ -61,7 +61,7 @@ LICHEN = (.36, .37, .31)
 
 def tint(r, age=0.):
     """age 0 = bright young tip, 1 = old inner foliage"""
-    b = r.uniform(.82, 1.16) * (1.08 - .3 * age); h = r.normal(0, .05)
+    b = r.uniform(.82, 1.16) * (1.08 - .3 * age); h = r.normal(0, .028)
     return (b * (1 + h + .05 * age), b * (1 + .3 * h), b * (1 - h - .10 * age))
 
 
@@ -79,13 +79,13 @@ def fir_bough(L=3.2, W=1.0, seed=1, bare=.22, hang=.35, droop=.10, spacing=.125,
         lat = lambda q: base + d * l * q + np.array([0, 0, -dr * l * q * q]) + d0 * .10 * l * q * q
         qs = np.linspace(0, 1, n + 1); B.tube([lat(q) for q in qs], [.0042 * l * (1 - .8 * q) + .0012 for q in qs], WOOD, 4)
         q = max(bare * 1.4 * (1 - t), .06) ; s2 = 1
-        step = .105 * sc / max(l, .05) / dens
+        step = .082 * sc / max(l, .05) / dens
         while q < .97:
             dq = nrm(lat(min(q + .03, 1)) - lat(q - .03)); aa = r.uniform(34, 56) * DEG * s2
             dd = rot(dq, h, aa); room = max(.45, min(1.15, (1 - q) * l / .2 + .45))
             k = int(r.choice([0, 1, 2, 4, 5, 6], p=[.22, .12, .22, .12, .16, .16]))
             if r.random() < hang: dd = nrm(dd * .75 + np.array([0, 0, -r.uniform(.3, 1.1)]))
-            B.spray(k, lat(q), dd, nrm(h + r.normal(0, .28, 3)), sc * room * r.uniform(.72, 1.08), r.uniform(.05, .3), tint(r, .9 - q * .8), mirror=r.random() < .5)
+            B.spray(k, lat(q), dd, nrm(h + r.normal(0, .2, 3)), sc * room * r.uniform(.72, 1.08), r.uniform(.05, .3), tint(r, .9 - q * .8), mirror=r.random() < .5)
             q += step * r.uniform(.7, 1.3); s2 = -s2
         B.spray(int(r.choice([2, 5, 6])), lat(.96), nrm(lat(1.) - lat(.9)), nrm(h + r.normal(0, .18, 3)), sc * min(1.05, .45 + l) * r.uniform(.85, 1.1), .15, tint(r, 0), mirror=r.random() < .5)
         t += spacing / L * r.uniform(.7, 1.3) * .5; side = -side
@@ -252,7 +252,7 @@ for name, (fn, view, mpp) in CELLS.items():
     B = fn(); V = np.array(B.v, np.float32); F = np.array(B.f, np.int32)
     me = bpy.data.meshes.new(name); me.from_pydata(V.tolist(), [], F.tolist()); u = me.uv_layers.new(name='uv')
     u.data.foreach_set('uv', np.array(B.uv, np.float32)[F.ravel()].ravel()); c = me.color_attributes.new('tint', 'FLOAT_COLOR', 'POINT')
-    c.data.foreach_set('color', np.c_[np.array(B.c, np.float32), np.ones(len(V), np.float32)].ravel()); me.polygons.foreach_set('material_index', np.array(B.m, np.int32))
+    c.data.foreach_set('color', np.c_[np.array(B.c, np.float32), np.ones(len(V), np.float32)].ravel())
     ob = bpy.data.objects.new(name, me); sc.collection.objects.link(ob)
     if view == 'top': ax, ay, sgn = 0, 1, 2
     else: ax, ay, sgn = 0, 2, 1
@@ -265,7 +265,7 @@ for name, (fn, view, mpp) in CELLS.items():
     cam.data.ortho_scale = max(W, H) * px
     P = {}
     for mode, spp in (('albedo', 24), ('normal', 16), ('ao', 24)):
-        me.materials.clear(); [me.materials.append(m) for m in MATS[mode]]
+        me.materials.clear(); [me.materials.append(m) for m in MATS[mode]]; me.polygons.foreach_set('material_index', np.array(B.m, np.int32)); me.update()
         sc.cycles.samples = spp; sc.render.filepath = f'{WORK}/tmp_{KIND}.exr'; bpy.ops.render.render(write_still=True)
         im = bpy.data.images.load(sc.render.filepath); im.colorspace_settings.name = 'Non-Color'; a = np.empty(W * H * 4, np.float32); im.pixels.foreach_get(a); bpy.data.images.remove(im); P[mode] = a.reshape(H, W, 4)[::-1]
     al = P['albedo'][..., 3]; q = np.maximum(al, 1e-4)[..., None]

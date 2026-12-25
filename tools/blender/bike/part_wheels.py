@@ -5,17 +5,17 @@ from dims import *
 from sdf import *
 from geo import *
 
-N_PITCH = 64            # tread pitches around the tyre
+N_PITCH = 54            # tread pitches around the tyre
 TILE = 2                # pitches per texture tile
-PROF = np.array([(-.0168, .3130), (-.0222, .3170), (-.0268, .3250), (-.0285, .3345), (-.0268, .3465), (-.0208, .3560), (-.0110, .3617), (0, .3634)])
+PROF = np.array([(-.0168, .3130), (-.0222, .3170), (-.0268, .3250), (-.0285, .3345), (-.0268, .3460), (-.0205, .3550), (0, .3622)])
 PROF = np.vstack([PROF, (PROF[:-1] * [-1, 1])[::-1]])   # x, r from the right bead to the left bead
 _f = spline(np.column_stack([PROF, np.zeros(len(PROF))]), 240)[:, :2]
 _a = np.r_[0, np.cumsum(np.linalg.norm(np.diff(_f, axis=0), axis=1))]; ARC = float(_a[-1]); _mid = ARC / 2
 # (lateral arc position, pitch phase, half width, half length, height, skew, ramp)
 KNOBS = []
 for sg in (1, -1):
-    KNOBS += [(sg * .0063, .20 + sg * .02, .0050, .0076, .0067, sg * .10, .0012), (sg * .0088, .70 - sg * .02, .0046, .0068, .0065, -sg * .12, .0010),
-              (sg * .0262, .10 + sg * .03, .0056, .0064, .0062, sg * .05, 0), (sg * .0252, .60 + sg * .03, .0062, .0056, .0058, -sg * .10, 0)]
+    KNOBS += [(sg * .0066, .20 + sg * .02, .0053, .0088, .0079, sg * .10, .0014), (sg * .0094, .70 - sg * .02, .0050, .0080, .0076, -sg * .12, .0012),
+              (sg * .0262, .10 + sg * .03, .0060, .0074, .0072, sg * .05, 0), (sg * .0250, .60 + sg * .03, .0066, .0064, .0068, -sg * .10, 0)]
 
 
 def section(s):
@@ -31,8 +31,8 @@ def tyre(lod=0):
     """lod 0: carcass plus 512 knobs. lod > 0: carcass only, slightly fatter, the normal map draws the blocks.
     uv: u counts texture tiles around the tyre, v runs bead to bead."""
     if lod == 0: ns, pr = N_PITCH, PROF
-    elif lod == 1: ns, pr = 44, PROF[[0, 2, 3, 5, 7, 9, 11, 12, 14]].copy()
-    else: ns, pr = 18, PROF[[0, 3, 7, 11, 14]].copy()
+    elif lod == 1: ns, pr = 44, PROF[[0, 2, 3, 5, 6, 7, 9, 10, 12]].copy()
+    else: ns, pr = 18, PROF[[0, 3, 6, 9, 12]].copy()
     prs = np.array([_a[np.argmin(np.linalg.norm(_f - p, axis=1))] - _mid for p in pr]); v = []; f = []; uv = []; n = []
     tread = [0 if abs(s) > .036 or lod == 0 else .0050 for s in prs]; m = len(pr); rep = N_PITCH / TILE
     for k in range(ns + 1):
@@ -81,9 +81,9 @@ def latx(prof, seg, mat, **k):
     m = lathe(prof, seg, mat, **k); return M(np.stack([m.v[:, 1], m.v[:, 0], -m.v[:, 2]], 1), m.f, mat, angle=m.angle)
 
 
-def rim(seg=64):
+def rim(seg=54):
     h = [(.3172, -.0186), (.3120, -.0192), (.3015, -.0168), (.2930, -.0098)]
-    prof = [(.3160, -.0166)] + h + [(.2906, 0)] + [(r, -x) for r, x in h[::-1]] + [(.3160, .0166)]
+    prof = h + [(.2906, 0)] + [(r, -x) for r, x in h[::-1]]
     m = latx(prof, seg, 'rim', angle=42); m.f = [q[::-1] for q in m.f]; return m
 
 
@@ -99,19 +99,19 @@ def spokes(xl, xr, rf):
         d = (hub - rimp) / np.linalg.norm(hub - rimp)
         sp = lathe([(.00100, 0), (.00100, 1)], 3, 'metal_light', angle=180); sp.v[:, 1] *= np.linalg.norm(hub - rimp)
         out.append(sp.at(rimp, hub))
-        out.append(lathe([(.0030, -.001), (.0021, .0035), (.0019, .0130), (0, .0135)], 4, 'metal_dark', angle=60).at(rimp, rimp + d))
+        out.append(lathe([(.0028, -.001), (.0018, .0135)], 3, 'metal_dark', angle=180).at(rimp, rimp + d))
     li = [m for m in out if m.mat == 'metal_light']; dk = [m for m in out if m.mat == 'metal_dark']
     a, b = join(li, 'spokes'), join(dk, 'nipples'); a.w = .35; b.w = .6; return [a, b]
 
 
 def hub(front):
     if front:
-        p = [(0, -.0550), (.0112, -.0550), (.0130, -.0535), (.0150, -.0440), (.0190, -.0400), (.0315, -.0365), (.0318, -.0335), (.0185, -.0300), (.0155, -.0150), (.0155, .0060),
-             (.0190, .0200), (.0310, .0235), (.0310, .0262), (.0190, .0290), (.0185, .0400), (.0225, .0425), (.0225, .0470), (.0145, .0472), (.0130, .0535), (.0112, .0550), (0, .0550)]
+        p = [(0, -.0550), (.0125, -.0550), (.0150, -.0440), (.0315, -.0365), (.0315, -.0335), (.0175, -.0290), (.0152, -.0050),
+             (.0180, .0190), (.0310, .0235), (.0310, .0262), (.0188, .0300), (.0188, .0400), (.0225, .0425), (.0225, .0470), (.0140, .0472), (.0125, .0550), (0, .0550)]
     else:
-        p = [(0, -.0725), (.0115, -.0725), (.0135, -.0705), (.0170, -.0690), (.0172, -.0340), (.0240, -.0330), (.0320, -.0290), (.0325, -.0255), (.0200, -.0220), (.0165, -.0100), (.0165, .0080),
-             (.0200, .0290), (.0315, .0325), (.0315, .0353), (.0200, .0380), (.0195, .0480), (.0230, .0505), (.0230, .0555), (.0150, .0557), (.0135, .0705), (.0115, .0725), (0, .0725)]
-    return latx(p, 18, 'metal_dark', angle=38)
+        p = [(0, -.0725), (.0130, -.0725), (.0170, -.0690), (.0172, -.0340), (.0320, -.0290), (.0322, -.0255), (.0190, -.0215), (.0163, -.0050),
+             (.0190, .0280), (.0315, .0325), (.0315, .0353), (.0198, .0390), (.0198, .0480), (.0230, .0505), (.0230, .0555), (.0145, .0557), (.0130, .0725), (0, .0725)]
+    return latx(p, 13, 'metal_dark', angle=38)
 
 
 def rotor(x):
@@ -121,10 +121,10 @@ def rotor(x):
     pol = lambda r, a: (r * math.cos(a), r * math.sin(a)); holes = []
     for k in range(6):
         a0 = k * math.pi / 3; hw = lambda r: np.interp(r, [.030, .055, .0815], [.0048, .0036, .0052]) / r
-        L = [pol(r, a0 + sw(r) + hw(r)) for r in (.0325, .048, .064, .0815)]; R = [pol(r, a0 + math.pi / 3 + sw(r) - hw(r)) for r in (.0815, .064, .048, .0325)]
-        holes.append(L + [pol(.0820, a0 + math.pi / 6)] + R)
+        L = [pol(r, a0 + sw(r) + hw(r)) for r in (.0325, .046, .062, .0790)]; R = [pol(r, a0 + math.pi / 3 + sw(r) - hw(r)) for r in (.0790, .062, .046, .0325)]
+        holes.append(L + [pol(.0825, a0 + math.pi / 3 * q + (.012 if q == .1 else 0)) for q in (.10, .366, .634, .90)] + R)
     for k in range(24):
-        a = (k + .5) * math.pi / 12; r0, r1 = ((.0865, .0915), (.0905, .0960))[k % 2]; hw = .0021
+        a = (k + .5) * math.pi / 12; r0, r1 = ((.0858, .0915), (.0900, .0965))[k % 2]; hw = .0025
         holes.append([pol(r0, a - hw / r0 - .012), pol(r0, a + hw / r0 - .012), pol(r1, a + hw / r1 + .030), pol(r1, a - hw / r1 + .030)])
     holes.append([pol(.0165, a) for a in np.arange(12) * math.pi / 6])
     m = prism(outer, x - .0010, x + .0010, 'disc', holes=holes, hole_walls=False, angle=30)
@@ -140,10 +140,10 @@ def caliper(cu, xr, node, hose):
     for k in (-.0150, .0150): f = U(.0035, f, cyl(P(-.0215, -.0020, k), P(.0160, -.0020, k), .0112 if k > 0 else .0125, .0022))
     f = SUB(.0012, f, box(P(0, -.012, 0), (.0026, .0280, .0600), .0004, R), box(P(-.002, .020, 0), (.0060, .0100, .0150), .003, R))
     lo = c - .06 + [xr, 0, 0]; hi = c + .06 + [xr, 0, 0]; lo[0] = xr - .03; hi[0] = xr + .025
-    out = [solid('caliper_' + node[-1] + ('f' if 'front' in node else ''), f, lo, hi, .0010, 480, 'metal_dark', eps=2e-4)]
+    out = [solid('caliper_' + node[-1] + ('f' if 'front' in node else ''), f, lo, hi, .0010, 360, 'metal_dark', eps=2e-4)]
     out.append(cbox(P(-.0060, .0215, 0), (.0008, .0095, .0120), 'metal_light', .0006, R, bottom=False)); out.append(cbox(P(.0020, .0215, 0), (.0008, .0095, .0120), 'metal_light', .0006, R, bottom=False))
     for k in (-.0345, .0345): out.append(bolt(P(.0098, .0110, k), X, .0050, 'metal_light', seg=8))
-    b = P(-.0170, .0080, .0330); out.append(cyl_m(b, b + X * .010, .0050, 'metal_light')); out.append(tube([b + X * .005 + q for q in hose], .0025, 'cable', 6, 26))
+    b = P(-.0170, .0080, .0330); out.append(cyl_m(b, b + X * .010, .0050, 'metal_light')); out.append(tube([b + X * .005 + q for q in hose], .0025, 'cable', 5, 17))
     return [(node, 'node', m) for m in out]
 
 

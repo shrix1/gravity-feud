@@ -69,16 +69,16 @@ def grip():
     L = GRIP1 - GRIP0; out = []
     prof = [(.0120, .0085), (.0230, .0085), (.0236, .0100), (.0225, .0118), (.0163, .0128)]
     y = .0160
-    for zone, n, h in (((.0160, .0560), 6, .0014), ((.0600, .0800), 2, .0008), ((.0840, .1200), 5, .0014)):
+    for zone, n, h in (((.0160, .0560), 5, .0015), ((.0600, .0800), 1, .0008), ((.0840, .1200), 4, .0015)):
         ys = np.linspace(zone[0], zone[1], n + 1)
         for i in range(n):
-            a, b = ys[i], ys[i + 1]; prof += [(.0153, a + (b - a) * .1), (.0154 + h, a + (b - a) * .42)] + ([(.0154 + h, a + (b - a) * .85)] if i % 2 else [])
+            a, b = ys[i], ys[i + 1]; prof += [(.0153, a + (b - a) * .1), (.0154 + h, a + (b - a) * .42)] + [(.0154 + h, a + (b - a) * .85)]
         prof += [(.0154, zone[1])]
     prof += [(.0160, L - .0105), (.0120, L - .0100)]
-    out.append(lathe(prof, 14, 'grip', angle=50))
-    ring = lambda a, b, r: lathe([(r - .003, a), (r, a + .0008), (r, b - .0008), (r - .003, b)], 18, 'metal_light')
+    out.append(lathe(prof, 13, 'grip', angle=50))
+    ring = lambda a, b, r: lathe([(r - .003, a), (r, a + .0005), (r, b - .0005), (r - .003, b)], 13, 'metal_light')
     out.append(ring(.0, .0085, .0170)); out.append(ring(L - .0098, L - .0008, .0170))
-    out.append(lathe([(.0150, L - .0010), (.0146, L + .0008), (.0100, L + .0015), (0, L + .0017)], 16, 'plastic'))
+    out.append(lathe([(.0150, L - .0010), (.0130, L + .0012), (0, L + .0017)], 12, 'plastic'))
     a, b = along(GRIP0, GRIP1)
     return [m.at(a, b, ref=(0, 1, 0)) for m in out] + [bolt(a + D * .0043 + np.array([0, -.4, -.9]) / .985 * .0165, np.array([0, -.4, -.9]), .0028, seg=6)]
 
@@ -89,14 +89,14 @@ def build():
     xs = [-x for x in xs[:0:-1]] + xs
     P = [bar_pt(abs(x)) * np.array([np.sign(x) or 1, 1, 1]) for x in xs]
     add(tube(P, [bar_r(abs(x)) for x in xs], 'carbon', 16, side='raw'))
-    add(solid('stem', stem(), (-.035, .708, .005), (.035, .776, .080), .0010, 760, 'metal_dark', eps=2e-4))
+    add(solid('stem', stem(), (-.035, .708, .005), (.035, .776, .080), .0010, 560, 'metal_dark', eps=2e-4))
     for s in (1, -1):
         for ds in (.0215, -.0215): add(bolt((s * .0185, BAR_S + ds, BAR_Z + .0108), (0, 0, 1), .0036, 'metal_light', seg=8))
     f, q, up, res = lever_body(); lo = np.minimum(q, res) - .06; hi = np.maximum(q, res) + .06
     lo[0] = .165; hi[0] = .285
-    body = solid('lever_body', f, lo, hi, .0010, 560, 'metal_dark', eps=2e-4)
+    body = solid('lever_body', f, lo, hi, .0010, 400, 'metal_dark', eps=2e-4)
     bf = blade(q, up); lo = q - .02; hi = q + .05; lo[0] = .245; hi[0] = .37
-    bl = solid('lever_blade', bf, lo, hi, .0009, 200, 'metal_light', eps=2e-4)
+    bl = solid('lever_blade', bf, lo, hi, .0009, 150, 'metal_light', eps=2e-4)
     cap = cbox(res + up * .0082, (.0205, .0012, .0070), 'plastic', .0008, np.stack([np.array([1., 0, 0]), up, np.cross([1., 0, 0], up)]), bottom=False)
     gr = grip()
     for m in [body, bl, cap] + gr: add(m, m.mir())
@@ -115,29 +115,28 @@ def build():
     mo = q + np.array([-.060, 0, 0])   # hose outlet of the master cylinder
     mir = np.array([-1, 1, 1])
     r = .0025
-    def hose(pts, r=.0025, n=22, seg=6, mat='cable'): return tube(np.array(pts), r, mat, seg, n)
+    def hose(pts, r=.0025, n=22, seg=5, mat='cable'): return tube(np.array(pts), r, mat, seg, n)
     ferr = lathe([(.0052, 0), (.0052, .010), (.0036, .013), (.0030, .013)], 8, 'metal_dark')
-    for m in (1, mir):
-        e = ferr.at(mo + np.array([.010, 0, 0]), mo + np.array([-.01, 0, 0])); add(e if m is 1 else e.mir())
+    for k in (1, 0):
+        e = ferr.at(mo + np.array([.010, 0, 0]), mo + np.array([-.01, 0, 0])); add(e if k else e.mir())
     # left lever: rear brake -> loops in front of the stem, back into the crown port on the right
-    add(hose([mo, mo + [-.035, -.004, .010], (.090, .752, .094), (.030, .760, .1050), (-.012, .752, .094), (-.030, .737, .062), (-.031, .727, .030), (-.026, .716, .006)], n=26))
+    add(hose([mo, mo + [-.035, -.004, .010], (.090, .752, .094), (.030, .760, .1050), (-.012, .752, .094), (-.030, .737, .062), (-.031, .727, .030), (-.026, .716, .006)], n=20))
     # shifter cable, same port
     sc = p * mir + dn * .026 + np.array([.018, 0, .008])
-    add(hose([sc, sc + [.030, .004, .016], (-.120, .744, .090), (-.070, .750, .1000), (-.036, .746, .086), (-.036, .736, .056), (-.035, .726, .028), (-.030, .716, .004)], .0022, n=24))
+    add(hose([sc, sc + [.030, .004, .016], (-.120, .744, .090), (-.070, .750, .1000), (-.036, .746, .086), (-.036, .736, .056), (-.035, .726, .028), (-.030, .716, .004)], .0022, n=18))
     # right lever: front brake -> down behind the crowns to the left leg
-    add(hose([mo * mir, mo * mir + [.035, -.006, .010], (-.085, .744, .098), (-.020, .728, .1080), (.050, .690, .0960), (.092, .640, .0800), (.1080, .590, .0560), (.1130, .520, .0340), (.1130, .420, .0260), (.1130, .315, .0245)], n=34))
+    add(hose([mo * mir, mo * mir + [.035, -.006, .010], (-.085, .744, .098), (-.020, .728, .1080), (.050, .690, .0960), (.092, .640, .0800), (.1080, .590, .0560), (.1130, .520, .0340), (.1130, .420, .0260), (.1130, .315, .0245)], n=24))
     clip = lambda s: tube([(.1130, s - .004, .0245 + (.0095 if s > .55 else 0)), (.1130, s + .004, .0245 + (.0095 if s > .55 else 0))], .0045, 'plastic', 8)
     # number plate with rolled edge, standing in front of the bar
-    pw, ph = .105, .100; c = np.array([0, .7180, .1330]); tilt = math.radians(9)
+    c = np.array([0, .7050, .1220]); tilt = math.radians(-7)
     ey = np.array([0, math.cos(tilt), -math.sin(tilt)]); ez = np.array([0, math.sin(tilt), math.cos(tilt)])
-    o = [(-.105, .088), (-.093, .100), (.093, .100), (.105, .088), (.105, -.030), (.066, -.100), (-.066, -.100), (-.105, -.030)]
-    def plate3(u, v, d=0.): return c + np.array([u, 0, 0]) + ey * v + ez * (d - .022 * (u / .105) ** 2)
+    def plate3(u, v, d=0.): return c + np.array([u, 0, 0]) + ey * v + ez * (d - .022 * (u / .095) ** 2)
     # grid clipped to the outline by columns
-    cols = np.linspace(-.105, .105, 9); vs = []; uv = []; f = []; rows = 4
-    lowv = np.interp(np.abs(cols), [0, .066, .105], [-.100, -.100, -.030]); topv = np.interp(np.abs(cols), [0, .093, .105], [.100, .100, .088])
+    cols = np.array([-.095, -.089, -.075, -.050, 0, .050, .075, .089, .095]); vs = []; uv = []; f = []; rows = 2
+    lowv = np.interp(np.abs(cols), [0, .050, .075, .089, .095], [-.095, -.093, -.080, -.052, -.030]); topv = np.interp(np.abs(cols), [0, .050, .075, .089, .095], [.095, .094, .091, .085, .073])
     for i, u in enumerate(cols):
         for j in range(rows + 1):
-            v = lowv[i] + (topv[i] - lowv[i]) * j / rows; vs.append(plate3(u, v)); uv.append(((.105 - u) / .21, (v + .1) / .2))  # u runs left to right for somebody facing the bike
+            v = lowv[i] + (topv[i] - lowv[i]) * j / rows; vs.append(plate3(u, v)); uv.append(((.095 - u) / .19, (v + .095) / .19))  # u runs left to right for somebody facing the bike
     for i in range(8):
         for j in range(rows):
             a = i * (rows + 1) + j; f.append((a, a + rows + 1, a + rows + 2, a + 1))
@@ -151,6 +150,6 @@ def build():
     for s in (1, -1):
         add(tube([bar_pt(.062) * [s, 1, 1] + [0, 0, .0], bar_pt(.062) * [s, 1, 1] + [0, .004, .040], plate3(s * .062, .030, -.003)], [.0060, .0052, .0065], 'plastic', 6, 5))
         add(bolt(plate3(s * .062, .030, .0002), ez, .0052, 'metal_dark', .0018, 8))
-        add(lathe([(.0168, -.006), (.0176, -.005), (.0176, .005), (.0168, .006)], 14, 'plastic').at(bar_pt(.062) * [s, 1, 1], bar_pt(.066) * [s, 1, 1]).xf(t=(0, 0, 0)))
+        add(lathe([(.0168, -.006), (.0176, -.005), (.0176, .005), (.0168, .006)], 12, 'plastic').at(bar_pt(.062) * [s, 1, 1], bar_pt(.066) * [s, 1, 1]).xf(t=(0, 0, 0)))
     add(clip(.592))
     return out

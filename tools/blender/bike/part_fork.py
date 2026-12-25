@@ -32,8 +32,8 @@ def crown(s, half, clamp_h, front, back, name):
 
 def lower(left=True):
     z = lambda s: SZ + (FO - SZ) * np.clip((.17 - s) / .17, 0, 1) ** 1.6
-    leg = sweep([(SX, SEAL - .004, SZ, .0252, .0252, .0250), (SX, .335, SZ, .0244, .0248, .0243), (SX, .24, z(.24), .0232, .0242, .0225), (SX, .13, z(.13), .0222, .0240, .0200),
-                 (SX, .055, z(.055), .0188, .0232, .0150), (SX, .012, z(.012) - .001, .0160, .0235, .0130), (SX, -.018, FO - .001, .0140, .0180, .0125)], n=40, rnd_end=.004)
+    leg = sweep([(SX, SEAL - .004, SZ, .0252, .0252, .0250), (SX, .335, SZ, .0244, .0248, .0243), (SX, .24, z(.24), .0236, .0256, .0225), (SX, .13, z(.13), .0228, .0262, .0200),
+                 (SX, .055, z(.055), .0194, .0258, .0150), (SX, .012, z(.012) - .001, .0162, .0250, .0130), (SX, -.018, FO - .001, .0140, .0180, .0125)], n=40, rnd_end=.004)
     f = U(.004, leg, cyl((SX, .350, SZ), (SX, SEAL, SZ), .0268, .0022))
     f = U(.010, f, cyl((.0560, 0, FO), (SX + .0165, 0, FO), .0185, .002))
     # arch: a deep, hollowed bridge in front of the stanchions
@@ -55,28 +55,28 @@ def build():
     up, lo = 'fork_upper', 'fork_lower'
     # stanchions
     for s in (1, -1):
-        add(up, lathe([(R_ST, .200), (R_ST, .7165)], 28, 'stanchion').xf(t=(s * SX, 0, SZ)))
-        add(up, lathe([(R_ST - .0002, .7160), (.0186, .7195), (.0165, .7205), (.0150, .7205), (.0145, .7180), (.0060, .7180), (.0050, .7205), (0, .7207)], 24, 'metal_dark').xf(t=(s * SX, 0, SZ)))
-    add(up, solid('crown_low', crown(LC, .0130, .0165, .0215, .030, ''), (-.112, .565, -.034), (.112, .619, .070), .0012, 1050, 'metal_dark', eps=2.5e-4))
-    add(up, solid('crown_up', crown(UC, .0085, .0115, .0180, .030, ''), (-.112, .690, -.034), (.112, .727, .070), .0012, 800, 'metal_dark', eps=2.5e-4))
+        add(up, lathe([(R_ST, .200), (R_ST, .7165)], 26, 'stanchion').xf(t=(s * SX, 0, SZ)))
+        add(up, lathe([(.0165, .7205), (.0150, .7205), (.0145, .7180), (.0060, .7180), (.0050, .7205), (0, .7207)], 16, 'metal_dark').xf(t=(s * SX, 0, SZ)))
+    add(up, solid('crown_low', crown(LC, .0130, .0165, .0215, .030, ''), (-.112, .565, -.034), (.112, .619, .070), .0012, 860, 'metal_dark', eps=2.5e-4))
+    add(up, solid('crown_up', crown(UC, .0085, .0115, .0180, .030, ''), (-.112, .690, -.034), (.112, .727, .070), .0012, 640, 'metal_dark', eps=2.5e-4))
     # steerer top cap and pinch bolts
-    add(up, lathe([(.0165, UC + .0080), (.0165, UC + .0110), (.0150, UC + .0125), (.0040, UC + .0125), (.0035, UC + .0105), (0, UC + .0105)], 20, 'metal_light'))
+    add(up, lathe([(.0165, UC + .0080), (.0165, UC + .0110), (.0150, UC + .0125), (.0040, UC + .0125), (.0035, UC + .0105), (0, UC + .0105)], 14, 'metal_light'))
     for s in (1, -1):
         for c, dy in ((LC, .0075), (LC, -.0075), (UC, 0)):
             add(up, bolt((s * (SX + .0150), c + dy, SZ - .0305), (s, 0, 0), .0042, 'metal_light', seg=8))
     # lowers
     lL, lR = lower(True), FLIPX(lower(False))
-    add(lo, solid('lowers', U(.004, lL, lR), (-.112, -.030, -.008), (.112, .426, .085), .0016, 2300, 'paint', eps=3e-4, w=1.4))
+    add(lo, solid('lowers', U(.004, lL, lR), (-.112, -.030, -.008), (.112, .426, .085), .0016, 1900, 'paint', eps=3e-4, w=1.4))
     for s in (1, -1):
-        add(lo, lathe([(.0240, SEAL - .0005), (.0240, SEAL + .0030), (.0222, SEAL + .0048), (.0200, SEAL + .0062), (R_ST, SEAL + .0062)], 24, 'plastic').xf(t=(s * SX, 0, SZ)))
+        add(lo, lathe([(.0240, SEAL - .0005), (.0236, SEAL + .0035), (.0204, SEAL + .0062), (R_ST, SEAL + .0062)], 18, 'plastic').xf(t=(s * SX, 0, SZ)))
         # pinch bolts and foot bolts
         for ds in (.0245, .0365): add(lo, bolt((s * (SX + .002), ds, FO - .0245), (0, 0, -1), .0038, 'metal_light', seg=8))
         add(lo, bolt((s * SX, -.0165, FO - .001), (0, -1, 0), .0080, 'metal_dark', .005, 10))
     # through axle
-    add(lo, lathe([(0, -.0985), (.0070, -.0985), (.0110, -.0975), (.0118, -.0965), (.0118, -.0560)], 16, 'metal_dark').xf(np.array([[0, 1, 0], [-1, 0, 0], [0, 0, 1.]]), (0, 0, FO)))
-    add(lo, lathe([(.0118, .0560), (.0118, .0965), (.0108, .0980), (.0062, .0980), (.0055, .0930), (0, .0930)], 16, 'metal_dark').xf(np.array([[0, 1, 0], [-1, 0, 0], [0, 0, 1.]]), (0, 0, FO)))
+    add(lo, lathe([(0, -.0995), (.0070, -.0995), (.0118, -.0978), (.0118, -.0560)], 12, 'metal_dark').xf(np.array([[0, 1, 0], [-1, 0, 0], [0, 0, 1.]]), (0, 0, FO)))
+    add(lo, lathe([(.0118, .0560), (.0118, .0980), (.0106, .0995), (.0062, .0995), (.0055, .0930), (0, .0930)], 12, 'metal_dark').xf(np.array([[0, 1, 0], [-1, 0, 0], [0, 0, 1.]]), (0, 0, FO)))
     # race fender: thin shell that follows the tyre, bolted under the arch
-    a = np.radians(np.array([14, 4, -8, -22, -36, -50])); wd = np.array([.020, .037, .043, .042, .036, .018]); xs = np.array([-1, -.72, -.38, 0, .38, .72, 1.])
+    a = np.radians(np.array([9, 0, -11, -23, -35, -46])); wd = np.array([.020, .032, .037, .036, .031, .015]); xs = np.array([-1, -.62, 0, .62, 1.])
     v = []; f = []
     for i, (an, w) in enumerate(zip(a, wd)):
         for x in xs:
