@@ -175,7 +175,8 @@ export class View {
       const uv = T.screenUV;
       const q = uv.sub(0.5).toVar();
       const v = hdr.rgb.add(glow.rgb).mul(u.exposure).toVar();
-      const shown = T.renderOutput(T.vec4(v, 1), this.gfx.renderer.toneMapping, THREE.SRGBColorSpace).rgb.toVar();
+      // (named here: while this is being built the pipeline has set the renderer's own curve to none)
+      const shown = T.renderOutput(T.vec4(v, 1), THREE.AgXToneMapping, THREE.SRGBColorSpace).rgb.toVar();
       // film-like S curve around middle grey, then colour in shadows and highlights
       // (with a toe and a shoulder: a straight line would cut off the bark in the shade and the edges of the clouds)
       shown.assign(shown.clamp(0, 1));

@@ -211,7 +211,7 @@ export class Sky {
     const m = T.max(v.r, T.max(v.g, v.b)).toVar();
     // towards the sun the sky gets brighter and loses its colour: blue, pale gold, white
     const hot = T.smoothstep(1.8, 8, m);
-    return T.mix(v, T.vec3(m).mul(this.sunDir.y < 0.42 ? T.vec3(1, 0.9, 0.7) : T.vec3(1, 0.98, 0.93)), hot.mul(0.85)).mul(T.float(0.85).div(m.mul(0.29).add(1)));
+    return T.mix(v, T.vec3(m).mul(this.sunDir.y < 0.42 ? T.vec3(1, 0.9, 0.7) : T.vec3(1, 0.98, 0.93)), hot.mul(0.4)).mul(T.float(0.85).div(m.mul(0.29).add(1)));
   }
 
   /** what still water shows of the sky in the direction a look is thrown back */
