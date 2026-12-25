@@ -24,6 +24,22 @@ const exists = async (url: string) => {
   }
 };
 
+/**
+ * A copy with plain numbers. Files store coordinates packed into 16 bits between -1 and 1; moved or scaled in place, everything
+ * beyond a metre would run over and fold back in, and a boulder would become a crumpled box.
+ */
+export function plain(g: THREE.BufferGeometry): THREE.BufferGeometry {
+  const c = g.clone();
+  for (const n of ['position', 'normal', 'uv']) {
+    const a = c.attributes[n] as THREE.BufferAttribute | undefined;
+    if (!a || (a.array instanceof Float32Array && !(a as unknown as { isInterleavedBufferAttribute?: boolean }).isInterleavedBufferAttribute)) continue;
+    const f = new Float32Array(a.count * a.itemSize);
+    for (let i = 0; i < a.count; i++) for (let k = 0; k < a.itemSize; k++) f[i * a.itemSize + k] = a.getComponent(i, k);
+    c.setAttribute(n, new THREE.BufferAttribute(f, a.itemSize));
+  }
+  return c;
+}
+
 export class Models {
   private readonly load: Loaders;
   private readonly base: string;
@@ -149,15 +165,7 @@ export class Models {
       node.traverse((o) => {
         const m = o as THREE.Mesh;
         if (!m.isMesh || geometry) return;
-        geometry = m.geometry.clone();
-        for (const n of ['position', 'normal', 'uv']) {
-          const a = geometry.attributes[n] as THREE.BufferAttribute | undefined;
-          if (!a) continue;
-          const f = new Float32Array(a.count * a.itemSize);
-          for (let i = 0; i < a.count; i++) for (let c = 0; c < a.itemSize; c++) f[i * a.itemSize + c] = a.getComponent(i, c);
-          geometry.setAttribute(n, new THREE.BufferAttribute(f, a.itemSize));
-        }
-        geometry.applyMatrix4(m.matrixWorld);
+        geometry = plain(m.geometry).applyMatrix4(m.matrixWorld);
       });
       return geometry as THREE.BufferGeometry | null;
     };
@@ -201,8 +209,7 @@ export class Models {
         const m = o as THREE.Mesh;
         if (!m.isMesh) return;
         const src = m.material as THREE.MeshStandardMaterial;
-        const geo = m.geometry.clone();
-        geo.applyMatrix4(m.matrixWorld);
+        const geo = plain(m.geometry).applyMatrix4(m.matrixWorld);
         if (grow !== 1) geo.scale(grow, grow, grow);
         const isLeaf = /leaf|card|grass|foliage/i.test(src.name);
         const mat: PartMaterial = own.rock ?? {

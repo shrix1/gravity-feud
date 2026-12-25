@@ -71,6 +71,7 @@ const frame = (dt: number) => {
 };
 W.race = race;
 if (q.get('hide') === 'plants') stage.foliage.group.visible = false;
+if (q.get('hide') === 'ground') stage.terrain.group.visible = false;
 if (q.get('hide') === 'weather' && stage.storm) stage.storm.mesh.visible = false;
 /** {t: race seconds, n: frames to render, blur, cam, stats, slow} */
 W.__shoot = async (o: Record<string, number | string>) => {
