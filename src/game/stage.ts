@@ -1,0 +1,77 @@
+/** A mountain, ready to be raced on: everything in the picture except the riders. */
+import * as THREE from 'three/webgpu';
+import type { GroundMaps } from '../../shared/maps.ts';
+import { Ground } from '../../shared/ground.ts';
+import type { World } from '../../shared/world.ts';
+import { Foliage } from '../render/foliage.ts';
+import type { Gfx, Level } from '../render/gfx.ts';
+import type { Loaders } from '../render/loaders.ts';
+import { type BiomeLook, LOOKS } from '../render/looks.ts';
+import type { Models } from '../render/models.ts';
+import { Sky } from '../render/sky.ts';
+import { Terrain } from '../render/terrain.ts';
+import { loadWorld } from './loadworld.ts';
+
+export class Stage {
+  readonly scene = new THREE.Scene();
+  readonly world: World;
+  readonly maps: GroundMaps;
+  readonly ground: Ground;
+  readonly sky: Sky;
+  readonly terrain: Terrain;
+  readonly foliage: Foliage;
+  readonly look: BiomeLook;
+
+  static async load(gfx: Gfx, load: Loaders, models: Models, base: string, id: string, level: Level, progress: (p: number, what: string) => void): Promise<Stage> {
+    progress(0.02, 'Shaping the mountain');
+    const { world, maps } = await loadWorld(id);
+    progress(0.35, 'Packing the dirt');
+    const look = LOOKS[world.def.biome];
+    const [layers, sky] = await Promise.all([load.ground(base, world.def.biome), Sky.load({ ...look.sky, image: base + look.sky.image })]);
+    progress(0.6, 'Planting trees');
+    const st = new Stage(gfx, world, maps, look, sky, new Terrain(world, maps, layers, look.ground), level);
+    st.terrain.addFar(maps, layers, look.far);
+    await models.scatter(world, st.foliage);
+    st.foliage.finish();
+    st.foliage.setLevel(level);
+    progress(0.8, 'Letting the sun up');
+    return st;
+  }
+
+  private constructor(gfx: Gfx, world: World, maps: GroundMaps, look: BiomeLook, sky: Sky, terrain: Terrain, level: Level) {
+    this.world = world;
+    this.maps = maps;
+    this.look = look;
+    this.sky = sky;
+    this.terrain = terrain;
+    this.ground = new Ground(world);
+    this.foliage = new Foliage(gfx);
+    sky.setLevel(level);
+    sky.bake(gfx);
+    sky.addTo(this.scene);
+    this.scene.add(terrain.group, this.foliage.group);
+  }
+
+  /** Everything that depends on who is looking. Right before each view is rendered. */
+  aim(cam: THREE.PerspectiveCamera) {
+    cam.updateMatrixWorld();
+    this.terrain.update(cam);
+    this.foliage.cull(cam);
+  }
+
+  /** 0 open … 1 deep forest, at a place */
+  canopyAt(x: number, z: number) {
+    const w = this.world;
+    const i = Math.round(x - w.hf.x0);
+    const j = Math.round(z - w.hf.z0);
+    return i < 0 || j < 0 || i >= w.nx1 || j >= w.nz1 ? 0 : w.canopy[j * w.nx1 + i] / 255;
+  }
+
+  dispose() {
+    this.scene.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (m.isMesh) m.geometry.dispose();
+    });
+    for (const t of [this.terrain.heightTex, this.terrain.shapeTex, this.terrain.trailTex, this.terrain.coverTex]) t.dispose();
+  }
+}

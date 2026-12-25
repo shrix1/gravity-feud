@@ -16,8 +16,50 @@ def plain_materials():
     r = {}
     for k, (c, ro, me) in PBR.items():
         m = bpy.data.materials.new(k); m.use_nodes = True; b = m.node_tree.nodes['Principled BSDF']
-        b.inputs['Base Color'].default_value = (*c, 1); b.inputs['Roughness'].default_value = ro; b.inputs['Metallic'].default_value = me; m.diffuse_color = (*c, 1); r[k] = m
+        b.inputs['Base Color'].default_value = (*c, 1); b.inputs['Roughness'].default_value = ro; b.inputs['Metallic'].default_value = me; m.diffuse_color = (*c, 1); m.use_backface_culling = True; r[k] = m
     for k, v in ALIAS.items(): r[k] = r[v]
+    return r
+
+
+PRIMARY, SECOND, ACCENT = (.50, .042, .010), (.012, .013, .015), (.78, .76, .70)
+DUST = (.30, .215, .135)
+
+
+def textured_materials(d):
+    """The same mixing the game does: mask picks the paint, dust and wear come from bike_surface."""
+    r = plain_materials()
+    def img(nt, f, cs='Non-Color', uv=None):
+        n = nt.nodes.new('ShaderNodeTexImage'); n.image = bpy.data.images.load(os.path.join(d, f), check_existing=True); n.image.colorspace_settings.name = cs; return n
+    def mix(nt, a, b, f, mode='MIX'):
+        n = nt.nodes.new('ShaderNodeMix'); n.data_type = 'RGBA'; n.blend_type = mode; L = nt.links
+        for s, v in ((6, a), (7, b)):
+            if isinstance(v, tuple): n.inputs[s].default_value = (*v, 1)
+            else: L.new(v, n.inputs[s])
+        if isinstance(f, float): n.inputs[0].default_value = f
+        else: L.new(f, n.inputs[0])
+        return n.outputs[2]
+    def mth(nt, op, a, b):
+        n = nt.nodes.new('ShaderNodeMath'); n.operation = op
+        for i, v in enumerate((a, b)):
+            if isinstance(v, float): n.inputs[i].default_value = v
+            else: nt.links.new(v, n.inputs[i])
+        return n.outputs[0]
+    for k, m in list(r.items()):
+        if k in ALIAS: continue
+        nt = m.node_tree; b = nt.nodes['Principled BSDF']; c, ro, me = PBR[k]; sep = nt.nodes.new('ShaderNodeSeparateColor')
+        if k == 'plate': continue
+        if k == 'chain':
+            t = img(nt, 'bike_chain.png', 'sRGB'); nt.links.new(mix(nt, c, t.outputs[0], 1., 'MULTIPLY'), b.inputs['Base Color']); nt.links.new(t.outputs[1], b.inputs['Alpha']); continue
+        s = img(nt, 'tyre_surface.png' if k == 'rubber' else 'bike_surface.webp'); nt.links.new(s.outputs[0], sep.inputs[0]); col = c
+        if k == 'rubber':
+            t = img(nt, 'tyre_normal.png'); nm = nt.nodes.new('ShaderNodeNormalMap'); nt.links.new(t.outputs[0], nm.inputs['Color']); nt.links.new(nm.outputs[0], b.inputs['Normal'])
+        if k in ('paint', 'rim'):
+            q = nt.nodes.new('ShaderNodeSeparateColor'); t = img(nt, 'bike_mask.png'); nt.links.new(t.outputs[0], q.inputs[0])
+            col = mix(nt, mix(nt, mix(nt, c, PRIMARY, q.outputs[0]), SECOND, q.outputs[1]), ACCENT, q.outputs[2])
+        dust = mth(nt, 'MULTIPLY', sep.outputs[1], .85); col = mix(nt, col, DUST, dust); ao = mth(nt, 'ADD', mth(nt, 'MULTIPLY', sep.outputs[0], .75), .25)
+        cc = nt.nodes.new('ShaderNodeCombineColor'); [nt.links.new(ao, cc.inputs[i]) for i in range(3)]
+        nt.links.new(mix(nt, col, cc.outputs[0], 1., 'MULTIPLY'), b.inputs['Base Color'])
+        nt.links.new(mth(nt, 'ADD', mth(nt, 'MULTIPLY', dust, .92 - ro), ro), b.inputs['Roughness']); nt.links.new(mth(nt, 'MULTIPLY', mth(nt, 'SUBTRACT', 1., dust), float(me)), b.inputs['Metallic'])
     return r
 
 

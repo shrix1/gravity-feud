@@ -63,7 +63,7 @@ def chain(lod=0):
             z = [-R, -R * .45, L * .5, L + R * .45, L + R]
             top = [(z[0], 0), (z[1], R * .92), (z[2], W_), (z[3], R * .92), (z[4], 0), (z[3], -R * .92), (z[2], -W_), (z[1], -R * .92)]
             uvp = [(u0 + .5 * q[0] / L, .25 + q[1] / .010 * .5) for q in top]
-            for s in (1, -1):
+            for s in ((1, -1) if seg[i] in ('up', 'low') else (-1,)):
                 o = len(V); V += [Q(s * hx, y, zz) for zz, y in top]; f = tuple(range(o, o + 8)); F_.append(f if s < 0 else f[::-1]); UV.append(uvp if s < 0 else uvp[::-1])
             # one closed core per link: rollers and plate edges seen from above and below
             o = len(V); hw = hx; e = [(-hw, W_ * .95), (hw, W_ * .95), (hw, -W_ * .95), (-hw, -W_ * .95)]
@@ -82,6 +82,33 @@ def chain(lod=0):
     return ms
 
 
+def chain_strip(lod):
+    """Far chain: a box that follows the path, links drawn by the alpha-tested chain texture."""
+    P, seg, n = chain_path(); node = lambda s: 'frame' if s in ('idler', 'front', 'ring') else 'chain_lower' if s == 'low' else 'swingarm'; ms = []; i = 0
+    while i < n:
+        j = i
+        while j < n and node(seg[j]) == node(seg[i]): j += 1
+        arc_ = lambda s: s in ('idler', 'ring', 'tens', 'guide', 'cog'); step = 1 if lod == 1 else 4; idx = [i]
+        for k in range(i + 1, j):
+            if (seg[k] != seg[k - 1] and (lod == 1 or arc_(seg[k]) or arc_(seg[k - 1]))) or (arc_(seg[k]) and k - idx[-1] >= step): idx.append(k)
+        if idx[-1] != j: idx.append(j)
+        V, F_, UV = [], [], []; prev = None
+        pts = np.array([P[k % n] for k in idx]); T_ = np.gradient(pts, axis=0); T_ /= np.linalg.norm(T_, axis=1)[:, None]; up = np.cross(T_, [1., 0, 0]); up /= np.linalg.norm(up, axis=1)[:, None]; X = np.array([1., 0, 0])
+        for k, (p, u_, kk) in enumerate(zip(pts, up, idx)):
+            for x, y in ((.0040, -.005), (.0040, .005), (-.0040, .005), (-.0040, -.005), (-.0046, .0030), (.0046, .0030), (.0046, -.0030), (-.0046, -.0030)): V.append(p + X * x + u_ * y)
+        for k in range(len(idx) - 1):
+            a, b = 8 * k, 8 * (k + 1); u0, u1 = idx[k] * .5, idx[k + 1] * .5
+            for (p, q, vp, vq, nn) in ((0, 1, 0, .5, X), (2, 3, .5, 0, -X), (4, 5, .52, .98, up[k]), (6, 7, .98, .52, -up[k])):
+                f = (a + p, a + q, b + q, b + p); w = [(u0, vp), (u0, vq), (u1, vq), (u1, vp)]
+                if np.cross(V[f[1]] - V[f[0]], V[f[2]] - V[f[0]]) @ nn < 0: f, w = f[::-1], w[::-1]
+                F_.append(f); UV.append(w)
+        m = M(V, F_, 'chain', uv=UV, angle=30, name='chain'); k = node(seg[i])
+        if k == 'chain_lower': ca, sa = math.cos(-CHAIN_LOW_A), math.sin(-CHAIN_LOW_A); ms.append((k, 'node', m.xf(t=-CHAIN_LOW_P).xf(np.array([[1, 0, 0], [0, ca, -sa], [0, sa, ca]]))))
+        else: ms.append((k, 'world', m))
+        i = j
+    return ms
+
+
 def sprocket(T, x, th, mat, inner, windows=0, tip=.0042, root=.0036, phase=0., wr=None, back=True):
     r = .0127 / (2 * math.sin(math.pi / T)); o = []
     for k in range(T):
@@ -94,7 +121,7 @@ def sprocket(T, x, th, mat, inner, windows=0, tip=.0042, root=.0036, phase=0., w
         for k in range(windows):
             a = 2 * math.pi * k / windows; w = math.pi / windows
             holes.append([(r1 * math.cos(a + q * w), r1 * math.sin(a + q * w)) for q in (-.66, -.22, .22, .66)] + [(r0 * math.cos(a + q * w), r0 * math.sin(a + q * w)) for q in (.42, -.42)])
-    return prism(o, x - th / 2, x + th / 2, mat, holes=holes, hole_walls=windows > 0 and T > 30, angle=30, back=back)
+    m = prism(o, x - th / 2, x + th / 2, mat, holes=holes, hole_walls=False, angle=30, back=back); m.name = f'cog{T}'; return m
 
 
 def crank_arm(side):
@@ -139,7 +166,7 @@ def build():
     for (x, z) in pins:
         for sz in (1, -1):
             for sy in (1, -1): ps.append(lathe([(.0022, 0), (.0018, .0046), (0, .0046)], 3, 'metal_light', angle=50).at((x, sy * .0062, sz * z), (x, sy * 1, sz * z)))
-    pj = join(ps, 'pins'); axle = lathe([(.0075, 0), (.0075, .012)], 10, 'metal_light').at((-.063, 0, 0), (0, 0, 0)); cap = lathe([(.0088, 0), (.0080, .0018), (0, .0022)], 10, 'metal_light').at((.0438, 0, 0), (1, 0, 0))
+    pj = join(ps, 'pins'); pj.w = 0; axle = lathe([(.0075, 0), (.0075, .012)], 10, 'metal_light').at((-.063, 0, 0), (0, 0, 0)); cap = lathe([(.0088, 0), (.0080, .0018), (0, .0022)], 10, 'metal_light').at((.0438, 0, 0), (1, 0, 0))
     for m in (pd, pj, axle, cap): out.append(('pedal_l', 'node', m)); out.append(('pedal_r', 'node', m.mir()))
     # idler, concentric with the main pivot
     add('frame', at(sprocket(N_IDLER, CHAIN_X, .0032, 'metal_dark', .0120, 0, .0028), PIVOT * [0, 1, 1]))
@@ -159,18 +186,20 @@ def build():
     for a in (60, -10, -75): add('frame', bolt((-.0508, *pol(.0460, a)), -X, .0045, 'metal_light', .003, 8))
     # cassette and lock ring
     w = lambda *ms: out.extend(('wheel_rear', 'node', m) for m in ms)
-    for i, T in enumerate(COGS): w(sprocket(T, COG_X0 + COG_DX * i, .0018, 'metal_light', .0165, 6 if i < 1 else 0, .0036, .0030, wr=(.0235, .0345) if i < 1 else None, phase=.13 * i, back=True))
+    for i, T in enumerate(COGS): w(sprocket(T, COG_X0 + COG_DX * i, .0018, 'metal_light', .0165, 6 if i < 1 else 0, .0036, .0030, wr=(.0235, .0345) if i < 1 else None, phase=.13 * i, back=i == 0))
     w(xl([(.0215, -.0350), (.0215, -.0690), (.0190, -.0700), (.0130, -.0700)], 14, 'metal_dark', np.zeros(3), -1))
     # derailleur
     H = np.array([-.0795, .3430, -.6520]); K = np.array([-.0790, .3020, -.6330]); 
-    f = U(.006, capsule(H, H + [.0, -.004, .002], .0118), capsule(H + [0, -.004, 0], K + [-.002, .004, -.006], .0095, .0085), xcyl(GUIDE, .0150, -.0850, -.0725, .002))
-    f = U(.004, f, box(K + [-.0055, .012, -.012], (.0055, .018, .012), .004, np.stack([[1, 0, 0], [0, .90, .43], [0, -.43, .90]])))
-    f = SUB(.0015, f, box(K + [-.0115, .012, -.012], (.002, .012, .0055), .002, np.stack([[1, 0, 0], [0, .90, .43], [0, -.43, .90]])))
-    add('swingarm', solid('mech', f, (-.10, .275, -.68), (-.06, .365, -.595), .0010, 380, 'metal_dark', eps=2e-4))
+    ax = (GUIDE - H) * [0, 1, 1]; ax /= np.linalg.norm(ax); R = np.stack([[1, 0, 0], ax, np.cross([1, 0, 0], ax)]); mid = (H + GUIDE * [0, 1, 1] + [0, 0, 0]) / 2 * [0, 1, 1]
+    f = U(.0030, xcyl(H, .0122, -.0880, -.0735, .0018), xcyl(GUIDE, .0162, -.0865, -.0715, .0018))                      # the two knuckles
+    f = U(.0030, f, box(mid + [-.0860, .001, -.004], (.0032, .0215, .0092), .0016, R), box(mid + [-.0745, 0, .001], (.0025, .0200, .0080), .0012, R))   # outer and inner parallelogram plates
+    f = U(.0025, f, box(mid + [-.0800, .002, -.0105], (.0070, .0110, .0035), .0014, R))
+    f = SUB(.0012, f, box(mid + [-.0905, .001, -.004], (.0022, .0125, .0040), .0015, R), xcyl(GUIDE, .0090, -.1, -.0845, .0006))
+    add('swingarm', solid('mech', f, (-.10, .275, -.68), (-.06, .365, -.595), .0008, 560, 'metal_dark', eps=2e-4))
     for x in (CX - .0068, CX + .0050):
         cg = U(.006, bar2(GUIDE, TENS, .0130, .0125, x, x + .0018, .0005)); cg = SUB(.0006, cg, bar2(GUIDE * .62 + TENS * .38, GUIDE * .38 + TENS * .62, .0045, .0045, x - .01, x + .01, .0004))
         add('swingarm', solid(f'cage{int(x * -1e4)}', cg, (x - .004, .225, -.64), (x + .006, .33, -.57), .0008, 100, 'metal_dark', eps=2e-4))
-    for c in (GUIDE, TENS): add('swingarm', at(sprocket(11, CX, .0030, 'plastic', .0040, 0, .0036, .0030), c * [0, 1, 1]), xl([(.0055, CX + .006), (.0055, CX - .0080), (0, CX - .0085)], 8, 'metal_light', c, -1))
+    for c in (GUIDE, TENS): add('swingarm', at(sprocket(11, CX, .0030, 'plastic', .0040, 0, .0016, .0034), c * [0, 1, 1]), xl([(.0055, CX + .006), (.0055, CX - .0080), (0, CX - .0085)], 8, 'metal_light', c, -1))
     add('swingarm', bolt(H + [-.0115, 0, 0], -X, .0075, 'metal_light', .003, 10))
     # rear axle ends
     add('swingarm', bolt((-.0843, AXLE_R[1], AXLE_R[2]), -X, .0125, 'metal_light', .0042, 14), bolt((.0843, AXLE_R[1], AXLE_R[2]), X, .0125, 'metal_dark', .0042, 14))

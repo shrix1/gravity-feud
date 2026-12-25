@@ -72,10 +72,10 @@ def grip():
     for zone, n, h in (((.0160, .0560), 5, .0015), ((.0600, .0800), 1, .0008), ((.0840, .1200), 4, .0015)):
         ys = np.linspace(zone[0], zone[1], n + 1)
         for i in range(n):
-            a, b = ys[i], ys[i + 1]; prof += [(.0153, a + (b - a) * .1), (.0154 + h, a + (b - a) * .42)] + [(.0154 + h, a + (b - a) * .85)]
+            a, b = ys[i], ys[i + 1]; prof += [(.0153, a + (b - a) * .1), (.0154 + h, a + (b - a) * .45)] + ([(.0154 + h, a + (b - a) * .85)] if h < .001 else [])
         prof += [(.0154, zone[1])]
     prof += [(.0160, L - .0105), (.0120, L - .0100)]
-    out.append(lathe(prof, 13, 'grip', angle=50))
+    out.append(lathe(prof, 12, 'grip', angle=50))
     ring = lambda a, b, r: lathe([(r - .003, a), (r, a + .0005), (r, b - .0005), (r - .003, b)], 13, 'metal_light')
     out.append(ring(.0, .0085, .0170)); out.append(ring(L - .0098, L - .0008, .0170))
     out.append(lathe([(.0150, L - .0010), (.0130, L + .0012), (0, L + .0017)], 12, 'plastic'))
@@ -88,7 +88,7 @@ def build():
     xs = [0, .045, .070, .095, .120, .150, .200, .300, .396]
     xs = [-x for x in xs[:0:-1]] + xs
     P = [bar_pt(abs(x)) * np.array([np.sign(x) or 1, 1, 1]) for x in xs]
-    add(tube(P, [bar_r(abs(x)) for x in xs], 'carbon', 16, side='raw'))
+    add(tube(P, [bar_r(abs(x)) for x in xs], 'carbon', 13, side='raw'))
     add(solid('stem', stem(), (-.035, .708, .005), (.035, .776, .080), .0010, 560, 'metal_dark', eps=2e-4))
     for s in (1, -1):
         for ds in (.0215, -.0215): add(bolt((s * .0185, BAR_S + ds, BAR_Z + .0108), (0, 0, 1), .0036, 'metal_light', seg=8))
@@ -132,18 +132,18 @@ def build():
     ey = np.array([0, math.cos(tilt), -math.sin(tilt)]); ez = np.array([0, math.sin(tilt), math.cos(tilt)])
     def plate3(u, v, d=0.): return c + np.array([u, 0, 0]) + ey * v + ez * (d - .022 * (u / .095) ** 2)
     # grid clipped to the outline by columns
-    cols = np.array([-.095, -.089, -.075, -.050, 0, .050, .075, .089, .095]); vs = []; uv = []; f = []; rows = 2
-    lowv = np.interp(np.abs(cols), [0, .050, .075, .089, .095], [-.095, -.093, -.080, -.052, -.030]); topv = np.interp(np.abs(cols), [0, .050, .075, .089, .095], [.095, .094, .091, .085, .073])
+    cols = np.array([-.095, -.0935, -.088, -.077, -.060, 0, .060, .077, .088, .0935, .095]); vs = []; uv = []; f = []; rows = 2
+    lowv = np.interp(np.abs(cols), [0, .060, .077, .088, .0935, .095], [-.095, -.0925, -.083, -.068, -.050, -.035]); topv = np.interp(np.abs(cols), [0, .060, .077, .088, .0935, .095], [.095, .0945, .0935, .0895, .0820, .0740])
     for i, u in enumerate(cols):
         for j in range(rows + 1):
             v = lowv[i] + (topv[i] - lowv[i]) * j / rows; vs.append(plate3(u, v)); uv.append(((.095 - u) / .19, (v + .095) / .19))  # u runs left to right for somebody facing the bike
-    for i in range(8):
+    for i in range(10):
         for j in range(rows):
             a = i * (rows + 1) + j; f.append((a, a + rows + 1, a + rows + 2, a + 1))
     add(M(vs, f, 'plate', uv=[[uv[i] for i in q_] for q_ in f], angle=60, name='plate_front'))
     back = M(np.array(vs) - ez * .0018, [q_[::-1] for q_ in f], 'plastic', angle=60); add(back)
     # rim closing the edge
-    ring = [i * (rows + 1) for i in range(9)] + [8 * (rows + 1) + j for j in range(1, rows + 1)] + [i * (rows + 1) + rows for i in range(7, -1, -1)] + [j for j in range(rows - 1, 0, -1)]
+    ring = [i * (rows + 1) for i in range(11)] + [10 * (rows + 1) + j for j in range(1, rows + 1)] + [i * (rows + 1) + rows for i in range(9, -1, -1)] + [j for j in range(rows - 1, 0, -1)]
     n = len(ring); V = np.vstack([np.array(vs)[ring], (np.array(vs) - ez * .0018)[ring]])
     add(M(V, [(j, n + j, n + (j + 1) % n, (j + 1) % n) for j in range(n)], 'plastic'))
     # plate stand-offs to the bar and the lower crown

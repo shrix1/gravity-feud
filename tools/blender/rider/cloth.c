@@ -126,7 +126,7 @@ int main(int argc, char **argv) {
   E = malloc(ne * 8); rest = malloc(ne * 4); type = malloc(ne * 4); B = malloc((size_t)K * nb * 12); T = malloc(nt * 12); tmask = malloc(nt * 4); gap = malloc(nv * 4);
   rd(X, nv * 12, f); rd(G, (size_t)K * nv * 12, f); rd(pin, nv * 4, f); rd(mass, nv * 4, f); rd(vmask, nv * 4, f);
   rd(E, ne * 8, f); rd(rest, ne * 4, f); rd(type, ne * 4, f); rd(B, (size_t)K * nb * 12, f); rd(T, nt * 12, f); rd(tmask, nt * 4, f); rd(gap, nv * 4, f); fclose(f);
-  int moves = par(argc, argv, "move", 400), settle = par(argc, argv, "settle", 200), iters = par(argc, argv, "iters", 6);
+  int moves = par(argc, argv, "move", 400), settle = par(argc, argv, "settle", 200), nsub = par(argc, argv, "sub", 8);
   float dt = par(argc, argv, "dt", 1.0f / 240), damp = par(argc, argv, "damp", 4), g = par(argc, argv, "g", 9.81f), mu = par(argc, argv, "mu", 0.35f);
   float cs = par(argc, argv, "stretch", 2e-4f), cc = par(argc, argv, "compress", 2e-3f), csh = par(argc, argv, "shear", 6e-3f), cb = par(argc, argv, "bend", 4);
   float sr = par(argc, argv, "selfr", 0.006f), wz = par(argc, argv, "wind", 0), wy = par(argc, argv, "windup", 0), puff = par(argc, argv, "puff", 0);
@@ -139,7 +139,7 @@ int main(int argc, char **argv) {
     E[2 * i] = E[2 * j]; E[2 * i + 1] = E[2 * j + 1]; rest[i] = rest[j]; type[i] = type[j]; E[2 * j] = a; E[2 * j + 1] = b; rest[j] = r; type[j] = t; }
   V *vel = calloc(nv, 12), *P = malloc(nv * 12), *S0 = malloc(nv * 12), *cp = malloc(nv * 12), *cn = malloc(nv * 12), *X0 = malloc(nv * 12);
   memcpy(X0, X, nv * 12);
-  float *w = malloc(nv * 4), *lam = malloc(ne * 4); int *hit = malloc(nv * 4), *near_ = malloc(nv * 4);
+  float *w = malloc(nv * 4); V *force = calloc(nv, 12); int maxp = nv * 24, np = 0, *pairs = malloc((size_t)maxp * 8); int *hit = malloc(nv * 4), *near_ = malloc(nv * 4);
   for (int i = 0; i < nv; i++) { w[i] = pin[i] > 0.999f ? 0 : 1 / mass[i]; near_[i] = -1; }
   body = malloc(nb * 12); bn = malloc(nb * 12); memcpy(body, B, nb * 12);
   cen = malloc(nt * 12); ord = malloc(nt * 4); N = malloc(sizeof(Node) * (2 * nt + 8));
@@ -159,55 +159,60 @@ int main(int argc, char **argv) {
     for (int t = 0; t < nt; t++) { V a = body[T[3 * t]], b = body[T[3 * t + 1]], c = body[T[3 * t + 2]]; V n = cross(sub(b, a), sub(c, a)); for (int j = 0; j < 3; j++) bn[T[3 * t + j]] = add(bn[T[3 * t + j]], n); }
     for (int i = 0; i < nb; i++) { float l = len(bn[i]); if (l > 0) bn[i] = mul(bn[i], 1 / l); }
     refit();
-    float kd = expf(-damp * dt * (s > moves ? 1.0f + 2.0f * (s - moves) / (float)(settle + 1) : 1));
+    // carried start state
     for (int i = 0; i < nv; i++) {
       V ga = lerp(G[(size_t)k0 * nv + i], G[(size_t)(k0 + 1) * nv + i], a0), gb = lerp(G[(size_t)k1 * nv + i], G[(size_t)(k1 + 1) * nv + i], a1);
-      S0[i] = add(X[i], mul(sub(gb, ga), carry));
-      if (w[i] == 0) { S0[i] = P[i] = gb; vel[i] = v(0, 0, 0); continue; }
-      V fv = vel[i]; fv.y -= g * dt;
-      if ((wz != 0 || wy != 0 || puff != 0) && near_[i] >= 0) {     // aerodynamic pressure, accelerations given for the mean cloth mass
-        float nd = cn[i].z * wz + cn[i].y * wy; fv = add(fv, mul(cn[i], (nd < 0 ? nd : nd * 0.45f) * dt)); fv = add(fv, mul(cn[i], puff * dt));
-        if (turb != 0) { V q = X[i]; float k = 6.2832f / tl;             // standing ripples of the airflow, mostly across the wind
-          float a = sinf(k * (0.95f * q.z + 0.35f * q.y + 0.25f * q.x) + 1.7f * sinf(9 * q.x + 2) + 0.8f * sinf(13 * q.y)) * 0.6f
-                  + sinf(k * 1.7f * (0.7f * q.z - 0.5f * q.x + 0.55f * q.y) + 2.1f * sinf(7 * q.x - 5 * q.y)) * 0.4f;
-          fv = add(fv, mul(cn[i], turb * a * dt)); } }
-      fv = mul(fv, kd);
-      float l = len(fv) * dt; if (l > advh) fv = mul(fv, advh / l);
-      P[i] = add(S0[i], mul(fv, dt));
-      if (pin[i] > 0.001f) P[i] = lerp(P[i], gb, pin[i] * 0.5f);
+      if (w[i] == 0) { X[i] = P[i] = S0[i] = gb; vel[i] = v(0, 0, 0); continue; }
+      X[i] = add(X[i], mul(sub(gb, ga), carry));
+      if (pin[i] > 0.001f) X[i] = lerp(X[i], gb, pin[i] * 0.5f);
+      S0[i] = X[i];
     }
     // contacts against the body: closest point as a plane for this step
     for (int i = 0; i < nv; i++) {
       hit[i] = 0; if (w[i] == 0) continue;
-      V c, n; float d2; int t = nearest(P[i], vmask[i], near_[i], &c, &n, &d2); near_[i] = t;
+      V pp = add(X[i], mul(vel[i], dt * 0.5f));
+      V c, n; float d2; int t = nearest(pp, vmask[i], near_[i], &c, &n, &d2); near_[i] = t;
       if (t < 0) { cn[i] = v(0, 0, 0); continue; }
-      V q = sub(P[i], c); float d = sqrtf(d2), sg = dot(q, n) >= 0 ? 1 : -1;
+      V q = sub(pp, c); float d = sqrtf(d2), sg = dot(q, n) >= 0 ? 1 : -1;
       if (d > 0.0015f) { V r = mul(q, sg / d); if (dot(r, n) > 0.35f) n = r; }
       cp[i] = c; cn[i] = n; if (sg * d < gap[i] + 0.012f) hit[i] = 1;
+      // airflow, as an acceleration for the mean cloth mass
+      force[i] = v(0, -g, 0);
+      float nd = n.z * wz + n.y * wy, pr = (nd < 0 ? nd : nd * 0.45f) + puff;
+      if (turb != 0) { V q = X[i]; q.x = 0.75f * fabsf(q.x) + 0.25f * q.x; float k = 6.2832f / tl;               // standing ripples, mostly across the wind
+        float a = sinf(k * (0.95f * q.z + 0.35f * q.y + 0.25f * q.x) + 1.7f * sinf(9 * q.x + 2) + 0.8f * sinf(13 * q.y)) * 0.6f
+                + sinf(k * 1.7f * (0.7f * q.z - 0.5f * q.x + 0.55f * q.y) + 2.1f * sinf(7 * q.x - 5 * q.y)) * 0.4f;
+        pr += turb * a; }
+      force[i] = add(force[i], mul(n, pr));
     }
-    // self collision pairs through a hash grid
-    if (sr > 0 && s % 2 == 0) {
-      memset(head, -1, hs * 4); float ic = 1 / sr;
-      for (int i = 0; i < nv; i++) { int x = (int)floorf(P[i].x * ic), y = (int)floorf(P[i].y * ic), z = (int)floorf(P[i].z * ic); unsigned q = ((unsigned)x * 73856093u ^ (unsigned)y * 19349663u ^ (unsigned)z * 83492791u) & (hs - 1); nxt[i] = head[q]; head[q] = i; }
-      for (int i = 0; i < nv; i++) { int x = (int)floorf(P[i].x * ic), y = (int)floorf(P[i].y * ic), z = (int)floorf(P[i].z * ic);
+    if (sr > 0) {                                                           // self collision pairs through a hash grid
+      np = 0; memset(head, -1, hs * 4); float R_ = sr * 1.5f, ic = 1 / R_;
+      for (int i = 0; i < nv; i++) { int x = (int)floorf(X[i].x * ic), y = (int)floorf(X[i].y * ic), z = (int)floorf(X[i].z * ic); unsigned q = ((unsigned)x * 73856093u ^ (unsigned)y * 19349663u ^ (unsigned)z * 83492791u) & (hs - 1); nxt[i] = head[q]; head[q] = i; }
+      for (int i = 0; i < nv; i++) { int x = (int)floorf(X[i].x * ic), y = (int)floorf(X[i].y * ic), z = (int)floorf(X[i].z * ic);
         for (int dx = -1; dx <= 1; dx++) for (int dy = -1; dy <= 1; dy++) for (int dz = -1; dz <= 1; dz++) {
           unsigned q = ((unsigned)(x + dx) * 73856093u ^ (unsigned)(y + dy) * 19349663u ^ (unsigned)(z + dz) * 83492791u) & (hs - 1);
-          for (int j = head[q]; j >= 0; j = nxt[j]) { if (j <= i) continue; V d = sub(P[i], P[j]); float l2 = dot(d, d); if (l2 >= sr * sr || l2 < 1e-14f) continue;
-            V r = sub(X0[i], X0[j]); float r2 = dot(r, r); if (r2 < 4 * sr * sr) continue; float l = sqrtf(l2), ws = w[i] + w[j]; if (ws == 0) continue;
-            float c = 0.5f * (sr - l) / l / ws; P[i] = add(P[i], mul(d, c * w[i])); P[j] = sub(P[j], mul(d, c * w[j])); } } }
+          for (int j = head[q]; j >= 0; j = nxt[j]) { if (j <= i || np >= maxp) continue; V d = sub(X[i], X[j]); float l2 = dot(d, d); if (l2 >= R_ * R_ || l2 < 1e-14f) continue;
+            V r = sub(X0[i], X0[j]); if (dot(r, r) < 4 * sr * sr) continue; pairs[2 * np] = i; pairs[2 * np + 1] = j; np++; } } }
     }
-    memset(lam, 0, ne * 4);
-    float idt2 = 1 / (dt * dt), A[5] = {cs * idt2, csh * idt2, cb * idt2, cc * idt2, 0};
-    for (int it = 0; it < iters; it++) {
+    float h_ = dt / nsub, kd = expf(-damp * h_ * (s > moves ? 1.0f + 2.0f * (s - moves) / (float)(settle + 1) : 1)), idt2 = 1 / (h_ * h_);
+    float A[5] = {cs * idt2, csh * idt2, cb * idt2, cc * idt2, 0}, muS = 1 - powf(1 - mu, 1.0f / nsub);
+    for (int ss = 0; ss < nsub; ss++) {
+      for (int i = 0; i < nv; i++) { if (w[i] == 0) continue;
+        V fv = near_[i] >= 0 ? force[i] : v(0, -g, 0); fv = mul(add(vel[i], mul(fv, h_)), kd);
+        float l = len(fv) * dt; if (l > advh) fv = mul(fv, advh / l);
+        S0[i] = X[i]; P[i] = add(X[i], mul(fv, h_)); }
       for (int k = 0; k < ne; k++) { int i = E[2 * k], j = E[2 * k + 1]; float ws = w[i] + w[j]; if (ws == 0) continue;
         V d = sub(P[i], P[j]); float l = len(d); if (l < 1e-9f) continue; float C = l - rest[k]; int t = type[k];
-        float al = t == 0 ? (C > 0 ? A[0] : A[3]) : A[t]; if (t == 2 && C > 0) continue;
-        float dl = (-C - al * lam[k]) / (ws + al); lam[k] += dl; V c = mul(d, dl / l); P[i] = add(P[i], mul(c, w[i])); P[j] = sub(P[j], mul(c, w[j])); }
-      for (int i = 0; i < nv; i++) if (hit[i]) { float d = dot(sub(P[i], cp[i]), cn[i]) - gap[i]; if (d < 0) { hit[i] = 2; P[i] = sub(P[i], mul(cn[i], d)); } }
+        if (t == 2 && C > 0) continue;
+        float al = t == 0 ? (C > 0 ? A[0] : A[3]) : A[t];
+        float dl = -C / (ws + al); V c = mul(d, dl / l); P[i] = add(P[i], mul(c, w[i])); P[j] = sub(P[j], mul(c, w[j])); }
+      for (int k = 0; k < np; k++) { int i = pairs[2 * k], j = pairs[2 * k + 1]; V d = sub(P[i], P[j]); float l2 = dot(d, d), ws = w[i] + w[j]; if (l2 >= sr * sr || l2 < 1e-14f || ws == 0) continue;
+        float l = sqrtf(l2), c = 0.5f * (sr - l) / l / ws; P[i] = add(P[i], mul(d, c * w[i])); P[j] = sub(P[j], mul(d, c * w[j])); }
+      for (int i = 0; i < nv; i++) { if (w[i] == 0) continue;
+        if (hit[i]) { float d = dot(sub(P[i], cp[i]), cn[i]) - gap[i];
+          if (d < 0) { P[i] = sub(P[i], mul(cn[i], fmaxf(d, -0.0008f))); V m = sub(P[i], S0[i]); V tn = sub(m, mul(cn[i], dot(m, cn[i]))); P[i] = sub(P[i], mul(tn, muS)); } }
+        vel[i] = mul(sub(P[i], S0[i]), 1 / h_); X[i] = P[i]; }
     }
-    for (int i = 0; i < nv; i++) { if (w[i] == 0) { X[i] = P[i]; continue; }
-      if (hit[i] == 2) { V d = sub(P[i], S0[i]); V tn = sub(d, mul(cn[i], dot(d, cn[i]))); P[i] = sub(P[i], mul(tn, mu)); }
-      vel[i] = mul(sub(P[i], S0[i]), 1 / dt); X[i] = P[i]; }
     if (s <= moves) { int kk = (int)floorf((float)s / moves * (K - 1) + 1e-4f); while (wrote <= kk) { fwrite(X, 12, nv, o); wrote++; } }
     if (s % 100 == 0) { double e = 0; for (int i = 0; i < nv; i++) e += len(vel[i]); fprintf(stderr, "step %d mean speed %.4f\n", s, e / nv); }
   }

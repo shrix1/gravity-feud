@@ -1,0 +1,545 @@
+/** One rider on one bike as you see them: suspension, cranks, a body that works with the ground, tricks, punches, falls. */
+import * as THREE from 'three/webgpu';
+import { TRAVEL } from '../../shared/bike.ts';
+import type { Ground } from '../../shared/ground.ts';
+import { clamp, clamp01, lerp, smoothstep } from '../../shared/math.ts';
+import { type BikeState, RiderMode, Trick, Weapon } from '../../shared/types.ts';
+import { Verlet } from './ragdoll.ts';
+import { type BoneName, Rig } from './skeleton.ts';
+
+export interface BikeParts {
+  root: THREE.Object3D;
+  steer: THREE.Object3D;
+  forkLower: THREE.Object3D;
+  swingarm: THREE.Object3D;
+  wheelF: THREE.Object3D;
+  wheelR: THREE.Object3D;
+  crank: THREE.Object3D;
+  pedalL: THREE.Object3D;
+  pedalR: THREE.Object3D;
+  gripL: THREE.Object3D;
+  gripR: THREE.Object3D;
+  steerRest: THREE.Quaternion;
+  steerAxis: THREE.Vector3;
+  steerAt: THREE.Vector3;
+  /** radians of swingarm rotation for full travel, sign included */
+  swing: number;
+}
+
+export function bikeParts(root: THREE.Object3D): BikeParts {
+  const f = (n: string) => {
+    const o = root.getObjectByName(n);
+    if (!o) throw new Error(`bike model has no node "${n}"`);
+    return o;
+  };
+  const p = {
+    root, steer: f('steer'), forkLower: f('fork_lower'), swingarm: f('swingarm'), wheelF: f('wheel_front'), wheelR: f('wheel_rear'),
+    crank: f('crank'), pedalL: f('pedal_l'), pedalR: f('pedal_r'), gripL: f('grip_l'), gripR: f('grip_r'),
+  };
+  root.updateMatrixWorld(true);
+  const steerRest = p.steer.quaternion.clone();
+  const steerAxis = new THREE.Vector3(0, 1, 0).applyQuaternion(steerRest);
+  // find out by trying which way the swingarm turns to lift the rear wheel
+  const at = () => {
+    root.updateMatrixWorld(true);
+    return new THREE.Vector3().setFromMatrixPosition(p.wheelR.matrixWorld).y;
+  };
+  const y0 = at();
+  p.swingarm.rotation.x = 0.1;
+  const dy = (at() - y0) / 0.1;
+  p.swingarm.rotation.x = 0;
+  root.updateMatrixWorld(true);
+  return { ...p, steerRest, steerAxis, steerAt: p.steer.position.clone(), swing: TRAVEL / dy };
+}
+
+const v = () => new THREE.Vector3();
+const q = () => new THREE.Quaternion();
+const X = new THREE.Vector3(1, 0, 0);
+const Y = new THREE.Vector3(0, 1, 0);
+const Z = new THREE.Vector3(0, 0, 1);
+const T1 = v(), T2 = v(), T3 = v(), T4 = v(), T5 = v();
+const Q1 = q(), Q2 = q(), Q3 = q(), QC = q(), QH = q();
+const M1 = new THREE.Matrix4(), M2 = new THREE.Matrix4();
+const BACK = new THREE.Vector3(0, 0, -1);
+const FRONT = new THREE.Vector3(0, 0, 1);
+
+/** quick out, short hold, softer return; 0..1 over the 0.46 s of a swing */
+const strikeCurve = (t: number) => (t < 0 ? 0 : t < 0.07 ? -0.35 * smoothstep(0, 0.07, t) : t < 0.17 ? lerp(-0.35, 1, smoothstep(0.07, 0.17, t)) : 1 - smoothstep(0.22, 0.46, t));
+
+const RAG: [string, BoneName][] = [
+  ['pelvis', 'hips'], ['chest', 'chest'], ['head', 'head'],
+  ['shL', 'upperarm_l'], ['elL', 'forearm_l'], ['haL', 'hand_l'], ['shR', 'upperarm_r'], ['elR', 'forearm_r'], ['haR', 'hand_r'],
+  ['hiL', 'thigh_l'], ['knL', 'shin_l'], ['foL', 'foot_l'], ['hiR', 'thigh_r'], ['knR', 'shin_r'], ['foR', 'foot_r'],
+];
+
+export class RiderView {
+  /** bike and rider hang under this, in world space */
+  readonly group = new THREE.Group();
+  readonly bikeRoot = new THREE.Group();
+  readonly bodyRoot = new THREE.Group();
+  private bikes: { obj: THREE.Object3D; parts: BikeParts }[] = [];
+  private bodies: { obj: THREE.Object3D; rig: Rig }[] = [];
+  private lod = 0;
+  /** what the hand holds when the attack ladder says so */
+  stick: THREE.Object3D | null = null;
+  bottle: THREE.Object3D | null = null;
+  // smoothed body language, model space
+  private hip = v().set(0, 1, -0.45);
+  private hipV = v();
+  private lastY = 0;
+  private lastVy = 0;
+  private bob = 0;
+  private bobV = 0;
+  private look = 0;
+  private torso = 1;
+  private rag: Verlet | null = null;
+  private wreck: Verlet | null = null;
+  private wreckRest: THREE.Vector3[] = [];
+  private wasDown = false;
+  private readonly ground: Ground;
+  /** world position of eyes and gaze, for the helmet camera */
+  readonly eye = v();
+  readonly eyeQ = q();
+  readonly headPos = v();
+  celebrate = 0;
+
+  constructor(ground: Ground, bikes: THREE.Object3D[], bodies: THREE.Object3D[]) {
+    this.ground = ground;
+    for (const b of bikes) {
+      this.bikes.push({ obj: b, parts: bikeParts(b) });
+      this.bikeRoot.add(b);
+    }
+    for (const b of bodies) {
+      this.bodies.push({ obj: b, rig: new Rig(b) });
+      this.bodyRoot.add(b);
+    }
+    this.group.add(this.bikeRoot, this.bodyRoot);
+    this.setLod(0);
+  }
+
+  setLod(l: number) {
+    this.lod = l;
+    this.bikes.forEach((b, i) => (b.obj.visible = i === Math.min(l, this.bikes.length - 1)));
+    this.bodies.forEach((b, i) => (b.obj.visible = i === Math.min(l, this.bodies.length - 1)));
+  }
+  get rig() {
+    return this.bodies[Math.min(this.lod, this.bodies.length - 1)].rig;
+  }
+  get parts() {
+    return this.bikes[Math.min(this.lod, this.bikes.length - 1)].parts;
+  }
+
+  update(s: BikeState, dt: number) {
+    const down = s.mode === RiderMode.CRASH;
+    if (down && !this.wasDown) this.fall(s);
+    if (!down && this.wasDown) {
+      this.rag = this.wreck = null;
+      this.hipV.set(0, 0, 0);
+      this.bob = this.bobV = 0;
+    }
+    this.wasDown = down;
+    if (down && this.rag && this.wreck) {
+      this.tumble(s, dt);
+      return;
+    }
+    const p = this.parts;
+    const { rig } = this;
+    this.group.position.set(s.x, s.y, s.z);
+    this.group.quaternion.set(s.qx, s.qy, s.qz, s.qw);
+    this.group.updateMatrixWorld(true);
+
+    // ------------------------------------------------ the bike itself
+    const tr = s.trick;
+    const spin = tr === Trick.BARSPIN || tr === Trick.TAILWHIP;
+    const w = spin ? 0 : smoothstep(0, 1, s.trickT);
+    const turn = spin ? smoothstep(0.05, 0.92, s.trickT) * Math.PI * 2 : 0;
+    p.forkLower.position.y = s.compF * TRAVEL;
+    p.swingarm.rotation.x = s.compR * p.swing;
+    p.wheelF.rotation.x = s.wheelF % (Math.PI * 2);
+    p.wheelR.rotation.x = s.wheelR % (Math.PI * 2);
+    p.crank.rotation.x = s.crank % (Math.PI * 2);
+    p.pedalL.rotation.x = p.pedalR.rotation.x = -(s.crank % (Math.PI * 2));
+    let bar = s.steer;
+    if (tr === Trick.X_UP) bar += 1.9 * w;
+    if (tr === Trick.BARSPIN) bar += turn;
+    this.bikeRoot.position.set(0, 0, 0);
+    this.bikeRoot.quaternion.identity();
+    if (tr === Trick.TAILWHIP) {
+      // the frame goes round, bars and fork stay with the hands
+      bar -= turn;
+      Q1.setFromAxisAngle(p.steerAxis, turn);
+      this.bikeRoot.quaternion.copy(Q1);
+      this.bikeRoot.position.copy(p.steerAt).sub(T1.copy(p.steerAt).applyQuaternion(Q1));
+    } else if (tr === Trick.TABLETOP) {
+      Q1.setFromAxisAngle(Z, 1.25 * w).multiply(Q2.setFromAxisAngle(Y, 0.55 * w));
+      this.bikeRoot.quaternion.copy(Q1);
+      T2.set(0, 0.95, 0.05);
+      this.bikeRoot.position.copy(T2).sub(T1.copy(T2).applyQuaternion(Q1));
+      bar -= 0.7 * w;
+    } else if (s.pedal > 0.4 && s.boosting) {
+      // sprinting rocks the bike from side to side
+      this.bikeRoot.quaternion.setFromAxisAngle(Z, Math.sin(s.crank) * 0.07);
+    }
+    p.steer.quaternion.copy(p.steerRest).multiply(Q1.setFromAxisAngle(Y, bar));
+    this.bikeRoot.updateMatrixWorld(true);
+    const inv = M1.copy(this.group.matrixWorld).invert();
+    const local = (o: THREE.Object3D, out: THREE.Vector3) => out.setFromMatrixPosition(M2.multiplyMatrices(inv, o.matrixWorld));
+
+    // ------------------------------------------------ where the body wants to be
+    const air = s.mode === RiderMode.AIR;
+    const cr = s.crouch;
+    const e = s.attackT >= 0 ? strikeCurve(s.attackT) : 0;
+    const side = -s.attackSide; // model x of the attacked side
+    const slope = air ? 0 : clamp(s.pitch * 0.5, -0.3, 0.16);
+    const wob = (1 - s.balance) * Math.sin(s.progress * 1.7 + s.wheelF * 0.21) * 0.14;
+    T1.set(
+      -s.bodyX * 0.13 + wob + Math.sin(s.crank) * 0.028 * s.pedal + e * side * (s.weapon === Weapon.SHOVE ? 0.3 : 0.1),
+      1.045 - 0.27 * cr + 0.05 * s.pedal,
+      -0.43 - 0.13 * cr + 0.2 * s.bodyZ + slope + 0.13 * s.pedal,
+    );
+    if (tr === Trick.SUPERMAN) T1.lerp(T2.set(0, 1.4, -0.95), w);
+    else if (tr === Trick.NO_FOOTER) T1.lerp(T2.set(0, 0.99, -0.36), w * 0.8);
+    else if (tr === Trick.NO_HANDER) T1.lerp(T2.set(0, 1.04, -0.36), w);
+    else if (tr === Trick.TAILWHIP) T1.lerp(T2.set(0, 1.16, -0.3), Math.sin(Math.min(1, s.trickT) * Math.PI));
+    else if (tr === Trick.NAC_NAC || tr === Trick.CAN_CAN) T1.lerp(T2.set(tr === Trick.NAC_NAC ? 0.12 : -0.1, 1.12, -0.44), w);
+    else if (tr === Trick.TABLETOP) T1.lerp(T2.set(-0.16, 1.1, -0.34), w);
+    // legs are springs: the hips lag behind when the bike is kicked up or dropped
+    const k = Math.min(dt, 0.05);
+    if (k > 0) {
+      const vy = (s.y - this.lastY) / k;
+      const jump = Math.abs(s.y - this.lastY) > 2;
+      const acc = jump ? 0 : clamp((vy - this.lastVy) / k, -120, 120);
+      this.lastVy = jump ? 0 : vy;
+      this.lastY = s.y;
+      this.bobV += (-acc * 0.75 - this.bob * 190 - this.bobV * 17) * k;
+      this.bob = clamp(this.bob + this.bobV * k, -0.2, 0.13);
+      const f = 1 - Math.exp(-k * 13);
+      this.hip.lerp(T1, f);
+    }
+    const hip = T3.copy(this.hip);
+    hip.y += this.bob;
+
+    // ------------------------------------------------ torso
+    const lean = clamp(s.roll, -0.9, 0.9);
+    let bend = 0.98 + 0.24 * cr + 0.1 * s.bodyZ - 0.22 * s.pedal + 0.1 * clamp01(s.speed / 26);
+    if (tr === Trick.NO_HANDER) bend = lerp(bend, 0.42, w);
+    if (tr === Trick.SUPERMAN) bend = lerp(bend, 1.52, w);
+    if (tr === Trick.TABLETOP) bend = lerp(bend, 0.8, w);
+    if (this.celebrate > 0) bend = lerp(bend, 0.25, this.celebrate);
+    this.torso += (bend - this.torso) * (1 - Math.exp(-k * 14));
+    const twist = -s.steer * 0.35 + e * side * 0.42;
+    // the body stays more upright than the bike in corners
+    const stand = lean * 0.42 - e * side * (s.weapon === Weapon.SHOVE ? 0.5 : 0.2) - s.bodyX * 0.06;
+    const pose = (out: THREE.Quaternion, pitch: number, roll: number, yaw: number) => out.setFromAxisAngle(Z, -roll * -1).multiply(Q2.setFromAxisAngle(Y, yaw)).multiply(Q3.setFromAxisAngle(X, pitch));
+    const root = rig.j.root;
+    root.r.identity();
+    root.q.copy(root.q0);
+    root.p.copy(root.p0);
+    const H = rig.j.hips;
+    H.p.copy(hip);
+    pose(Q1, this.torso * 0.62, -stand * 0.35, twist * 0.3);
+    H.r.copy(Q1);
+    H.q.copy(Q1).multiply(H.q0);
+    pose(Q1, this.torso * 0.84, -stand * 0.65, twist * 0.6);
+    rig.set('spine', Q1);
+    pose(QC, this.torso * 1.02, -stand, twist);
+    rig.set('chest', QC);
+    // ------------------------------------------------ head: eyes on the trail ahead, into the corner
+    const want = clamp(s.yawRate * 0.32, -0.6, 0.6) + e * side * 0.55;
+    this.look += (want - this.look) * (1 - Math.exp(-k * 7));
+    const gaze = clamp(-s.pitch * (air ? 0.55 : 0.35), -0.5, 0.55) + 0.05;
+    pose(QH, gaze + 0.02 * Math.sin(s.progress * 3) * clamp01(s.speed / 15), -lean * 0.55, this.look);
+    Q1.copy(QC).slerp(QH, 0.45);
+    rig.set('neck', Q1);
+    rig.set('head', QH);
+
+    // ------------------------------------------------ arms
+    for (const sd of [1, -1] as const) {
+      const n = sd === 1 ? 'l' : 'r';
+      const grip = sd === 1 ? p.gripL : p.gripR;
+      rig.set(`clavicle_${n}` as BoneName, QC);
+      rig.place(`upperarm_${n}` as BoneName);
+      const sh = rig.j[`upperarm_${n}` as BoneName].p;
+      const g = local(grip, T1);
+      // how much this hand has let go, and where it goes instead
+      let off = 0;
+      const free = T2;
+      if (tr === Trick.NO_HANDER) {
+        off = w;
+        free.set(sd * 0.92, hip.y + 0.62, 0.1);
+      } else if (tr === Trick.ONE_HANDER && sd === -1) {
+        off = w;
+        free.set(-0.86, hip.y + 0.72, 0.02);
+      } else if (tr === Trick.BARSPIN) {
+        off = smoothstep(0.02, 0.14, s.trickT) * (1 - smoothstep(0.84, 0.97, s.trickT));
+        free.set(sd * 0.36, hip.y + 0.12, 0.02);
+      }
+      if (this.celebrate > 0) {
+        off = this.celebrate;
+        free.set(sd * 0.42, hip.y + 1.05 + 0.05 * Math.sin(s.progress), 0.12);
+      }
+      if (e !== 0 && sd === side && s.weapon !== Weapon.KICK) {
+        off = clamp01(Math.abs(e) * 1.6);
+        if (s.weapon === Weapon.BOTTLE) free.set(sd * 0.36, hip.y + 0.72 + 0.25 * e, -0.2 + 0.75 * Math.max(0, e));
+        else if (s.weapon === Weapon.STICK) free.set(sd * (0.45 + 0.45 * e), hip.y + 0.55 - 0.75 * Math.max(0, e), 0.18 + 0.2 * e);
+        else if (s.weapon === Weapon.SHOVE) free.set(sd * (0.42 + 0.3 * e), hip.y + 0.32, 0.12);
+        else free.set(sd * (0.4 + 0.62 * e), hip.y + 0.36, 0.16 + 0.05 * e);
+      }
+      const at = rig.points[`hold_${n}`];
+      const hand = rig.j[`hand_${n}` as BoneName];
+      // the fist sits on the bar: bar axis along the grip, knuckles following the forearm
+      M2.multiplyMatrices(inv, grip.matrixWorld);
+      const barX = T4.setFromMatrixColumn(M2, 0).normalize();
+      if (barX.x * sd < 0) barX.negate();
+      const elbow = T5.copy(sh).add(g).multiplyScalar(0.5);
+      elbow.x += sd * 0.16;
+      elbow.y += 0.02;
+      const dir = elbow.sub(g).negate();
+      dir.addScaledVector(barX, -dir.dot(barX)).normalize();
+      handTurn(at, hand.p0, barX, dir, hand.r);
+      if (off > 0) {
+        // open air: the hand follows the forearm
+        Q2.setFromUnitVectors(T5.copy(hand.p0).sub(rig.j[`forearm_${n}` as BoneName].p0).normalize(), T4.copy(free).sub(sh).normalize());
+        hand.r.slerp(Q2, off);
+      }
+      const wrist = T4.copy(at ? at.local : v0).applyQuaternion(hand.r).negate();
+      const target = T5.copy(g).lerp(free, off).add(wrist);
+      const pole = T1.set(sd, lerp(0.22, -0.35, off), lerp(-0.42, -0.6, off));
+      rig.limb(`upperarm_${n}` as BoneName, `forearm_${n}` as BoneName, `hand_${n}` as BoneName, target, pole, BACK);
+      hand.q.copy(hand.r).multiply(hand.q0);
+    }
+
+    // ------------------------------------------------ legs
+    for (const sd of [1, -1] as const) {
+      const n = sd === 1 ? 'l' : 'r';
+      const ped = local(sd === 1 ? p.pedalL : p.pedalR, T1);
+      const foot = rig.j[`foot_${n}` as BoneName];
+      const sole = rig.points[`sole_${n}`];
+      let off = 0;
+      const free = T2;
+      let point = 0;
+      if (tr === Trick.NO_FOOTER) {
+        off = w;
+        free.set(sd * 0.62, 0.72, -0.12);
+        point = 0.5;
+      } else if (tr === Trick.SUPERMAN) {
+        off = w;
+        free.set(sd * 0.13, hip.y + 0.06, hip.z - 0.86);
+        point = 1.25;
+      } else if (tr === Trick.CAN_CAN && sd === 1) {
+        off = w;
+        free.set(-0.56, 0.86, 0.22);
+      } else if (tr === Trick.NAC_NAC && sd === -1) {
+        off = w;
+        free.set(0.52, 0.92, -0.72);
+        point = 0.5;
+      } else if (tr === Trick.TAILWHIP) {
+        off = smoothstep(0.02, 0.16, s.trickT) * (1 - smoothstep(0.8, 0.96, s.trickT));
+        free.set(sd * 0.2, 0.86, -0.3);
+      }
+      if (e !== 0 && sd === side && s.weapon === Weapon.KICK) {
+        off = clamp01(Math.abs(e) * 1.5);
+        free.set(sd * (0.35 + 0.72 * e), 0.66 + 0.1 * e, 0.06);
+      }
+      const heel = -0.14 + 0.24 * s.pedal * Math.sin(s.crank + (sd === 1 ? 0 : Math.PI)) - 0.1 * cr;
+      pose(Q1, lerp(heel, point, off), 0, sd * 0.12);
+      if (tr === Trick.TABLETOP) Q1.premultiply(Q3.copy(this.bikeRoot.quaternion).slerp(q0, 0.45));
+      foot.r.copy(Q1);
+      const ank = T4.copy(sole ? sole.local : v0).applyQuaternion(Q1).negate();
+      const target = T5.copy(ped).add(T3.set(0, 0.012, 0)).lerp(free, off).add(ank);
+      const open = sd === -Math.sign(s.steer) ? Math.abs(s.steer) : 0;
+      const pole = T1.set(sd * (0.3 + 0.25 * cr + open * 0.5), 0.12, 1);
+      rig.limb(`thigh_${n}` as BoneName, `shin_${n}` as BoneName, `foot_${n}` as BoneName, target, pole, FRONT);
+      foot.q.copy(foot.r).multiply(foot.q0);
+    }
+    rig.apply();
+    this.props(s, e, side);
+    const ey = rig.points.eye;
+    this.headPos.copy(rig.j.head.p).applyMatrix4(this.group.matrixWorld);
+    if (ey) {
+      this.eye.copy(ey.local).applyQuaternion(rig.j.head.r).add(rig.j.head.p).applyMatrix4(this.group.matrixWorld);
+      this.eyeQ.copy(this.group.quaternion).multiply(rig.j.head.r);
+    }
+  }
+
+  private props(s: BikeState, e: number, side: number) {
+    const hold = (o: THREE.Object3D | null, on: boolean) => {
+      if (!o) return;
+      o.visible = on;
+      if (!on) return;
+      const n = side === 1 ? 'l' : 'r';
+      const { rig } = this;
+      const h = rig.j[`hand_${n}` as BoneName];
+      const at = rig.points[`hold_${n}`];
+      if (o.parent !== this.group) this.group.add(o);
+      o.position.copy(at ? at.local : v0).applyQuaternion(h.r).add(h.p);
+      o.quaternion.setFromAxisAngle(Z, side * (0.4 + 1.3 * Math.max(0, e))).multiply(Q1.setFromAxisAngle(X, 0.7));
+    };
+    hold(this.stick, s.weapon === Weapon.STICK && s.attackT >= 0);
+    hold(this.bottle, s.weapon === Weapon.BOTTLE && s.attackT >= 0 && s.attackT < 0.17);
+  }
+
+  // -------------------------------------------------------------------- falling
+  private fall(s: BikeState) {
+    const { rig } = this;
+    const dt = 1 / 120;
+    const m = this.group.matrixWorld;
+    const vel = v().set(s.vx, s.vy, s.vz);
+    const r = new Verlet(RAG.length);
+    const rnd = (i: number) => (Math.abs(Math.sin((s.crashSeed + 1) * (i + 3) * 78.233)) * 43758.5453) % 1;
+    const over = 2.2 + rnd(1) * 3.5;
+    const roll = (rnd(2) - 0.5) * 5;
+    RAG.forEach(([, b], i) => {
+      const pos = v().copy(rig.j[b].p).applyMatrix4(m);
+      // thrown over the bars, turning
+      const rel = v().copy(rig.j[b].p).sub(T1.set(0, 0.9, 0));
+      const spin = v().set(over, roll * 0.4, roll).cross(rel).applyQuaternion(this.group.quaternion);
+      r.put(i, pos, v().copy(vel).multiplyScalar(0.92).add(spin).add(T2.set(0, 1.6, 0)), dt);
+      r.rad[i] = i === 2 ? 0.14 : i < 2 ? 0.13 : 0.06;
+    });
+    const L: [number, number][] = [
+      [0, 1], [1, 2], [1, 3], [1, 6], [3, 6], [3, 4], [4, 5], [6, 7], [7, 8], [0, 9], [0, 12], [9, 12], [9, 10], [10, 11], [12, 13], [13, 14],
+      [0, 3], [0, 6], [1, 9], [1, 12], [2, 3], [2, 6],
+    ];
+    for (const [a, b] of L) r.stick(a, b);
+    // joints that must not fold flat or cross
+    for (const [a, b, k] of [[0, 2, 0.75], [4, 1, 0.6], [7, 1, 0.6], [10, 13, 0.45], [11, 0, 0.42], [14, 0, 0.42], [5, 8, 0.25], [10, 1, 0.5], [13, 1, 0.5]] as const) r.stick(a, b, k, true);
+    this.rag = r;
+
+    const w = new Verlet(7);
+    const pts = [v().set(0, 0.37, 0.63), v().set(0, 0.37, -0.63), v().set(0.38, 1.02, 0.2), v().set(-0.38, 1.02, 0.2), v().set(0, 0.82, -0.32), v().set(0.12, 0.34, -0.19), v().set(-0.12, 0.34, -0.19)];
+    this.wreckRest = pts;
+    pts.forEach((c, i) => {
+      const rel = v().copy(c).sub(T1.set(0, 0.55, 0));
+      const spin = v().set(-over * 0.7 + rnd(3) * 2, roll * 0.8, -roll * 1.2 + (rnd(4) - 0.5) * 6).cross(rel).applyQuaternion(this.group.quaternion);
+      w.put(i, v().copy(c).applyMatrix4(m), v().copy(vel).multiplyScalar(0.78).add(spin).add(T2.set((rnd(5) - 0.5) * 2, 1.2, 0)), dt);
+      w.rad[i] = i < 2 ? 0.36 : 0.05;
+    });
+    for (let a = 0; a < 7; a++) for (let b = a + 1; b < 7; b++) w.stick(a, b);
+    this.wreck = w;
+    this.acc = 0;
+  }
+
+  private acc = 0;
+  private tumble(s: BikeState, dt: number) {
+    const r = this.rag!;
+    const w = this.wreck!;
+    this.acc = Math.min(0.06, this.acc + dt);
+    while (this.acc >= 1 / 120) {
+      this.acc -= 1 / 120;
+      r.step(this.ground, 1 / 120, 0.16, 0.18);
+      w.step(this.ground, 1 / 120, 0.1, 0.3);
+    }
+    void s;
+    this.group.position.set(0, 0, 0);
+    this.group.quaternion.identity();
+    this.group.updateMatrixWorld(true);
+    // ---- body
+    const { rig } = this;
+    const P = (i: number, o: THREE.Vector3) => r.get(i, o);
+    const pelvis = P(0, v());
+    const chest = P(1, v());
+    const hiL = P(9, v());
+    const hiR = P(12, v());
+    const shL = P(3, v());
+    const shR = P(6, v());
+    const basis = (up: THREE.Vector3, left: THREE.Vector3, out: THREE.Quaternion) => {
+      const y = up.normalize();
+      const x = left.addScaledVector(y, -left.dot(y)).normalize();
+      const z = v().crossVectors(x, y);
+      return out.setFromRotationMatrix(M1.makeBasis(x, y, z));
+    };
+    const root = rig.j.root;
+    root.r.identity();
+    root.p.copy(root.p0);
+    root.q.copy(root.q0);
+    const H = rig.j.hips;
+    H.p.copy(pelvis);
+    basis(v().copy(chest).sub(pelvis), v().copy(hiL).sub(hiR), H.r);
+    H.q.copy(H.r).multiply(H.q0);
+    basis(v().copy(chest).sub(pelvis), v().copy(shL).sub(shR), QC);
+    Q1.copy(H.r).slerp(QC, 0.5);
+    rig.set('spine', Q1);
+    rig.set('chest', QC);
+    const head = P(2, v());
+    basis(v().copy(head).sub(chest), v().copy(shL).sub(shR), QH);
+    Q1.copy(QC).slerp(QH, 0.5);
+    rig.set('neck', Q1);
+    rig.set('head', QH);
+    const arm = (sd: number, n: 'l' | 'r', iE: number, iH: number) => {
+      rig.set(`clavicle_${n}` as BoneName, QC);
+      rig.place(`upperarm_${n}` as BoneName);
+      const a = rig.j[`upperarm_${n}` as BoneName].p;
+      const el = P(iE, v());
+      const ha = P(iH, v());
+      const pole = v().copy(el).sub(v().copy(a).add(ha).multiplyScalar(0.5));
+      if (pole.lengthSq() < 1e-4) pole.set(sd, 0, 0);
+      rig.limb(`upperarm_${n}` as BoneName, `forearm_${n}` as BoneName, `hand_${n}` as BoneName, ha, pole.normalize(), BACK);
+      const h = rig.j[`hand_${n}` as BoneName];
+      h.r.copy(rig.j[`forearm_${n}` as BoneName].r);
+      h.q.copy(h.r).multiply(h.q0);
+    };
+    arm(1, 'l', 4, 5);
+    arm(-1, 'r', 7, 8);
+    const leg = (n: 'l' | 'r', iK: number, iF: number) => {
+      rig.place(`thigh_${n}` as BoneName);
+      const a = rig.j[`thigh_${n}` as BoneName].p;
+      const kn = P(iK, v());
+      const fo = P(iF, v());
+      const pole = v().copy(kn).sub(v().copy(a).add(fo).multiplyScalar(0.5));
+      if (pole.lengthSq() < 1e-4) pole.copy(FRONT).applyQuaternion(H.r);
+      rig.limb(`thigh_${n}` as BoneName, `shin_${n}` as BoneName, `foot_${n}` as BoneName, fo, pole.normalize(), FRONT);
+      const f = rig.j[`foot_${n}` as BoneName];
+      f.r.copy(rig.j[`shin_${n}` as BoneName].r);
+      f.q.copy(f.r).multiply(f.q0);
+    };
+    leg('l', 10, 11);
+    leg('r', 13, 14);
+    rig.apply();
+    this.headPos.copy(head);
+    this.eye.copy(head);
+    // ---- bike: best rigid fit from its points
+    const c = [0, 1, 2, 3, 4].map((i) => w.get(i, v()));
+    const fwd = v().copy(c[0]).sub(c[1]).normalize();
+    const left = v().copy(c[2]).sub(c[3]);
+    left.addScaledVector(fwd, -left.dot(fwd)).normalize();
+    const up = v().crossVectors(fwd, left);
+    this.bikeRoot.quaternion.setFromRotationMatrix(M1.makeBasis(left, up, fwd));
+    const mid = v().copy(c[0]).add(c[1]).multiplyScalar(0.5);
+    this.bikeRoot.position.copy(mid).sub(T1.set(0, 0.37, 0).applyQuaternion(this.bikeRoot.quaternion));
+    this.parts.wheelF.rotation.x += dt * 9;
+    void this.wreckRest;
+    if (this.stick) this.stick.visible = false;
+    if (this.bottle) this.bottle.visible = false;
+  }
+
+  /** hardest knock since last asked, m/s */
+  takeThump() {
+    const t = Math.max(this.rag?.thump ?? 0, this.wreck?.thump ?? 0);
+    if (this.rag) this.rag.thump = 0;
+    if (this.wreck) this.wreck.thump = 0;
+    return t;
+  }
+  /** where the camera should look while the rider is down */
+  bodyCentre(o: THREE.Vector3) {
+    if (this.rag) return this.rag.get(1, o);
+    return o.copy(this.group.position).add(T1.set(0, 1, 0));
+  }
+}
+
+const v0 = new THREE.Vector3();
+const q0 = new THREE.Quaternion();
+/** Rotation (from rest) that lays the fist's bar axis along `axis` with the knuckles pointing along `dir`. */
+function handTurn(at: { rest: THREE.Vector3; quat: THREE.Quaternion; local: THREE.Vector3 } | undefined, wrist0: THREE.Vector3, axis: THREE.Vector3, dir: THREE.Vector3, out: THREE.Quaternion) {
+  if (!at) return out.identity();
+  const x0 = H1.set(1, 0, 0).applyQuaternion(at.quat);
+  const d0 = H2.copy(at.rest).sub(wrist0);
+  d0.addScaledVector(x0, -d0.dot(x0)).normalize();
+  const n0 = H3.crossVectors(x0, d0);
+  HA.makeBasis(x0, d0, n0);
+  const n1 = H4.crossVectors(axis, dir);
+  HB.makeBasis(axis, dir, n1);
+  return out.setFromRotationMatrix(HB.multiply(HA.transpose()));
+}
+const H1 = v(), H2 = v(), H3 = v(), H4 = v();
+const HA = new THREE.Matrix4(), HB = new THREE.Matrix4();

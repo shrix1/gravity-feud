@@ -235,8 +235,15 @@ def poses(rig):
     out["rest"] = (rig.R.copy(), rig.P.copy())
     out["attack"] = solve(rig, (0, 1.085, -0.40), 46, spine=6, chest=8, neck=-24, head=-24,
                           hands=g(tilt=48), feet=pedal_feet(heel=9),
-                          elbow=((1, 0.42, -0.35), (-1, 0.42, -0.35)), knee=((0.30, 0, 1), (-0.30, 0, 1)),
+                          elbow=((1, 0.30, -0.35), (-1, 0.30, -0.35)), knee=((0.30, 0, 1), (-0.30, 0, 1)),
                           clav=((14, 4), (14, 4)))
+    # the cloth is draped in a left-right symmetric version of the attack position (both feet at mid crank)
+    fm = pedal_feet(heel=9)
+    for q in fm:
+        q["P"] = q["P"] * np.array([1, 1, 0]) + np.array([0, 0, -0.190])
+    out["drape"] = solve(rig, (0, 1.085, -0.40), 46, spine=6, chest=8, neck=-24, head=-24,
+                         hands=g(tilt=48), feet=fm, elbow=((1, 0.30, -0.35), (-1, 0.30, -0.35)),
+                         knee=((0.30, 0, 1), (-0.30, 0, 1)), clav=((14, 4), (14, 4)))
     out["crouch"] = solve(rig, (0, 0.90, -0.52), 58, spine=8, chest=8, neck=-28, head=-24,
                           hands=g(tilt=20), feet=pedal_feet(heel=12),
                           elbow=((1, 0.55, -0.2), (-1, 0.55, -0.2)), knee=((0.45, 0, 1), (-0.45, 0, 1)),

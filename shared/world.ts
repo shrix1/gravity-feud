@@ -4,7 +4,7 @@
  */
 import { blur, HeightField, pullPush } from './heightfield.ts';
 import { buildAlt, buildMain, DS, lineHeight, resolveAt, sampleAt, ZONES, type Line } from './line.ts';
-import { clamp, clamp01, fbm2, hash2, lerp, mulberry32, noise2, smootherstep, smoothstep } from './math.ts';
+import { clamp, clamp01, fbm2, hash2, lerp, mulberry32, noise2, ridged2, smootherstep, smoothstep } from './math.ts';
 import type { TrackDef } from './trackdef.ts';
 import { type PickupKind, Surf } from './types.ts';
 
@@ -335,6 +335,8 @@ function carve(
         let cMax = 0;
         let wetV = 0;
         let rockV = 0;
+        let lowest = 1e9;
+        for (const L of lines) if (L.id !== 0 && best[L.id].i >= 0 && best[L.id].d2 < 2600) lowest = Math.min(lowest, L.h[best[L.id].i]);
         for (const L of lines) {
           const b = best[L.id];
           if (b.i < 0) continue;
@@ -350,7 +352,23 @@ function carve(
           const wt = (1 - smootherstep(hw * 1.2 + 0.4, hw * 1.2 + 0.4 + S, ad)) * (1 - smoothstep(0, 24, past));
           if (wt <= 0) continue;
           const chatter = L.rough[u] * (0.05 * noise2(x / 1.7, z / 1.7, seed + 21) + 0.09 * noise2(x / 4.1, z / 4.1, seed + 22));
-          const y = lineHeight(L, o.s, o.d) + chatter;
+          let y = lineHeight(L, o.s, o.d) + chatter;
+          const steepSide = clamp01((Math.abs(ed) - 1) / 5);
+          if (steepSide > 0) {
+            // broken rock: buttresses, ledges and cracks, none of it on the trail itself
+            const away = smoothstep(hw + 0.8, hw + 4, ad) * steepSide;
+            if (away > 0) {
+              const but = ridged2(o.s / 23, ad / 60 + L.id * 7, 3, seed + 51);
+              const crack = ridged2(x / 6.5, z / 6.5, 3, seed + 52);
+              y += Math.sign(ed) * away * (3.6 * (but - 0.45) + 1.5 * (crack - 0.5)) * Math.min(1, Math.abs(ed) / 10 + 0.25);
+              // a line that runs along the foot of the cliff is the floor of it, not the far side of a crevasse
+              if (ed < 0 && L.id === 0 && lowest < 1e8) y = Math.max(y, lowest - 1.2 + 0.8 * (crack - 0.5));
+              const step = 2.6;
+              const t = y / step;
+              const f = t - Math.floor(t);
+              y += away * 0.55 * step * (smoothstep(0.25, 0.75, f) - f);
+            }
+          }
           // near its own centre a line wins outright; two lines share the ground only where they really meet
           const w2 = (wt * wt * wt) / ((1 - wt) * (1 - wt) + 2e-4) + 1e-6;
           sw += w2;

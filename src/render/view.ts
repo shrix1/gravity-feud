@@ -1,0 +1,152 @@
+/** One player's picture: a canvas, a camera and the chain of effects between the raw scene and the screen. */
+import * as THREE from 'three/webgpu';
+import { ao } from 'three/addons/tsl/display/GTAONode.js';
+import { traa } from 'three/addons/tsl/display/TRAANode.js';
+import { sharpen } from 'three/addons/tsl/display/SharpenNode.js';
+import { motionBlur } from 'three/addons/tsl/display/MotionBlur.js';
+import { bloom } from 'three/addons/tsl/display/BloomNode.js';
+import { cascadedShafts, cascadesOfSun } from './lib/shafts.js';
+import type { Gfx, Level } from './gfx.ts';
+import type { Sky } from './sky.ts';
+import { falloff, type N, rgb, T } from './tsl.ts';
+
+export interface Grade {
+  exposure: number;
+  contrast: number;
+  saturation: number;
+  /** colour pushed into shadows and highlights */
+  cool: number;
+  warm: number;
+  vignette: number;
+  grain: number;
+}
+
+export class View {
+  readonly canvas: HTMLCanvasElement;
+  readonly target: THREE.CanvasTarget;
+  readonly camera: THREE.PerspectiveCamera;
+  private pipeline!: THREE.RenderPipeline;
+  private readonly gfx: Gfx;
+  readonly u = {
+    shutter: T.uniform(0.5),
+    fade: T.uniform(0),
+    flash: T.uniform(0),
+    hurt: T.uniform(0),
+    rush: T.uniform(0),
+    exposure: T.uniform(1),
+    contrast: T.uniform(1.06),
+    saturation: T.uniform(1.06),
+    cool: T.uniform(new THREE.Color(0x0a1420)),
+    warm: T.uniform(new THREE.Color(0xfff2dd)),
+    vignette: T.uniform(0.28),
+    grain: T.uniform(0.028),
+  };
+  shafts: { density: { value: number }; anisotropy: { value: number }; falloff: { value: number } } | null = null;
+
+  constructor(gfx: Gfx, canvas: HTMLCanvasElement) {
+    this.gfx = gfx;
+    this.canvas = canvas;
+    this.target = new THREE.CanvasTarget(canvas);
+    this.camera = new THREE.PerspectiveCamera(66, 1, 0.12, 12000);
+  }
+
+  size(w: number, h: number, scale: number) {
+    this.target.setPixelRatio(scale);
+    this.target.setSize(w, h, false);
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+  }
+
+  /** Build the effect chain. Run once per scene and quality level, behind the loading screen. */
+  async build(scene: THREE.Scene, sky: Sky, l: Level) {
+    const { renderer } = this.gfx;
+    renderer.setCanvasTarget(this.target);
+    const cam = this.camera;
+    const u = this.u;
+    const scenePass = T.pass(scene, cam);
+    const useAo = l.aoSamples > 0;
+    scenePass.setMRT(T.mrt(useAo ? { output: T.output, velocity: T.velocity, normal: T.packNormalToRGB(T.normalView) } : { output: T.output, velocity: T.velocity }));
+    const vt = scenePass.getTexture('velocity');
+    vt.format = THREE.RGFormat;
+    vt.type = THREE.HalfFloatType;
+    if (useAo) scenePass.getTexture('normal').type = THREE.UnsignedByteType;
+    const colour = scenePass.getTextureNode();
+    const depth = scenePass.getTextureNode('depth');
+    const vel = scenePass.getTextureNode('velocity');
+    await scenePass.compileAsync(renderer);
+
+    let c: N = colour.rgb;
+    if (useAo) {
+      const nrm = T.sample((uv: N) => T.unpackRGBToNormal(scenePass.getTextureNode('normal').sample(uv)));
+      const a = ao(depth, nrm, cam) as N;
+      a.resolutionScale = 0.5;
+      a.samples.value = l.aoSamples;
+      a.radius.value = 0.55;
+      a.scale.value = 1.25;
+      a.useTemporalFiltering = l.aa;
+      // contact shading is a close-range thing; far away it only turns to noise
+      const near = falloff(40, 120, scenePass.getViewZNode().negate());
+      c = c.mul(T.mix(T.float(1), a.getTextureNode().sample(T.screenUV).r, near));
+    }
+    if (l.shaftSteps > 0) {
+      const s = cascadedShafts({ depth, camera: cam, light: sky.sun, cascades: cascadesOfSun(sky.sun), steps: l.shaftSteps, maxDistance: Math.min(180, l.shadowFar) });
+      this.shafts = s;
+      s.density.value = 0.006;
+      s.anisotropy.value = 0.62;
+      s.falloff.value = 0.01;
+      const tint = rgb(sky.look.sunColour).mul(sky.look.sunPower);
+      // mostly added light: the haze in the materials already takes care of what distance swallows
+      c = c.mul(T.mix(T.float(1), s.node.g, 0.22)).add(tint.mul(s.node.r));
+    }
+    let out: N = T.vec4(c, 1);
+    if (l.aa) {
+      const aa = traa(out, depth, vel, cam) as N;
+      out = sharpen(aa.getTextureNode(), 0.75 as never) as N;
+    }
+    if (l.blurTaps > 0) out = motionBlur(T.convertToTexture(out), vel.xy.mul(T.vec2(0.5, -0.5)).mul(u.shutter), T.int(l.blurTaps)) as N;
+    const hdr = T.convertToTexture(out);
+    const glow = bloom(hdr, 0.16 as never, 0.62 as never, 1.6 as never) as N;
+
+    const grade = T.Fn(() => {
+      const uv = T.screenUV;
+      const q = uv.sub(0.5).toVar();
+      const v = hdr.rgb.add(glow.rgb).mul(u.exposure).toVar();
+      const shown = T.renderOutput(T.vec4(v, 1), this.gfx.renderer.toneMapping, THREE.SRGBColorSpace).rgb.toVar();
+      // film-like S curve around middle grey, then colour in shadows and highlights
+      shown.assign(shown.sub(0.45).mul(u.contrast).add(0.45).clamp(0, 1));
+      const l0 = shown.dot(T.vec3(0.2126, 0.7152, 0.0722)).toVar();
+      shown.assign(T.mix(T.vec3(l0), shown, u.saturation));
+      shown.addAssign(u.cool.mul(l0.oneMinus().pow(3)));
+      shown.mulAssign(T.mix(T.vec3(1), u.warm, l0.mul(0.55)));
+      const r = q.mul(T.vec2(1, 0.86)).length();
+      shown.mulAssign(T.float(1).sub(T.smoothstep(0.32, 0.78, r).mul(u.vignette.add(u.rush.mul(0.22)))));
+      // knocked about: edges flush red
+      shown.assign(T.mix(shown, T.vec3(0.45, 0.02, 0.01), T.smoothstep(0.25, 0.75, r).mul(u.hurt)));
+      const g = T.interleavedGradientNoise(T.screenCoordinate.xy.add(T.frameId.mod(64).mul(5.588)));
+      shown.addAssign(g.sub(0.5).mul(u.grain).mul(T.float(1).sub(l0.mul(0.6))));
+      shown.assign(T.mix(shown, T.vec3(1), u.flash));
+      shown.mulAssign(u.fade.oneMinus());
+      return T.vec4(shown.clamp(0, 1), 1);
+    });
+    this.pipeline?.dispose();
+    this.pipeline = new THREE.RenderPipeline(renderer);
+    this.pipeline.outputColorTransform = false;
+    this.pipeline.outputNode = grade();
+  }
+
+  apply(g: Grade) {
+    const u = this.u;
+    u.exposure.value = g.exposure;
+    u.contrast.value = g.contrast;
+    u.saturation.value = g.saturation;
+    u.cool.value.set(g.cool);
+    u.warm.value.set(g.warm);
+    u.vignette.value = g.vignette;
+    u.grain.value = g.grain;
+  }
+
+  render() {
+    this.gfx.renderer.setCanvasTarget(this.target);
+    this.pipeline.render();
+  }
+}

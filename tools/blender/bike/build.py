@@ -132,3 +132,12 @@ if __name__ == '__main__':
         only = [x[5:].split(',') for x in a if x.startswith('only=')]
         parts = collect(only[0] if only else None); report(parts); check_winding(parts)
         obs, _ = scene(parts, preview.plain_materials()); preview.render(a[1], a[2].split(','), tag=a[3] if len(a) > 3 and '=' not in a[3] else '')
+    if a[0] == 'textures':      # textures <out_dir>: unwrap, bake, paint; keeps the state for the later stages
+        import textures
+        textures.run(a[1], paint_only='paint_only' in a)
+    if a[0] == 'export':        # export <work_dir>: raw parts for assemble.mjs
+        import export
+        export.run(a[1])
+    if a[0] == 'shot':          # shot <tex_dir> <out_dir> <views>: textured preview of the baked state
+        import textures, preview
+        parts = textures.load(); scene(parts, preview.textured_materials(a[1])); preview.render(a[2], a[3].split(','))

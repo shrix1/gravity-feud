@@ -57,7 +57,7 @@ def build():
     for s in (1, -1):
         add(up, lathe([(R_ST, .200), (R_ST, .7165)], 26, 'stanchion').xf(t=(s * SX, 0, SZ)))
         add(up, lathe([(.0165, .7205), (.0150, .7205), (.0145, .7180), (.0060, .7180), (.0050, .7205), (0, .7207)], 16, 'metal_dark').xf(t=(s * SX, 0, SZ)))
-    add(up, solid('crown_low', crown(LC, .0130, .0165, .0215, .030, ''), (-.112, .565, -.034), (.112, .619, .070), .0012, 860, 'metal_dark', eps=2.5e-4))
+    add(up, solid('crown_low', crown(LC, .0130, .0165, .0215, .030, ''), (-.112, .565, -.034), (.112, .619, .070), .0012, 780, 'metal_dark', eps=2.5e-4))
     add(up, solid('crown_up', crown(UC, .0085, .0115, .0180, .030, ''), (-.112, .690, -.034), (.112, .727, .070), .0012, 640, 'metal_dark', eps=2.5e-4))
     # steerer top cap and pinch bolts
     add(up, lathe([(.0165, UC + .0080), (.0165, UC + .0110), (.0150, UC + .0125), (.0040, UC + .0125), (.0035, UC + .0105), (0, UC + .0105)], 14, 'metal_light'))
@@ -66,7 +66,7 @@ def build():
             add(up, bolt((s * (SX + .0150), c + dy, SZ - .0305), (s, 0, 0), .0042, 'metal_light', seg=8))
     # lowers
     lL, lR = lower(True), FLIPX(lower(False))
-    add(lo, solid('lowers', U(.004, lL, lR), (-.112, -.030, -.008), (.112, .426, .085), .0016, 1900, 'paint', eps=3e-4, w=1.4))
+    add(lo, solid('lowers', U(.004, lL, lR), (-.112, -.030, -.008), (.112, .426, .085), .0016, 2200, 'paint', eps=3e-4, w=1.3))
     for s in (1, -1):
         add(lo, lathe([(.0240, SEAL - .0005), (.0236, SEAL + .0035), (.0204, SEAL + .0062), (R_ST, SEAL + .0062)], 18, 'plastic').xf(t=(s * SX, 0, SZ)))
         # pinch bolts and foot bolts

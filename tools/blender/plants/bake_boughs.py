@@ -101,21 +101,21 @@ def fir_leader(H=2.2, seed=5):
     B.tube([up * H * t for t in np.linspace(0, .97, 12)], [.016 * (1 - .8 * t) for t in np.linspace(0, 1, 12)], WOOD)
     B.spray(1, up * H * .9, up, np.array([0, -1., 0]), 1.0, 0, tint(r, 0)); B.spray(1, up * H * .9, up, np.array([1., 0, 0]), 1.0, 0, tint(r, 0))
     h = .0
-    while h < H * .95:
+    while h < H * .90:
         f = 1 - h / H
         for i in range(r.integers(4, 7)):
-            az = r.uniform(0, 2 * math.pi); l = .10 + .60 * f ** .9 * r.uniform(.6, 1.15); el = (28 + 30 * (1 - f)) * DEG
+            az = r.uniform(0, 2 * math.pi); l = .05 + .62 * f ** .85 * r.uniform(.6, 1.15); sz = min(1, .55 + 1.1 * f); el = (28 + 30 * (1 - f)) * DEG
             d = np.array([math.cos(az) * math.cos(el), math.sin(az) * math.cos(el), math.sin(el)]); base = up * h
             lat = lambda q: base + d * l * q + up * (-.12 * l * math.sin(q * 3) + .1 * l * q * q)
             B.tube([lat(q) for q in np.linspace(0, 1, 6)], [.005 * (1 - .7 * q) for q in np.linspace(0, 1, 6)], WOOD, 4)
             q = .15; s = 1
             while q < .95:
                 dq = nrm(lat(q + .05) - lat(q)); nn = nrm(up + r.normal(0, .3, 3))
-                B.spray(int(r.choice([0, 1, 2, 4, 6])), lat(q), rot(dq, nn, s * r.uniform(30, 55) * DEG), nn, r.uniform(.5, .85), .1, tint(r, .5 * (1 - q)), mirror=r.random() < .5)
+                B.spray(int(r.choice([0, 1, 2, 4, 6])), lat(q), rot(dq, nn, s * r.uniform(30, 55) * DEG), nn, sz * r.uniform(.5, .85), .1, tint(r, .5 * (1 - q)), mirror=r.random() < .5)
                 q += .09 / l * r.uniform(.8, 1.2); s = -s
-            B.spray(5, lat(.9), nrm(lat(1.) - lat(.8)), up, r.uniform(.6, .9), .1, tint(r, 0))
+            B.spray(5, lat(.9), nrm(lat(1.) - lat(.8)), up, sz * r.uniform(.6, .9), .1, tint(r, 0))
         for _ in range(3):
-            az = r.uniform(0, 6.28); d = np.array([math.cos(az) * .7, math.sin(az) * .7, .8]); B.spray(1, up * h, nrm(d), rot(up, d, r.uniform(0, 6)), .9, .1, tint(r, .3))
+            az = r.uniform(0, 6.28); d = np.array([math.cos(az) * .7, math.sin(az) * .7, .8]); B.spray(1, up * h, nrm(d), rot(up, d, r.uniform(0, 6)), .9 * sz, .1, tint(r, .3))
         h += .15 * r.uniform(.7, 1.2)
     return B
 
@@ -178,6 +178,27 @@ def pine_leader(H=1.7, seed=3):
     return B
 
 
+def litter(R=.55, seed=77):
+    """what lies on the floor of a fir wood: shed twigs, brown needles, bark flakes; seen from above"""
+    B = Build(seed); r = B.r; up = np.array([0, 0, 1.])
+    P = lambda sc=1.: (lambda a, q: np.array([q * math.cos(a), q * math.sin(a), 0]))(r.uniform(0, 6.28), R * sc * r.random() ** .62)
+    for i in range(420):      # single needles
+        p = P(1.05) + up * r.uniform(0, .01); a = r.uniform(0, 3.14); d = np.array([math.cos(a), math.sin(a), 0]) * r.uniform(.010, .017); s = np.cross(up, nrm(d)) * r.uniform(.0009, .0014); c = np.array([.42, .27, .13]) * r.uniform(.5, 1.25)
+        B.quad([p - d - s, p + d - s, p + d + s, p - d + s], [(0, 0)] * 4, tuple(c), 1)
+    for i in range(46):       # bark flakes
+        p = P(.95) + up * r.uniform(.005, .02); a = r.uniform(0, 6.28); d = np.array([math.cos(a), math.sin(a), r.uniform(-.3, .3)]) * r.uniform(.012, .034); s = np.cross(up, nrm(d)) * r.uniform(.006, .016); c = np.array([.27, .19, .13]) * r.uniform(.6, 1.5)
+        B.quad([p - d - s * r.uniform(.5, 1), p + d * r.uniform(.6, 1) - s, p + d + s * r.uniform(.3, 1), p - d * r.uniform(.5, 1) + s], [(0, 0)] * 4, tuple(c), 1)
+    for i in range(20):       # dead twigs, forked
+        p = P(.75) + up * r.uniform(.01, .03); a = r.uniform(0, 6.28); l = r.uniform(.12, .42); d = np.array([math.cos(a), math.sin(a), 0]); w = np.cross(up, d); k = r.uniform(-.25, .25); c = np.array(LICHEN if r.random() < .4 else WOOD) * r.uniform(.7, 1.3)
+        X = lambda t: p + d * l * (t - .5) + w * k * l * t * (1 - t) + up * .01 * math.sin(t * 9); rad = r.uniform(.0022, .0065)
+        B.tube([X(t) for t in np.linspace(0, 1, 8)], [rad * (1 - .6 * t) for t in np.linspace(0, 1, 8)], tuple(c), 5)
+        for t in np.arange(.25, .9, .2): e = nrm(rot(d, up, r.choice([-1, 1]) * r.uniform(.5, 1.1))); m = l * r.uniform(.08, .3); B.tube([X(t), X(t) + e * m * .5, X(t) + e * m + w * .01], [rad * .5, rad * .4, .0009], tuple(c), 4)
+    for i in range(26):       # shed sprays, brown and a few still green
+        a = r.uniform(0, 6.28); g = r.random() < .3; c = np.array([1.05, 1., .9]) * r.uniform(.6, .95) if g else np.array([1.75, .95, .55]) * r.uniform(.5, .95)
+        B.spray(int(r.choice([0, 1, 2, 3, 4])), P(.8) + up * r.uniform(.01, .035), np.array([math.cos(a), math.sin(a), 0]), nrm(up + r.normal(0, .12, 3)), r.uniform(.5, .9), .1, tuple(c), mirror=r.random() < .5)
+    return B
+
+
 # cell: builder, view, metres per pixel in the atlas
 CELLS = {
     'fir': {
@@ -188,7 +209,7 @@ CELLS = {
         'spr2_top': (lambda: fir_bough(1.50, 1.05, 53, bare=.16, hang=.3, spacing=.14, droop=.1, dens=.9), 'top', .00165),
         'spr0_side': (lambda: fir_bough(1.55, 1.1, 61, bare=.08, hang=.75, spacing=.12, droop=.08, lat_droop=.75), 'side', .00165),
         'small_top': (lambda: fir_bough(.72, 1.35, 71, bare=.04, hang=.15, spacing=.10, droop=.05, sc=.72, dens=1.1), 'top', .00115),
-        'leader': (lambda: fir_leader(), 'front', .0024), 'dead0': (lambda: dead_branch(2., 9, 15), 'top', .0032), 'dead1': (lambda: dead_branch(1.8, 14, 11), 'top', .0032),
+        'leader': (lambda: fir_leader(), 'front', .0024), 'dead0': (lambda: dead_branch(2., 9, 15), 'top', .0032), 'dead1': (lambda: dead_branch(1.8, 14, 11), 'top', .0032), 'litter': (lambda: litter(), 'top', .0015),
     },
     'pine': {
         'big0_top': (lambda: pine_bough(2.4, 1., 3), 'top', .0032), 'big0_side': (lambda: pine_bough(2.4, 1., 3), 'side', .0032),

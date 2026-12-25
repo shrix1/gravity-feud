@@ -4,7 +4,7 @@ import numpy as np
 import sdf
 
 CACHE = os.environ.get('BIKE_CACHE', '/private/tmp/claude-501/s/528686449658/scratchpad/bike/cache')
-QUALITY = 1.0
+QUALITY = .80
 
 
 class M:
@@ -157,7 +157,8 @@ def bolt(p, n, r, mat='metal_dark', h=None, seg=8, sock=True):
     h = h or r * .7
     big = r > .0070
     prof = [(r, 0), (r, h * .5), (r * .74, h)] if big else [(r, 0), (r * .80, h)]
-    prof += ([(r * .46, h)] if big else []) + [(r * .42, h * .30), (0, h * .28)] if sock else [(0, h * 1.03)]
+    prof += [(r * .42, h * .30), (0, h * .28)] if sock else [(0, h * 1.03)]
+    if not big: seg = min(seg, 6)
     return lathe(prof, seg, mat, angle=40.).at(p, np.asarray(p, float) + n)
 
 

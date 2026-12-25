@@ -16,6 +16,7 @@ def dilate(rgb, solid, soften=True):
         d = ndi.distance_transform_edt(~solid)[..., None]
         k = np.clip((d - 2) / 10, 0, 1) * np.clip(den * 200, 0, 1)
         out = out * (1 - k) + blur * k
+        far = np.clip((d - 14) / 30, 0, 1); out = out * (1 - far) + rgb[solid].mean(0) * far   # flat far fill compresses to nothing
     return np.where(solid[..., None], rgb, out)
 
 

@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Gravity Feud, interface harness</title>
+    <style>
+      html, body { margin: 0; height: 100%; background: #0d0e0c; overflow: hidden; }
+      #scene { position: fixed; inset: 0; display: grid; }
+      #scene i { background-size: cover; background-position: center; }
+    </style>
+  </head>
+  <body>
+    <!-- stands in for the 3D canvas -->
+    <div id="scene"><i></i></div>
+    <div id="ui"></div>
+    <script type="module" src="/src/ui/dev/harness.ts"></script>
+  </body>
+</html>

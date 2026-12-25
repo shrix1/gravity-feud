@@ -15,8 +15,10 @@ from lib import BI, smoothstep
 a = L.argv()
 name = a[0]
 opts = dict(x.split("=") for x in a[1:])
-POSE = opts.pop("pose", "attack")
+POSE = opts.pop("pose", "drape")
 FINE = int(opts.pop("fine", 1))
+HEM = float(opts.pop("hem", 0.09))
+TAG = opts.pop("tag", "")
 NK = 41
 rg = RG.Rig.load()
 PO = RG.poses(rg)
@@ -103,7 +105,7 @@ def cut_scale(b):
     """Extra cloth in the pattern (scale of the rest lengths) as a function of the body position it was cut for."""
     x, y, z = np.abs(b[:, 0]), b[:, 1], b[:, 2]
     if name == "pants":
-        s = 1.045 + 0.35 * np.exp(-((x / 0.05) ** 2 + ((y - 0.92) / 0.045) ** 2))               # crotch gusset
+        s = 1.035 + 0.35 * np.exp(-((x / 0.05) ** 2 + ((y - 0.92) / 0.045) ** 2))               # crotch gusset
         s += 0.16 * np.exp(-(((x) / 0.05) ** 2 + ((y - 1.03) / 0.07) ** 2)) * (z < 0)          # seat yoke
         s += 0.06 * np.exp(-((y - 0.56) / 0.10) ** 2) * (y > 0.4)                               # articulated knee
         return s
@@ -172,12 +174,16 @@ else:
         m = S[:, sk.index(k)] > 0
         t = (v[m] - H) @ ax
         gv[m] -= np.maximum(t + 0.004, 0)[:, None] * ax
+    # the hem clings a little to the hips instead of rolling up to the waist
+    pin = np.maximum(pin, HEM * smoothstep(0.0, 0.9, S[:, sk.index("hem")]))
     vm = np.full(len(v), GROUP["torso"] | GROUP["pants"])
     for s in "lr":
         vm |= np.where(aw[s] > 0.02, GROUP["arm_" + s], 0)
         vm = np.where(aw[s] > 0.9, GROUP["arm_" + s] | GROUP["torso"], vm)
     # below the waist the jersey only knows the trousers
     vm = np.where((bodyrest[:, 1] < 1.0) & (aw["l"] + aw["r"] < 0.1), GROUP["pants"], vm)
+if name == "jersey":
+    gap += 0.003 * smoothstep(1.12, 1.05, bodyrest[:, 1]) * (aw["l"] + aw["r"] < 0.5)
 Wg = L.smooth_fast(W, e, len(v), 4, 0.5)
 guide = np.array([v + (gv - v) * min(1, t * 1.6) if k == 0 else RG.dqs(v + (gv - v) * min(1, t * 1.6), Wg, A, tr)
                   for k, (t, (A, tr)) in enumerate(zip(KT, SK))])
@@ -185,11 +191,11 @@ col = body_colliders()
 if name == "jersey":
     p = np.load(L.WORK + "/pants_sim.npz")
     ptri = np.concatenate([p["f0"][:, [0, 1, 2]], p["f0"][:, [0, 2, 3]]])
-    ptri = ptri[(p["W0"][ptri][:, :, [BI["shin_l"], BI["shin_r"]]].sum((1, 2)) < 0.1)]
+    ptri = ptri[p["W0"][ptri][:, :, [BI["thigh_l"], BI["thigh_r"], BI["shin_l"], BI["shin_r"]]].sum(2).mean(1) < 0.62]
     col = (np.concatenate([col[0], p["traj"]], 1), np.concatenate([col[1], ptri + col[0].shape[1]]),
            np.concatenate([col[2], np.full(len(ptri), GROUP["pants"], np.int32)]))
-kw = dict(move=420, settle=160, iters=8)
-kw.update(dict(bend=3, wind=6, turb=6) if name == "pants" else dict(bend=2, wind=10, puff=3, windup=4, turb=16))
+kw = dict(move=420, settle=160, sub=8, damp=6)
+kw.update(dict(bend=3, wind=6, turb=6, mu=0.20) if name == "pants" else dict(bend=2, wind=10, puff=5, windup=4, turb=12, mu=0.10))
 kw.update(opts)
 X = run(v, guide, pin, f, v, vm, gap, col, kw, bodyrest)
 res = dict(v0=X[-1], f0=f, W0=W, traj=X[:NK], guide=guide[-1], R=PO[POSE][0], P=PO[POSE][1])
@@ -207,8 +213,10 @@ if FINE:
     gd = np.array([x1, x1])
     col2 = (col[0][-1:].repeat(2, 0), col[1], col[2])
     k2 = dict(kw)
-    k2.update(move=1, settle=int(float(opts.get("fsettle", 140))), selfr=0.0034, carry=0, iters=int(opts.get("fiters", 10)),
+    k2.update(move=1, settle=int(float(opts.get("fsettle", 100))), selfr=0.0034, carry=0, sub=int(opts.get("fsub", 8)), damp=14,
               bend=float(opts.get("fbend", float(kw.get("bend", 4)) * 0.5)), vmax=0.002)
-    X1 = run(x1, gd, (pin1 > 0.5).astype(float), f1, rx, vmf, np.full(len(x1), 0.0033), col2, k2, b1)
+    X1 = run(x1, gd, (pin1 > 0.5).astype(float), f1, rx, vmf, np.concatenate([gap, gap[u].mean(1), gap[f].mean(1)]), col2, k2, b1)
     res.update(v=X1[-1], f=f1, uv=uv1, W=w1 / w1.sum(1, keepdims=True), S=s1, body=b1, isl=g["isl"][par], rest=rx, skeys=g["skeys"])
-np.savez(L.WORK + f"/{name}_sim.npz", **res)
+if not FINE:
+    res.update(v=X[-1], f=f, uv=uv, W=W / W.sum(1, keepdims=True), S=S, body=bodyrest, isl=g["isl"], rest=v, skeys=g["skeys"])
+np.savez(L.WORK + f"/{name}{TAG}_sim.npz", **res)

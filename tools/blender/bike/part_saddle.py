@@ -35,7 +35,7 @@ def build():
     add(lathe([(.0154, -.020), (.0154, .024)], 20, 'metal_dark').at(TOPC, TOPC + AX))
     clamp = U(.006, cyl(TOPC + AX * .014, TOPC + AX * .034, .0158, .003, .0130), box(head + [0, .0055, -.002], (.0175, .0055, .0200), .003), cyl(head + [-.0205, .010, -.002], head + [.0205, .010, -.002], .0075, .001))
     add(solid('post_head', clamp, head - .035, head + .035, .0010, 200, 'metal_dark', eps=2e-4))
-    add(solid('saddle', saddle_field(), SAD - [.075, .045, .140], SAD + [.075, .035, .140], .0016, 640, 'saddle', eps=4e-4))
+    add(solid('saddle', saddle_field(), SAD - [.075, .045, .140], SAD + [.075, .035, .140], .0016, 560, 'saddle', eps=4e-4))
     # rails
     c, s = math.cos(PITCH), math.sin(PITCH); L = lambda x, y, z: SAD + np.array([x, y * c + z * s, -y * s + z * c])
     for k in (1, -1):

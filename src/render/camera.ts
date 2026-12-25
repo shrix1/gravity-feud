@@ -1,0 +1,187 @@
+/** The camera that rides along: close, low, a little late, never through the ground. */
+import * as THREE from 'three/webgpu';
+import type { Ground } from '../../shared/ground.ts';
+import { clamp, clamp01, lerp, smoothstep, wrapAngle } from '../../shared/math.ts';
+import { type BikeState, RiderMode } from '../../shared/types.ts';
+import type { RiderView } from './riderview.ts';
+
+export const CAMERAS = ['chase', 'far', 'helmet'] as const;
+export type CameraMode = (typeof CAMERAS)[number];
+
+const v = () => new THREE.Vector3();
+const A = v(), B = v(), C = v(), L = v();
+const M = new THREE.Matrix4();
+const Qr = new THREE.Quaternion();
+
+export class RideCamera {
+  mode: CameraMode = 'chase';
+  shakeAmount = 1;
+  baseFov = 68;
+  private yaw = 0;
+  private pitch = 0;
+  private dist = 4;
+  private lift = 0;
+  private roll = 0;
+  private fov = 68;
+  private kick = 0;
+  private kickV = 0;
+  private rumble = 0;
+  private t = 0;
+  private fresh = true;
+  private readonly focus = v();
+  private readonly ground: Ground;
+  /** 0..1, for motion blur and speed effects */
+  speedFeel = 0;
+
+  constructor(ground: Ground) {
+    this.ground = ground;
+  }
+  /** jump cut: forget all smoothing */
+  cut() {
+    this.fresh = true;
+  }
+  /** a landing or a blow, m/s */
+  hit(power: number) {
+    this.kickV -= Math.min(9, power) * 0.42 * this.shakeAmount;
+    this.rumble = Math.min(1, this.rumble + power * 0.05);
+  }
+
+  update(cam: THREE.PerspectiveCamera, s: BikeState, view: RiderView, dt: number, back: boolean) {
+    this.t += dt;
+    const k = Math.min(dt, 0.05);
+    const sp = Math.hypot(s.vx, s.vz);
+    const down = s.mode === RiderMode.CRASH;
+    this.speedFeel += (clamp01((sp - 8) / 24) - this.speedFeel) * (1 - Math.exp(-k * 4));
+
+    if (this.mode === 'helmet' && !down) {
+      cam.position.copy(view.eye);
+      Qr.setFromAxisAngle(A.set(0, 1, 0), back ? 0 : Math.PI);
+      cam.quaternion.copy(view.eyeQ).multiply(Qr);
+      // the neck takes out most of the lean
+      cam.rotateZ(-clamp(s.roll, -1, 1) * -0.25);
+      this.noise(cam, s, k, 0.6);
+      this.setFov(cam, this.baseFov + 18 + 8 * this.speedFeel, k);
+      this.fresh = true;
+      return;
+    }
+
+    // ---- direction: where the rider is going, not where the bars point
+    const travel = sp > 2.5 ? Math.atan2(s.vx, s.vz) : s.yaw;
+    const climb = sp > 2.5 ? Math.atan2(s.vy, sp) : s.pitch;
+    const far = this.mode === 'far';
+    if (down) {
+      view.bodyCentre(A);
+      B.copy(A);
+      B.y += 0.35;
+    } else B.set(s.x, s.y + 1.12, s.z);
+    if (this.fresh) {
+      this.yaw = travel;
+      this.pitch = climb;
+      this.focus.copy(B);
+      this.dist = far ? 6.4 : 4.1;
+      this.fov = this.baseFov;
+      this.lift = 0;
+      this.kick = this.kickV = this.rumble = 0;
+      this.roll = 0;
+      this.fresh = false;
+    }
+    const air = s.mode === RiderMode.AIR;
+    this.yaw += wrapAngle(travel - this.yaw) * (1 - Math.exp(-k * (down ? 1.5 : air ? 4.5 : 5.2 + sp * 0.09)));
+    this.pitch += (clamp(climb, -0.75, 0.4) - this.pitch) * (1 - Math.exp(-k * (air ? 2.2 : 4.6)));
+    // follow the body closely, but let it move about in the frame
+    C.copy(B).sub(this.focus);
+    if (C.lengthSq() > 36) this.focus.copy(B);
+    this.focus.x += C.x * (1 - Math.exp(-k * 26));
+    this.focus.z += C.z * (1 - Math.exp(-k * 26));
+    this.focus.y += C.y * (1 - Math.exp(-k * (air ? 13 : 17)));
+
+    const want = (far ? 6.2 : 3.75) + this.speedFeel * 0.65 + (s.boosting ? 0.5 : 0) + (down ? 1.6 : 0) + (air ? clamp01(s.airTime - 0.4) * 1.1 : 0);
+    this.dist += (want - this.dist) * (1 - Math.exp(-k * 3.2));
+    const yaw = this.yaw + (back ? Math.PI : 0);
+    const up = (far ? 1.55 : 0.82) + (down ? 0.6 : 0);
+    const p = (back ? -this.pitch : this.pitch) * 0.82;
+    const cp = Math.cos(p);
+    A.set(Math.sin(yaw) * cp, Math.sin(p), Math.cos(yaw) * cp); // forward
+    cam.position.copy(this.focus).addScaledVector(A, -this.dist);
+    cam.position.y += up;
+    // ---- stay above the ground, along the whole line to the rider
+    let need = 0;
+    for (let i = 0; i <= 3; i++) {
+      const f = i / 4;
+      const x = lerp(cam.position.x, this.focus.x, f);
+      const z = lerp(cam.position.z, this.focus.z, f);
+      const y = lerp(cam.position.y, this.focus.y, f);
+      need = Math.max(need, (this.ground.height(x, z, y + 1) + lerp(0.62, 0.3, f) - y) / (1 - f * 0.8));
+    }
+    this.lift += (need - this.lift) * (1 - Math.exp(-k * (need > this.lift ? 22 : 3.5)));
+    cam.position.y += this.lift;
+    // trunks: squeeze round them rather than through
+    this.ground.eachSolid(cam.position.x, cam.position.z, (o) => {
+      if (o.kind !== 'cyl' || cam.position.y > o.y + o.h) return;
+      const dx = cam.position.x - o.x;
+      const dz = cam.position.z - o.z;
+      const m = o.r + 0.42;
+      const d = Math.hypot(dx, dz);
+      if (d < m && d > 1e-4) {
+        cam.position.x = o.x + (dx / d) * m;
+        cam.position.z = o.z + (dz / d) * m;
+      }
+    });
+    L.copy(this.focus).addScaledVector(A, 7);
+    L.y += far ? 0.5 : 0.62;
+    if (down) L.copy(this.focus);
+    M.lookAt(cam.position, L, A.set(0, 1, 0));
+    cam.quaternion.setFromRotationMatrix(M);
+    const roll = down ? 0 : clamp(s.roll, -0.9, 0.9) * 0.13;
+    this.roll += (roll - this.roll) * (1 - Math.exp(-k * 5));
+    cam.rotateZ(-this.roll);
+    this.noise(cam, s, k, 1);
+    this.setFov(cam, this.baseFov + 15 * smoothstep(0, 1, this.speedFeel) + (s.boosting ? 7 : 0), k);
+  }
+
+  private setFov(cam: THREE.PerspectiveCamera, f: number, k: number) {
+    this.fov += (f - this.fov) * (1 - Math.exp(-k * 4.5));
+    // tall, narrow split-screen views need a wider lens to see the same trail
+    const a = cam.aspect;
+    const fix = a < 1.2 ? 1.12 : 1;
+    if (Math.abs(cam.fov - this.fov * fix) > 0.02) {
+      cam.fov = this.fov * fix;
+      cam.updateProjectionMatrix();
+    }
+  }
+
+  private noise(cam: THREE.PerspectiveCamera, s: BikeState, k: number, amt: number) {
+    // springy dip after landings, fine chatter from rough ground at speed
+    this.kickV += (-this.kick * 260 - this.kickV * 17) * k;
+    this.kick += this.kickV * k;
+    this.rumble *= Math.exp(-k * 3.6);
+    const on = s.onF || s.onR ? 1 : 0.12;
+    const chat = (0.0022 + 0.0035 * Math.abs(s.compF - s.compR)) * clamp01(s.speed / 22) * on + 0.012 * this.rumble;
+    const a = chat * amt * this.shakeAmount;
+    const t = this.t;
+    cam.position.y += this.kick * 0.05 * amt;
+    cam.rotateX(this.kick * 0.011 * amt + a * (Math.sin(t * 71.3) + Math.sin(t * 113.7 + 1.3)));
+    cam.rotateY(a * 0.7 * (Math.sin(t * 63.1 + 2) + Math.sin(t * 97.9)));
+    cam.rotateZ(a * 0.6 * Math.sin(t * 83.7 + 4));
+  }
+}
+
+/** Slow drone flight along the course, for the menus and the start of a race. */
+export function attract(cam: THREE.PerspectiveCamera, g: Ground, t: number, speed = 9) {
+  const main = g.w.lines[0];
+  const s = 30 + ((t * speed) % (main.length - 160));
+  const p = g.point(0, s, 2.5 * Math.sin(t * 0.13), { x: 0, y: 0, z: 0, yaw: 0 });
+  const q = g.point(0, s + 26, 0, { x: 0, y: 0, z: 0, yaw: 0 });
+  const h = 2.6 + 1.3 * Math.sin(t * 0.11 + 1);
+  A.set(p.x, Math.max(p.y, g.w.hf.h(p.x, p.z)) + h, p.z);
+  if (cam.position.distanceTo(A) > 40) cam.position.copy(A);
+  cam.position.lerp(A, 0.06);
+  L.set(q.x, q.y + 1.6, q.z);
+  M.lookAt(cam.position, L, B.set(0, 1, 0));
+  Qr.setFromRotationMatrix(M);
+  cam.quaternion.slerp(Qr, 0.05);
+  if (Math.abs(cam.fov - 58) > 0.1) {
+    cam.fov = 58;
+    cam.updateProjectionMatrix();
+  }
+}

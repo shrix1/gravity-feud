@@ -1,0 +1,29 @@
+// Gravity Feud: game files + rooms + best times in one Worker. How to run and deploy it: docs/NETWORK.md.
+// Nothing here names an account on purpose: the deploy command has to say which one.
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "gravity-feud",
+  "main": "worker.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "routes": [{ "pattern": "downhill.shrix1.com", "custom_domain": true }],
+  "assets": {
+    "directory": "../dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    // only the API wakes the Worker; asset requests are free
+    "run_worker_first": ["/api/*"]
+  },
+  "durable_objects": {
+    "bindings": [
+      { "name": "ROOMS", "class_name": "Room" },
+      { "name": "LOBBY", "class_name": "Lobby" },
+      { "name": "BOARD", "class_name": "Board" }
+    ]
+  },
+  // the free plan only has SQLite-backed objects
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room", "Lobby", "Board"] }],
+  "vars": { "HOSTS": "downhill.shrix1.com" },
+  "observability": { "enabled": true }
+}

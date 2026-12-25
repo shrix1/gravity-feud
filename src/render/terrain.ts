@@ -1,0 +1,409 @@
+/**
+ * The ground. One instanced grid patch drawn a few hundred times: a quadtree picks patches around each camera, the vertex
+ * shader lifts them to the same heights the physics uses, and neighbouring levels melt into each other without cracks.
+ */
+import * as THREE from 'three/webgpu';
+import type { GroundMaps } from '../../shared/maps.ts';
+import type { World } from '../../shared/world.ts';
+import { falloff, type N, rgb, T } from './tsl.ts';
+
+const Q = 32;
+/** the layer that is projected from three sides */
+const ROCK = 4;
+const LEVELS = 7;
+const NODE0 = 16;
+const RANGE0 = 52;
+const MAX_PATCH = 900;
+
+export interface GroundLayers {
+  albedo: THREE.Texture;
+  normal: THREE.Texture;
+  info: { layers: { id: string; tile: number; mean: number[] }[] };
+}
+/** Per layer: colour multiplier and how much of the photo's own saturation to keep. */
+export interface GroundTint {
+  tint: [number, number, number];
+  sat: number;
+}
+
+export class Terrain {
+  readonly group = new THREE.Group();
+  readonly mesh: THREE.Mesh;
+  readonly uCam = T.uniform(new THREE.Vector3());
+  readonly heightTex: THREE.DataTexture;
+  readonly shapeTex: THREE.DataTexture;
+  readonly trailTex: THREE.DataTexture;
+  readonly coverTex: THREE.DataTexture;
+  /** tyre marks and scuffs, painted by the riders */
+  private readonly patches: THREE.InstancedBufferAttribute;
+  private readonly geo: THREE.InstancedBufferGeometry;
+  private readonly mips: { lo: Float32Array; hi: Float32Array; nx: number; nz: number }[] = [];
+  private readonly w: World;
+  private readonly tints: GroundTint[];
+  private readonly frustum = new THREE.Frustum();
+  private readonly pv = new THREE.Matrix4();
+  private readonly box = new THREE.Box3();
+  count = 0;
+
+  constructor(w: World, maps: GroundMaps, layers: GroundLayers, tints: GroundTint[]) {
+    this.w = w;
+    this.tints = tints;
+    const { hf } = w;
+    const data = (a: ArrayBufferView, nx: number, nz: number, f: THREE.PixelFormat, t: THREE.TextureDataType) => {
+      const q = new THREE.DataTexture(a as never, nx, nz, f as never, t);
+      q.wrapS = q.wrapT = THREE.ClampToEdgeWrapping;
+      q.flipY = false;
+      return q;
+    };
+    this.heightTex = data(hf.data, hf.nx, hf.nz, THREE.RedFormat, THREE.FloatType);
+    this.heightTex.minFilter = this.heightTex.magFilter = THREE.NearestFilter;
+    this.shapeTex = data(maps.shape, hf.nx, hf.nz, THREE.RGBAFormat, THREE.UnsignedByteType);
+    this.trailTex = data(maps.trail, w.nx1, w.nz1, THREE.RGBAFormat, THREE.UnsignedByteType);
+    this.coverTex = data(maps.cover, w.nx1, w.nz1, THREE.RGBAFormat, THREE.UnsignedByteType);
+    for (const t of [this.shapeTex, this.trailTex, this.coverTex]) {
+      t.minFilter = THREE.LinearMipmapLinearFilter;
+      t.magFilter = THREE.LinearFilter;
+      t.generateMipmaps = true;
+      t.anisotropy = 8;
+    }
+    for (const t of [this.heightTex, this.shapeTex, this.trailTex, this.coverTex]) t.needsUpdate = true;
+
+    const pos: number[] = [];
+    const idx: number[] = [];
+    for (let j = 0; j <= Q; j++) for (let i = 0; i <= Q; i++) pos.push(i, 0, j);
+    for (let j = 0; j < Q; j++)
+      for (let i = 0; i < Q; i++) {
+        const a = j * (Q + 1) + i;
+        // alternate the diagonal so that ridges do not show a grain
+        if ((i + j) & 1) idx.push(a, a + Q + 1, a + 1, a + 1, a + Q + 1, a + Q + 2);
+        else idx.push(a, a + Q + 1, a + Q + 2, a, a + Q + 2, a + 1);
+      }
+    this.geo = new THREE.InstancedBufferGeometry();
+    this.geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    this.geo.setIndex(idx);
+    this.patches = new THREE.InstancedBufferAttribute(new Float32Array(MAX_PATCH * 4), 4);
+    this.patches.setUsage(THREE.DynamicDrawUsage);
+    this.geo.setAttribute('tile', this.patches);
+    this.geo.instanceCount = 0;
+    this.mesh = new THREE.Mesh(this.geo, this.material(layers));
+    this.mesh.frustumCulled = false;
+    this.mesh.castShadow = true;
+    this.mesh.receiveShadow = true;
+    this.group.add(this.mesh);
+    this.buildBounds();
+  }
+
+  /** Height in the shader, bilinear, world metres in and out. */
+  heightAt(xz: N): N {
+    const { hf } = this.w;
+    const g = T.vec2(xz).sub(T.vec2(hf.x0, hf.z0)).div(hf.cell).clamp(T.vec2(0, 0), T.vec2(hf.nx - 1.001, hf.nz - 1.001)).toVar();
+    const i = T.ivec2(g.floor()).toVar();
+    const f = g.fract().toVar();
+    const at = (a: number, b: number) => T.textureLoad(this.heightTex, i.add(T.ivec2(a, b)), T.int(0)).r;
+    return T.mix(T.mix(at(0, 0), at(1, 0), f.x), T.mix(at(0, 1), at(1, 1), f.x), f.y);
+  }
+  /** uv of the half-metre and one-metre maps for a world position */
+  uvShape(xz: N): N {
+    const { hf } = this.w;
+    return T.vec2(xz).sub(T.vec2(hf.x0, hf.z0)).div(hf.cell).add(0.5).div(T.vec2(hf.nx, hf.nz));
+  }
+  uvTrail(xz: N): N {
+    const { hf, nx1, nz1 } = this.w;
+    return T.vec2(xz).sub(T.vec2(hf.x0, hf.z0)).add(0.5).div(T.vec2(nx1, nz1));
+  }
+  groundNormal(xz: N): N {
+    const s = T.texture(this.shapeTex, this.uvShape(xz)).rg.mul(2).sub(1);
+    return T.vec3(s.x, T.sqrt(T.float(1).sub(s.dot(s)).max(0.02)), s.y).normalize();
+  }
+
+  private material(L: GroundLayers): THREE.Material {
+    const m = new THREE.MeshStandardNodeMaterial({ metalness: 0 });
+    const patch = T.attribute('tile', 'vec4');
+    m.positionNode = T.Fn((builder: N) => {
+      const g = T.positionGeometry.xz;
+      const step = patch.z.div(Q);
+      const w0 = patch.xy.add(g.mul(step)).toVar();
+      const h0 = this.heightAt(w0);
+      const range = T.float(RANGE0).mul(T.pow(2, patch.w));
+      const dist = T.vec3(w0.x, h0, w0.y).sub(this.uCam).length();
+      const k = dist.sub(range.mul(0.68)).div(range.mul(0.26)).clamp(0, 1).toVar();
+      const odd = g.mul(0.5).fract().mul(2);
+      const w1 = patch.xy.add(g.sub(odd.mul(k)).mul(step)).toVar();
+      const out = T.vec3(w1.x, this.heightAt(w1), w1.y).toVar();
+      if (builder.needsPreviousData?.()) T.positionPrevious.assign(out);
+      return out;
+    })();
+
+    const A = L.albedo;
+    const Nn = L.normal;
+    const info = L.info.layers;
+    // one shared evaluation, handed to the material slots through these
+    const gRough = T.property('float', 'gRough');
+    const gAo = T.property('float', 'gAo');
+    const gNormal = T.property('vec3', 'gNormal');
+
+    const shade = T.Fn(() => {
+      const p = T.positionWorld.toVar();
+      const xz = p.xz.toVar();
+      const dx = T.dFdx(p).toVar();
+      const dy = T.dFdy(p).toVar();
+      const dist = p.sub(T.cameraPosition).length().toVar();
+      const nor = this.groundNormal(xz).toVar();
+      const shape = T.texture(this.shapeTex, this.uvShape(xz)).toVar();
+      const tr = T.texture(this.trailTex, this.uvTrail(xz)).toVar();
+      const cv = T.texture(this.coverTex, this.uvTrail(xz)).toVar();
+      const edge = tr.r.mul(255).sub(128).div(32).toVar(); // metres inside the trail
+      const slope = T.float(1).sub(nor.y);
+      const n1 = T.mx_noise_float(xz.mul(0.35)).toVar();
+      const n2 = T.mx_noise_float(xz.mul(1.9)).toVar();
+      const n0 = T.mx_noise_float(xz.mul(0.045)).toVar();
+
+      const trail = T.smoothstep(-0.35, 0.3, edge.add(n2.mul(0.22)).add(n1.mul(0.2))).toVar();
+      const shoulder = T.smoothstep(-2.6, -0.1, edge.add(n1.mul(0.9))).mul(trail.oneMinus()).toVar();
+      const rock = T.smoothstep(0.23, 0.36, slope.add(n1.mul(0.05)).add(n2.mul(0.03))).toVar();
+      const canopy = cv.r;
+      const grass = cv.g.mul(shoulder.mul(0.75).oneMinus()).toVar();
+      const moss = T.smoothstep(0.35, 0.7, cv.b.add(n1.mul(0.22))).toVar();
+      const wet = tr.b;
+      const stony = T.smoothstep(0.28, 0.5, tr.a.add(n1.mul(0.1)));
+      const soil = T.smoothstep(0.25, 0.75, canopy.add(n0.mul(0.3)));
+      const off = trail.oneMinus().toVar();
+
+      const w: N[] = [
+        trail.mul(stony.mul(0.75).oneMinus()).mul(soil.mul(0.55).oneMinus()).add(shoulder.mul(0.35)), // 0 packed dirt
+        off.mul(grass.oneMinus()).mul(moss.mul(0.8).oneMinus()).add(shoulder.mul(0.25)), // 1 needles
+        off.mul(grass.oneMinus()).mul(moss), // 2 mossy ground
+        wet.mul(1.4).add(trail.mul(T.smoothstep(0.35, 0.8, n0.add(canopy.mul(0.55)).add(shape.a.sub(0.5).mul(2.2)))).mul(0.85)), // 3 mud
+        rock.mul(3).mul(trail.mul(0.55).oneMinus()), // 4 mossy rock
+        off.mul(grass).mul(1.05), // 5 grass
+        trail.mul(stony).add(shoulder.mul(T.smoothstep(0.1, 0.6, n1)).mul(0.6)), // 6 gravel
+        trail.mul(soil).mul(0.75).add(shoulder.mul(canopy).mul(0.7)).add(cv.a.mul(off).mul(1.1)), // 7 dark soil
+      ].map((v) => T.float(v).max(0).toVar());
+
+      const best = T.float(0).toVar();
+      const col = T.vec3(0).toVar();
+      const nrm = T.vec2(0).toVar();
+      const ra = T.vec2(0).toVar();
+      const sum = T.float(0).toVar();
+      const cols: N[] = [];
+      const nrms: N[] = [];
+      const hs: N[] = [];
+      // further away the photos are stretched, and everywhere two shifted copies are woven together: no visible tiling
+      const zoom = T.smoothstep(16, 46, dist.add(n1.mul(5))).toVar();
+      const pat = T.mx_noise_float(xz.mul(0.21)).mul(0.5).add(0.5).mul(6).toVar();
+      const ia = pat.floor().toVar();
+      const mixT = T.smoothstep(0.32, 0.68, pat.fract()).toVar();
+      const offA = T.sin(T.vec2(3.0, 7.0).mul(ia)).mul(5.3).toVar();
+      const offB = T.sin(T.vec2(3.0, 7.0).mul(ia.add(1))).mul(5.3).toVar();
+      const woven = (t: THREE.Texture, l: number, uv: N, gx: N, gy: N) => {
+        const one = (o: N) => T.texture(t, uv.add(o)).depth(T.int(l)).grad(gx, gy);
+        return T.mix(one(offA), one(offB), mixT);
+      };
+      const FAR = 0.29;
+      const layer = (t: THREE.Texture, l: number, f: (v: N) => N) =>
+        T.mix(woven(t, l, f(p), f(dx), f(dy)), woven(t, l, f(p).mul(FAR), f(dx).mul(FAR), f(dy).mul(FAR)), zoom);
+      for (let l = 0; l < info.length; l++) {
+        const c = T.vec4(0).toVar();
+        const n = T.vec4(0.5, 0.5, 1, 1).toVar();
+        const h = T.float(0).toVar();
+        T.If(w[l].greaterThan(0.03), () => {
+          const s = 1 / info[l].tile;
+          if (l === ROCK) {
+            // rock faces: from the side they need their own projections
+            const b = nor.abs().pow(T.vec3(5)).toVar();
+            b.divAssign(b.x.add(b.y).add(b.z));
+            const px = (v: N) => T.vec2(v.z, v.y.negate()).mul(s);
+            const py = (v: N) => v.xz.mul(s);
+            const pz = (v: N) => T.vec2(v.x, v.y.negate()).mul(s);
+            c.assign(layer(A, l, px).mul(b.x).add(layer(A, l, py).mul(b.y)).add(layer(A, l, pz).mul(b.z)));
+            n.assign(layer(Nn, l, px).mul(b.x).add(layer(Nn, l, py).mul(b.y)).add(layer(Nn, l, pz).mul(b.z)));
+          } else {
+            const f = (v: N) => v.xz.mul(s);
+            c.assign(layer(A, l, f));
+            n.assign(layer(Nn, l, f));
+          }
+          const q = this.tints[l];
+          const grey = c.rgb.dot(T.vec3(0.3, 0.59, 0.11));
+          c.assign(T.vec4(T.mix(T.vec3(grey), c.rgb, q.sat).mul(T.vec3(...q.tint)), c.a));
+          h.assign(w[l].mul(c.a.mul(0.75).add(0.3)));
+        });
+        best.assign(best.max(h));
+        cols.push(c);
+        nrms.push(n);
+        hs.push(h);
+      }
+      const th = best.mul(0.72).toVar();
+      for (let l = 0; l < info.length; l++) {
+        const k = hs[l].sub(th).max(0).toVar();
+        sum.addAssign(k);
+        col.addAssign(cols[l].rgb.mul(k));
+        nrm.addAssign(nrms[l].xy.mul(k));
+        ra.addAssign(nrms[l].zw.mul(k));
+      }
+      const inv = T.float(1).div(sum.max(1e-4));
+      col.mulAssign(inv);
+      nrm.mulAssign(inv);
+      ra.mulAssign(inv);
+
+      // large soft variation in brightness and hue, so that no texture ever looks tiled
+      const big = n0.mul(0.55).add(T.mx_noise_float(xz.mul(0.011)).mul(0.6)).toVar();
+      col.mulAssign(T.vec3(1).add(T.vec3(0.16, 0.13, 0.07).mul(big)));
+      // damp ground: darker and shinier in the shade, in hollows and near water
+      const damp = canopy.mul(0.45).add(wet.mul(0.9)).add(shape.a.sub(0.5).mul(1.6)).add(n1.mul(0.12)).clamp(0, 1).toVar();
+      col.mulAssign(damp.mul(0.38).oneMinus());
+      const rough = ra.x.mul(damp.mul(0.36).oneMinus()).toVar();
+      // standing water in the lowest spots of the mud
+      const pud = T.smoothstep(0.62, 0.8, wet.add(damp.mul(0.35)).add(best.oneMinus().mul(0.2))).mul(falloff(0.02, 0.06, slope)).toVar();
+      rough.assign(T.mix(rough, 0.06, pud));
+      col.mulAssign(pud.mul(0.45).oneMinus());
+
+      // the line everyone rides: packed, a touch lighter and smoother, with loose stuff pushed to the sides
+      const worn = tr.g.mul(trail).mul(T.smoothstep(-0.5, 0.5, n1.add(0.35))).toVar();
+      col.mulAssign(T.float(1).add(worn.mul(0.13)));
+      const fade = falloff(8, 70, dist).mul(0.55).add(0.75).mul(worn.mul(0.35).oneMinus());
+      const t = nrm.mul(2).sub(1).mul(fade).mul(pud.oneMinus()).toVar();
+      gNormal.assign(T.vec3(nor.x.add(t.x), nor.y, nor.z.sub(t.y)).normalize());
+      gRough.assign(rough.clamp(0.05, 1));
+      gAo.assign(ra.y.mul(shape.b).mul(T.mix(1, 0.34, canopy)));
+      return col;
+    });
+    m.colorNode = shade();
+    m.roughnessNode = gRough;
+    m.aoNode = gAo;
+    m.normalNode = T.cameraViewMatrix.transformDirection(gNormal);
+    m.shadowSide = THREE.FrontSide;
+    return m;
+  }
+
+  /** Valley and mountains around the course, one coarse mesh. */
+  addFar(maps: GroundMaps, L: GroundLayers, look: { low: number; mid: number; rock: number; snow: number; snowLine: number; treeLine: number }) {
+    const f = maps.far;
+    const pos = new Float32Array(f.nx * f.nz * 3);
+    for (let j = 0; j < f.nz; j++) for (let i = 0; i < f.nx; i++) pos.set([f.x0 + i * f.cell, f.h[j * f.nx + i], f.z0 + j * f.cell], (j * f.nx + i) * 3);
+    const idx = new Uint32Array((f.nx - 1) * (f.nz - 1) * 6);
+    let q = 0;
+    const { hf } = this.w;
+    for (let j = 0; j < f.nz - 1; j++)
+      for (let i = 0; i < f.nx - 1; i++) {
+        const x = f.x0 + i * f.cell;
+        const z = f.z0 + j * f.cell;
+        // nothing under the course itself
+        if (x > hf.x0 + 8 && z > hf.z0 + 8 && x + f.cell < hf.x1 - 8 && z + f.cell < hf.z1 - 8) continue;
+        const a = j * f.nx + i;
+        idx.set([a, a + f.nx, a + 1, a + 1, a + f.nx, a + f.nx + 1], q);
+        q += 6;
+      }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.setIndex(new THREE.BufferAttribute(idx.slice(0, q), 1));
+    g.computeVertexNormals();
+    const m = new THREE.MeshStandardNodeMaterial({ metalness: 0, roughness: 0.95 });
+    const gN = T.property('vec3', 'farNormal');
+    m.colorNode = T.Fn(() => {
+      const p = T.positionWorld.toVar();
+      const n = T.normalWorldGeometry.normalize().toVar();
+      const a = T.mx_fractal_noise_float(p.xz.mul(0.0045), 4).toVar();
+      const b = T.mx_fractal_noise_float(p.xz.mul(0.045), 3).toVar();
+      const rockTex = T.texture(L.albedo, p.xz.mul(0.011)).depth(T.int(ROCK)).rgb.dot(T.vec3(0.33)).mul(2.2);
+      const h = p.y.add(a.mul(120)).toVar();
+      const steep = T.smoothstep(0.2, 0.42, T.float(1).sub(n.y).add(b.mul(0.06))).toVar();
+      // forest from afar: dark, with a grain of single crowns
+      const crowns = T.mx_worley_noise_float(p.xz.mul(0.085)).toVar();
+      const wood = T.mix(rgb(look.low), rgb(look.mid), a.mul(0.5).add(0.5)).mul(T.float(1.35).sub(crowns.mul(0.95)));
+      const c = T.mix(wood, rgb(look.rock).mul(rockTex), T.smoothstep(look.treeLine - 90, look.treeLine + 90, h).max(steep.mul(0.85))).toVar();
+      const snow = T.smoothstep(look.snowLine - 60, look.snowLine + 120, h.add(b.mul(90))).mul(falloff(0.28, 0.5, T.float(1).sub(n.y))).toVar();
+      c.assign(T.mix(c, rgb(look.snow), snow));
+      const rough = T.vec3(b, 0, T.mx_fractal_noise_float(p.xz.mul(0.045).add(31), 3)).mul(T.mix(0.55, 0.22, snow));
+      gN.assign(n.add(rough).normalize());
+      return c;
+    })();
+    m.normalNode = T.cameraViewMatrix.transformDirection(gN);
+    const mesh = new THREE.Mesh(g, m);
+    mesh.receiveShadow = false;
+    mesh.castShadow = false;
+    mesh.frustumCulled = false;
+    this.group.add(mesh);
+  }
+
+  /** min and max height for every quadtree node, for choosing and culling */
+  private buildBounds() {
+    const { hf } = this.w;
+    const per = NODE0 / hf.cell;
+    let nx = Math.ceil((hf.nx - 1) / per);
+    let nz = Math.ceil((hf.nz - 1) / per);
+    let lo = new Float32Array(nx * nz).fill(1e9);
+    let hi = new Float32Array(nx * nz).fill(-1e9);
+    for (let j = 0; j < hf.nz; j += 2)
+      for (let i = 0; i < hf.nx; i += 2) {
+        const k = Math.min(nz - 1, (j / per) | 0) * nx + Math.min(nx - 1, (i / per) | 0);
+        const h = hf.data[j * hf.nx + i];
+        if (h < lo[k]) lo[k] = h;
+        if (h > hi[k]) hi[k] = h;
+      }
+    this.mips.push({ lo, hi, nx, nz });
+    for (let l = 1; l < LEVELS; l++) {
+      const mx = Math.ceil(nx / 2);
+      const mz = Math.ceil(nz / 2);
+      const a = new Float32Array(mx * mz).fill(1e9);
+      const b = new Float32Array(mx * mz).fill(-1e9);
+      for (let j = 0; j < nz; j++)
+        for (let i = 0; i < nx; i++) {
+          const k = (j >> 1) * mx + (i >> 1);
+          a[k] = Math.min(a[k], lo[j * nx + i]);
+          b[k] = Math.max(b[k], hi[j * nx + i]);
+        }
+      lo = a;
+      hi = b;
+      nx = mx;
+      nz = mz;
+      this.mips.push({ lo, hi, nx, nz });
+    }
+  }
+
+  /** Choose patches for this camera. Call right before rendering its view. */
+  update(cam: THREE.PerspectiveCamera) {
+    cam.updateMatrixWorld();
+    this.uCam.value.setFromMatrixPosition(cam.matrixWorld);
+    this.pv.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
+    this.frustum.setFromProjectionMatrix(this.pv, cam.coordinateSystem);
+    this.count = 0;
+    const top = this.mips[LEVELS - 1];
+    for (let j = 0; j < top.nz; j++) for (let i = 0; i < top.nx; i++) this.pick(LEVELS - 1, i, j);
+    this.geo.instanceCount = this.count;
+    this.patches.needsUpdate = true;
+  }
+
+  private pick(l: number, i: number, j: number) {
+    const m = this.mips[l];
+    if (i >= m.nx || j >= m.nz || this.count >= MAX_PATCH) return;
+    const { hf } = this.w;
+    const size = NODE0 * 2 ** l;
+    const k = j * m.nx + i;
+    const x = hf.x0 + i * size;
+    const z = hf.z0 + j * size;
+    const c = this.uCam.value as THREE.Vector3;
+    const qx = Math.max(x - c.x, 0, c.x - x - size);
+    const qz = Math.max(z - c.z, 0, c.z - z - size);
+    const qy = Math.max(m.lo[k] - c.y, 0, c.y - m.hi[k]);
+    const d = Math.sqrt(qx * qx + qy * qy + qz * qz);
+    // things just behind the camera still throw shadows into view
+    if (d > 60) {
+      this.box.min.set(x, m.lo[k] - 1, z);
+      this.box.max.set(x + size, m.hi[k] + 1, z + size);
+      if (!this.frustum.intersectsBox(this.box)) return;
+    }
+    if (l > 0 && d < RANGE0 * 2 ** (l - 1)) {
+      this.pick(l - 1, i * 2, j * 2);
+      this.pick(l - 1, i * 2 + 1, j * 2);
+      this.pick(l - 1, i * 2, j * 2 + 1);
+      this.pick(l - 1, i * 2 + 1, j * 2 + 1);
+      return;
+    }
+    const a = this.patches.array as Float32Array;
+    const o = this.count++ * 4;
+    a[o] = x;
+    a[o + 1] = z;
+    a[o + 2] = size;
+    a[o + 3] = l;
+  }
+}

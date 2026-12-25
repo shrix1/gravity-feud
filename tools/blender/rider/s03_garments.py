@@ -50,7 +50,7 @@ def pad_height(v, n):
         near = (np.linalg.norm(rad, axis=1) < 0.12)
         cap = (1 - smoothstep(0.75, 1.0, np.sqrt((np.clip(t - 0.005, -1, 1) / 0.088) ** 2 + (ang / 62) ** 2)))
         sleeve = (1 - smoothstep(0.115, 0.135, np.abs(t - 0.01)))
-        h += near * (0.019 * cap + 0.0045 * sleeve)
+        h += near * (0.023 * cap + 0.0045 * sleeve)
     u = v[:, 0] / 0.085
     w = (v[:, 1] - 1.27) / 0.165
     back = (n[:, 2] < -0.35) & (np.abs(v[:, 0]) < 0.12)
@@ -127,7 +127,7 @@ def jersey():
     hp = tv[(tv[:, 1] > 0.80) & (tv[:, 1] < 1.06) & (np.abs(tv[:, 0]) < 0.30)]
     ha = np.arctan2(hp[:, 0], hp[:, 2] - 0.0)
     rows = []
-    hem_y = 0.952
+    hem_y = 0.934
     cz = 0.0
     n = 3
     for k in range(1, n + 1):
@@ -258,8 +258,8 @@ def pants():
     for a in ank:
         b = v[a]
         c = b.mean(0)
-        r1 = b + (b - c) * np.array([0.05, 0, 0.05]) + np.array([0, -0.020, 0.0])
-        r2 = b + (b - c) * np.array([0.10, 0, 0.10]) + np.array([0, -0.036, 0.002])
+        r1 = b + (b - c) * np.array([0.01, 0, 0.01]) + np.array([0, -0.020, 0.0])
+        r2 = b + (b - c) * np.array([0.03, 0, 0.03]) + np.array([0, -0.036, 0.002])
         for r in (r1, r2):
             r[:, 1] = r[:, 1] * 0.35 + r[:, 1].mean() * 0.65
         v, f, w, cur = extrude_rows(v, f, w, a, [r1, r2])

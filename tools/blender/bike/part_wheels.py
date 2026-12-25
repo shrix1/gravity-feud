@@ -5,9 +5,9 @@ from dims import *
 from sdf import *
 from geo import *
 
-N_PITCH = 54            # tread pitches around the tyre
+N_PITCH = 50            # tread pitches around the tyre
 TILE = 2                # pitches per texture tile
-PROF = np.array([(-.0168, .3130), (-.0222, .3170), (-.0268, .3250), (-.0285, .3345), (-.0268, .3460), (-.0205, .3550), (0, .3622)])
+PROF = np.array([(-.0168, .3130), (-.0258, .3222), (-.0286, .3345), (-.0262, .3472), (-.0195, .3560), (0, .3622)])
 PROF = np.vstack([PROF, (PROF[:-1] * [-1, 1])[::-1]])   # x, r from the right bead to the left bead
 _f = spline(np.column_stack([PROF, np.zeros(len(PROF))]), 240)[:, :2]
 _a = np.r_[0, np.cumsum(np.linalg.norm(np.diff(_f, axis=0), axis=1))]; ARC = float(_a[-1]); _mid = ARC / 2
@@ -31,10 +31,10 @@ def tyre(lod=0):
     """lod 0: carcass plus 512 knobs. lod > 0: carcass only, slightly fatter, the normal map draws the blocks.
     uv: u counts texture tiles around the tyre, v runs bead to bead."""
     if lod == 0: ns, pr = N_PITCH, PROF
-    elif lod == 1: ns, pr = 44, PROF[[0, 2, 3, 5, 6, 7, 9, 10, 12]].copy()
-    else: ns, pr = 18, PROF[[0, 3, 6, 9, 12]].copy()
+    elif lod == 1: ns, pr = 44, PROF[[0, 1, 2, 4, 5, 6, 8, 9, 10]].copy()
+    else: ns, pr = 24, PROF[[0, 2, 5, 8, 10]].copy()
     prs = np.array([_a[np.argmin(np.linalg.norm(_f - p, axis=1))] - _mid for p in pr]); v = []; f = []; uv = []; n = []
-    tread = [0 if abs(s) > .036 or lod == 0 else .0050 for s in prs]; m = len(pr); rep = N_PITCH / TILE
+    tread = [0 if abs(s) > .036 or lod == 0 else (.0074 if abs(s) < .012 else .0060) for s in prs]; m = len(pr); rep = N_PITCH / TILE
     for k in range(ns + 1):
         a = 2 * math.pi * k / ns
         for p, s, t in zip(pr, prs, tread):
@@ -101,7 +101,8 @@ def spokes(xl, xr, rf):
         out.append(sp.at(rimp, hub))
         out.append(lathe([(.0028, -.001), (.0018, .0135)], 3, 'metal_dark', angle=180).at(rimp, rimp + d))
     li = [m for m in out if m.mat == 'metal_light']; dk = [m for m in out if m.mat == 'metal_dark']
-    a, b = join(li, 'spokes'), join(dk, 'nipples'); a.w = .35; b.w = .6; return [a, b]
+    dk.append(lathe([(.0033, 0), (.0033, .012), (.0022, .014), (.0022, .044)], 5, 'metal_dark', angle=60).at((0, .2925, 0), (0, .2, 0)))  # valve
+    a, b = join(li, 'spokes'), join(dk, 'nipples'); a.w = b.w = 0; return [a, b]  # w = 0: flat neutral texel
 
 
 def hub(front):
@@ -116,7 +117,7 @@ def hub(front):
 
 def rotor(x):
     wav = lambda a: .1000 + .0011 * math.cos(12 * a)
-    outer = [(wav(a) * math.cos(a), wav(a) * math.sin(a)) for a in np.arange(60) * 2 * math.pi / 60]
+    outer = [(wav(a) * math.cos(a), wav(a) * math.sin(a)) for a in np.arange(48) * 2 * math.pi / 48]
     sw = lambda r: .62 * (1 - ((r - .024) / .060)) ** 1.3 if r < .084 else 0.   # swept arms
     pol = lambda r, a: (r * math.cos(a), r * math.sin(a)); holes = []
     for k in range(6):
@@ -127,7 +128,7 @@ def rotor(x):
         a = (k + .5) * math.pi / 12; r0, r1 = ((.0858, .0915), (.0900, .0965))[k % 2]; hw = .0025
         holes.append([pol(r0, a - hw / r0 - .012), pol(r0, a + hw / r0 - .012), pol(r1, a + hw / r1 + .030), pol(r1, a - hw / r1 + .030)])
     holes.append([pol(.0165, a) for a in np.arange(12) * math.pi / 6])
-    m = prism(outer, x - .0010, x + .0010, 'disc', holes=holes, hole_walls=False, angle=30)
+    m = prism(outer, x - .0010, x + .0010, 'disc', holes=holes, hole_walls=False, angle=30); m.name = 'rotor'
     b = [bolt((x + .0009, *pol(.0215, k * math.pi / 3 + .3)), (1, 0, 0), .0038, 'metal_dark', .0020, 6, False) for k in range(6)]
     return [m, join(b)]
 

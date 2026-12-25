@@ -1,0 +1,157 @@
+/** Photographed sky, the sun that belongs to it, light from the sky, and haze coloured by it. */
+import * as THREE from 'three/webgpu';
+import { SunLight } from 'three/addons/lights/SunLight.js';
+import { SunLightNode } from 'three/addons/lights/SunLightNode.js';
+import { SunLightShadow as SunLightShadow3 } from './lib/SunLightShadow3.js';
+import { type N, rgb, T, v3 } from './tsl.ts';
+import type { Gfx, Level } from './gfx.ts';
+
+THREE.Light && (SunLight as unknown as { registerNode(n: unknown): void }).registerNode(SunLightNode);
+
+export interface SkyLook {
+  image: string;
+  /** where the sun is in the picture, 0..1 from the left and from the top */
+  sunU: number;
+  sunV: number;
+  /** compass direction the sun should shine from, radians from +Z towards +X */
+  azimuth: number;
+  /** degrees above the horizon, if it should differ a little from the picture */
+  elevation?: number;
+  sunColour: number;
+  sunPower: number;
+  /** colour the ground throws back up */
+  ground: number;
+  hazeDensity: number;
+  hazeTint: number;
+  mistHeight: number;
+  mistDensity: number;
+}
+
+export class Sky {
+  readonly sun: SunLight;
+  readonly sunDir = new THREE.Vector3();
+  readonly dome: THREE.Mesh;
+  environment!: THREE.Texture;
+  /** haze in the direction of a world position, for scene.fogNode */
+  readonly fogNode: N;
+  readonly uMist: N = T.uniform(0);
+  readonly look: SkyLook;
+  private readonly map: THREE.Texture;
+
+  static async load(look: SkyLook): Promise<Sky> {
+    const img = await fetch(look.image).then((r) => r.blob()).then((b) => createImageBitmap(b, { colorSpaceConversion: 'none', imageOrientation: 'none' }));
+    const t = new THREE.Texture(img as unknown as HTMLImageElement);
+    t.flipY = false;
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.wrapS = THREE.RepeatWrapping;
+    t.wrapT = THREE.ClampToEdgeWrapping;
+    t.generateMipmaps = true;
+    t.minFilter = THREE.LinearMipmapLinearFilter;
+    t.needsUpdate = true;
+    return new Sky(t, look);
+  }
+
+  private constructor(map: THREE.Texture, look: SkyLook) {
+    this.map = map;
+    this.look = look;
+    this.uMist.value = look.mistHeight;
+    const el = look.elevation !== undefined ? (look.elevation * Math.PI) / 180 : (0.5 - look.sunV) * Math.PI;
+    this.sunDir.set(Math.sin(look.azimuth) * Math.cos(el), Math.sin(el), Math.cos(look.azimuth) * Math.cos(el)).normalize();
+
+    this.sun = new SunLight(look.sunColour, look.sunPower);
+    this.sun.position.copy(this.sunDir).multiplyScalar(100);
+    this.sun.castShadow = true;
+
+    const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, depthWrite: false, fog: false });
+    const dir = T.positionWorld.sub(T.cameraPosition).normalize();
+    const c = this.colour(dir, (globalThis as { __skyLevel?: number }).__skyLevel ?? 0).toVar();
+    const s = dir.dot(v3(this.sunDir)).clamp(0, 1);
+    // the disc itself, a little larger than life, so that bloom has something to work with
+    const disc = T.smoothstep(0.99988, 0.99996, s).mul(90).add(s.pow(1800).mul(5)).add(s.pow(90).mul(0.35));
+    mat.colorNode = c.min(T.vec3(14)).add(rgb(look.sunColour).mul(disc));
+    this.dome = new THREE.Mesh(new THREE.SphereGeometry(1, 64, 32), mat);
+    this.dome.scale.setScalar(9000);
+    this.dome.frustumCulled = false;
+    this.dome.renderOrder = -10;
+    this.dome.onBeforeRender = (_r, _s, cam) => {
+      this.dome.position.setFromMatrixPosition(cam.matrixWorld);
+      this.dome.updateMatrixWorld();
+    };
+
+    // ---- haze: thin blue distance plus a denser layer in the valleys, both lit by the sky behind them
+    this.fogNode = T.Fn(() => {
+      const p = T.positionWorld;
+      const v = p.sub(T.cameraPosition).toVar();
+      const d = v.length().toVar();
+      const dn = v.div(d.max(0.001)).toVar();
+      const flat = T.vec3(dn.x, dn.y.abs().mul(0.35).add(0.05), dn.z).normalize();
+      const back = this.colour(flat, 5.5).toVar();
+      const toSun = dn.dot(v3(this.sunDir)).max(0).toVar();
+      const tint = rgb(look.hazeTint);
+      const col = back.min(T.vec3(3)).mul(tint).add(rgb(look.sunColour).mul(toSun.pow(6).mul(0.32)));
+      const thin = d.mul(look.hazeDensity);
+      // mist sits below mistHeight; integrate its falling density along the ray
+      const k = 0.022;
+      const y0 = T.cameraPosition.y.sub(this.uMist).mul(k);
+      const y1 = p.y.sub(this.uMist).mul(k);
+      const dy = y1.sub(y0);
+      const avg = T.select(dy.abs().lessThan(0.001), T.exp(y0.negate()), T.exp(y0.negate()).sub(T.exp(y1.negate())).div(dy));
+      const low = avg.min(40).mul(d).mul(look.mistDensity);
+      const f = T.float(1).sub(T.exp(thin.add(low).negate())).clamp(0, 0.985);
+      const dbg = (globalThis as { __fog?: string }).__fog;
+      if (dbg === 'back') return T.vec4(back, 1);
+      if (dbg === 'col') return T.vec4(col, 1);
+      if (dbg === 'f') return T.vec4(f, f, f, 1);
+      return T.vec4(col, f);
+    })();
+  }
+
+  /** Sky colour in a world direction; `level` blurs it. */
+  colour(dir: N, level: number): N {
+    const L = this.look;
+    const az = T.atan(dir.x, dir.z);
+    const u = T.float(L.sunU).sub(az.sub(L.azimuth).div(Math.PI * 2));
+    const v = T.float(0.5).sub(T.asin(dir.y.clamp(-1, 1)).div(Math.PI)).clamp(0.001, 0.499);
+    const t = T.texture(this.map, T.vec2(u, v)).level(level).rgb;
+    const m = T.max(t.r, T.max(t.g, t.b));
+    return t.div(T.float(1).sub(m).max(0.012));
+  }
+
+  setLevel(l: Level) {
+    if (!(this.sun.shadow as { isGravity?: boolean }).isGravity) {
+      const s = new SunLightShadow3() as unknown as THREE.LightShadow & { isGravity: boolean };
+      s.isGravity = true;
+      this.sun.shadow = s as never;
+    }
+    this.sun.shadow.mapSize.setScalar(l.shadow);
+    this.sun.shadow.camera.far = l.shadowFar;
+    this.sun.shadow.camera.near = 0.5;
+    this.sun.shadow.normalBias = 0.035;
+    this.sun.shadow.bias = -0.00012;
+    this.sun.shadow.radius = 1.6;
+  }
+
+  /** Light from the whole sky and the ground below it. Needs an initialised renderer. */
+  bake(gfx: Gfx) {
+    const scene = new THREE.Scene();
+    const m = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, fog: false });
+    const dir = T.positionLocal.normalize();
+    const sky = this.colour(dir, 3).min(T.vec3(5));
+    const ground = rgb(this.look.ground);
+    m.colorNode = T.mix(ground, sky, T.smoothstep(-0.06, 0.05, dir.y));
+    const s = new THREE.Mesh(new THREE.SphereGeometry(10, 48, 24), m);
+    scene.add(s);
+    const p = new THREE.PMREMGenerator(gfx.renderer as never);
+    this.environment = p.fromScene(scene as never, 0, 0.1, 100).texture;
+    p.dispose();
+    s.geometry.dispose();
+    m.dispose();
+  }
+
+  addTo(scene: THREE.Scene) {
+    scene.add(this.dome, this.sun);
+    scene.environment = this.environment;
+    scene.environmentIntensity = 1;
+    (scene as unknown as { fogNode: N }).fogNode = T.fog(this.fogNode.rgb, this.fogNode.a);
+  }
+}
