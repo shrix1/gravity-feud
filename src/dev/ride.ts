@@ -117,7 +117,7 @@ W.__strip = async (o: Record<string, number>) => {
 W.__view = async (o: Record<string, number>) => {
   while (o.t && race.sim.time < o.t) race.update(1 / 30);
   const at = (s: number, d: number, h: number) => {
-    const p = stage.ground.point(0, s, d, { x: 0, y: 0, z: 0, yaw: 0 });
+    const p = stage.ground.point(o.line ?? 0, s, d, { x: 0, y: 0, z: 0, yaw: 0 });
     return [p.x, p.y + h, p.z] as const;
   };
   const c = view.camera;

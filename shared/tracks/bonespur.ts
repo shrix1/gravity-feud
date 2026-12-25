@@ -81,14 +81,14 @@ export const bonespur: TrackDef = {
   ],
   alts: [
     {
-      name: 'fall line', from: 'between+44', to: 'hoodoos+16', w: 6, zone: 'canyon', surf: Surf.ROCK, rough: 0.45, gully: 0.6, appeal: 0.4,
+      name: 'fall line', from: 'first bowl+35', to: 'second bowl+122', w: 7, zone: 'canyon', surf: Surf.ROCK, rough: 0.3, gully: 0.6, appeal: 0.4,
       pts: [{ t: 0.3, off: 5 }, { t: 0.65, off: -3 }],
-      f: [{ k: 'drop', at: 24, h: 2.4, run: 9 }, { k: 'drop', at: 58, h: 2.6, run: 10 }, { k: 'pickup', at: 44, kind: 'points', off: 0 }],
+      f: [{ k: 'drop', at: 24, h: 2.4, run: 9 }, { k: 'pickup', at: 44, kind: 'points', off: 0 }, { k: 'drop', at: 58, h: 2.6, run: 10 }],
     },
     {
-      name: 'below the ledge', from: 'ledge+6', to: 'last corner+8', w: 6.5, zone: 'cliff', surf: Surf.GRAVEL, rough: 0.4, appeal: 0.36,
-      pts: [{ t: 0.13, off: -17 }, { t: 0.36, off: -33 }, { t: 0.62, off: -28 }, { t: 0.86, off: -11 }],
-      f: [{ k: 'drop', at: 24, h: 5, run: 14 }, { k: 'drop', at: 60, h: 4, run: 13 }, { k: 'pickup', at: 98, kind: 'rush', off: 0 }],
+      name: 'below the ledge', from: 'ledge+6', to: 'last corner+8', w: 7.5, zone: 'cliff', surf: Surf.GRAVEL, rough: 0.2, appeal: 0.36,
+      pts: [{ t: 0.13, off: -10 }, { t: 0.36, off: -16.5 }, { t: 0.62, off: -15 }, { t: 0.86, off: -6 }],
+      f: [{ k: 'drop', at: 44, h: 6, run: 20 }, { k: 'pickup', at: 74, kind: 'rush', off: 0 }, { k: 'pickup', at: 116, kind: 'rush', off: 0 }],
     },
   ],
 };

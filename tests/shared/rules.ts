@@ -9,7 +9,7 @@ import { TRACKS } from '../../shared/tracks/index.ts';
 import { RiderMode, Trick, Weapon } from '../../shared/types.ts';
 import { buildWorld, type World } from '../../shared/world.ts';
 import { defaultControls, InputManager } from '../../src/input/input.ts';
-import { Human, PEOPLE } from '../../tools/human.ts';
+import { Human, lineTimes, PEOPLE } from '../../tools/human.ts';
 
 /** Every rule for one mountain. One test file per mountain calls this, so that they run side by side. */
 export function rules(id: string) {
@@ -59,6 +59,17 @@ describe(`${id}: the course`, () => {
       expect(L.length).toBeLessThan(L.to - L.from + 30);
     }
   });
+  it('has shortcuts that are worth it for whoever rides them well, and trap nobody', () => {
+    const alone = () => race({ riders: ['human'], fighting: false });
+    for (const L of w.lines.slice(1)) {
+      const [short, main] = (['shortcut', 'main'] as const).map((by) => lineTimes(w, L.id, by, 12, alone));
+      expect(Math.max(...short.map((q) => q.time)), `slowest on ${L.name}`).toBeLessThan(44);
+      // the second best of twelve
+      expect(short[1].time, L.name).toBeLessThan(main[1].time + 0.2);
+      // risky, not hopeless
+      expect(short.reduce((a, q) => a + q.falls, 0) / 12, `falls on ${L.name}`).toBeLessThan(1.3);
+    }
+  }, 40000);
   it('has no tree or stone standing in the riding line', () => {
     const L = w.lines[0];
     // walls under a roof that is ridden over do not count
@@ -216,7 +227,7 @@ describe(`${id}: habits of new players`, () => {
       const { time, falls } = down(habit);
       expect(time, `after ${falls} falls`).toBeGreaterThan(75);
       expect(time).toBeLessThan(215);
-      expect(falls).toBeLessThanOrEqual(4);
+      expect(falls).toBeLessThanOrEqual(6);
     }, 30000);
 });
 

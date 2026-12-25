@@ -35,7 +35,8 @@ export class Present {
     const above = s.y - ground.height(s.x, s.z, s.y + 0.6);
     // on the ground it follows the ground; over a lip it flies like anything else, and never through the hill
     const falls = s.y + s.vy * e - 4.905 * e * e;
-    const lies = ground.height(x, z, falls + 1.2) + (s.mode === RiderMode.AIR ? Math.min(above, 0.02) : above);
+    // (the state may still say "riding" when the wheels have just left a ledge: that height must not travel along)
+    const lies = ground.height(x, z, falls + 1.2) + Math.min(above, 0.02);
     s.y = Math.max(falls, lies);
     s.x = x;
     s.z = z;

@@ -97,8 +97,8 @@ export const millrace: TrackDef = {
       f: [{ k: 'drop', at: 26, h: 2, run: 8 }, { k: 'roots', at: 44, len: 20, n: 12 }, { k: 'drop', at: 74, h: 1.8, run: 8 }, { k: 'pickup', at: 60, kind: 'points', off: 0 }],
     },
     {
-      name: 'under the cable', from: 'choker+48', to: 'second ford+10', w: 5.5, zone: 'oldgrowth', surf: Surf.LOAM, rough: 0.4, gully: 1, appeal: 0.4,
-      pts: [{ t: 0.35, off: -3 }, { t: 0.7, off: 2 }],
+      name: 'under the cable', from: 'choker-9', to: 'second ford+83', w: 7, zone: 'oldgrowth', surf: Surf.LOAM, rough: 0.3, gully: 1, appeal: 0.4,
+      pts: [{ t: 0.35, off: -1 }, { t: 0.7, off: 1 }],
       f: [{ k: 'drop', at: 24, h: 3, run: 10 }, { k: 'pickup', at: 42, kind: 'rush', off: 0 }],
     },
   ],

@@ -74,13 +74,13 @@ export const whiteout: TrackDef = {
   ],
   alts: [
     {
-      name: 'the crack', from: 'bob run+30', to: 'bob out+14', w: 6, zone: 'ridge', surf: Surf.SNOW, rough: 0.3, gully: 1.4, appeal: 0.4,
+      name: 'the crack', from: 'bob run+30', to: 'moraine-4', w: 7.5, zone: 'ridge', surf: Surf.SNOW, rough: 0.25, gully: 1, appeal: 0.4,
       pts: [{ t: 0.3, off: -4 }, { t: 0.68, off: 3 }],
-      f: [{ k: 'drop', at: 26, h: 2.4, run: 10 }, { k: 'drop', at: 62, h: 2.8, run: 11 }, { k: 'pickup', at: 46, kind: 'points', off: 0 }],
+      f: [{ k: 'drop', at: 30, h: 2.2, run: 11 }, { k: 'pickup', at: 76, kind: 'rush', off: 0 }],
     },
     {
-      name: 'the ditch', from: 'larches+38', to: 'last larch+20', w: 5.5, zone: 'forest', surf: Surf.LOAM, rough: 0.35, gully: 1, appeal: 0.4,
-      pts: [{ t: 0.35, off: 3 }, { t: 0.7, off: -2 }],
+      name: 'the ditch', from: 'larches+30', to: 'home stretch+39', w: 7, zone: 'forest', surf: Surf.LOAM, rough: 0.28, gully: 1, appeal: 0.4,
+      pts: [{ t: 0.35, off: 1.2 }, { t: 0.7, off: -0.8 }],
       f: [{ k: 'drop', at: 24, h: 2.6, run: 10 }, { k: 'pickup', at: 42, kind: 'rush', off: 0 }],
     },
   ],

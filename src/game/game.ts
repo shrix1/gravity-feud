@@ -705,6 +705,8 @@ export class Game implements GameApi {
         if (e.t === 'hit' && net.owns(e.by) && e.down) r.sim.reward(e.by, e.weapon, true);
         if (e.t === 'pickup') r.hidePickup(e.id);
         if (e.t === 'throw') r.ghostBottle(e.id);
+        // broken for one is broken for all
+        if (e.t === 'smash' && r.sim.world.hazards[e.n]?.kind === 'smash' && r.sim.smashed[e.n] < 0) r.sim.smashed[e.n] = 0;
         this.happened(e);
       }
     });
@@ -1078,7 +1080,8 @@ export class Game implements GameApi {
       o.p = clamp(q.s.progress / fin, 0, 1);
       o.colour = r.looks[i].primary;
       o.name = r.looks[i].name;
-      o.human = r.sim.opts.riders[i] !== 'bot';
+      // online the computer riders of another machine are 'remote' here, like people
+      o.human = this.raceNet ? this.raceNet.slots[i].human : r.sim.opts.riders[i] !== 'bot';
     });
     f.riders.length = r.sim.riders.length;
     humans.forEach((id, k) => {

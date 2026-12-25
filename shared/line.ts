@@ -365,6 +365,47 @@ function relax(path: [number, number][], R: number) {
   path.push(...q);
 }
 
+/**
+ * On the main trail and its shoulders nobody else has a say about the ground. Where a shortcut runs over them, at both ends and
+ * wherever it crosses in between, it takes the height that is there; what is left over is spread along the stretches on its own.
+ */
+function level(L: Line, M: Line, ia: number, ib: number) {
+  const n = L.n;
+  const own = new Uint8Array(n);
+  const H = new Float32Array(n);
+  let k = ia;
+  for (let i = 0; i < n; i++) {
+    let bd = 1e12;
+    let b = k;
+    for (let q = Math.max(0, ia - 40); q <= Math.min(M.n - 1, ib + 40); q++) {
+      const d = (M.x[q] - L.x[i]) ** 2 + (M.z[q] - L.z[i]) ** 2;
+      if (d < bd) {
+        bd = d;
+        b = q;
+      }
+    }
+    k = b;
+    const d = (L.x[i] - M.x[b]) * Math.cos(M.yaw[b]) - (L.z[i] - M.z[b]) * Math.sin(M.yaw[b]);
+    own[i] = Math.abs(d) > M.w[b] / 2 + 5.5 ? 1 : 0;
+    H[i] = lineHeight(M, b * DS, d);
+  }
+  for (let i = 0; i < n; ) {
+    if (!own[i]) {
+      L.h[i] = H[i];
+      i++;
+      continue;
+    }
+    let j = i;
+    while (j < n && own[j]) j++;
+    const e0 = i > 0 ? H[i - 1] - base0(L, i - 1) : 0;
+    const e1 = j < n ? H[j] - base0(L, j) : 0;
+    for (let q = i; q < j; q++) L.h[q] += lerp(e0, e1, (q - i + 1) / (j - i + 1));
+    i = j;
+  }
+}
+let planned: Float32Array = new Float32Array(0);
+const base0 = (_L: Line, i: number) => planned[i];
+
 export function buildAlt(id: number, a: AltLine, M: Line, from: number, to: number, ridden?: number[]): Line {
   const ia = Math.round(from / DS);
   const ib = Math.round(to / DS);
@@ -504,6 +545,8 @@ export function buildAlt(id: number, a: AltLine, M: Line, from: number, to: numb
   fall = shapeJumps(L, h, M.v[ia], ridden);
   h = base(fall[n - 1]);
   for (let i = 0; i < n; i++) L.h[i] = h[i] - fall[i];
+  planned = L.h.slice();
+  level(L, M, ia, ib);
   speedProfile(L, gradeOf(L.h), M.v[ia]);
   useRidden(L, ridden);
   return L;

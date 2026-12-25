@@ -1,6 +1,6 @@
 /** A made-up player with human weaknesses: sees with a delay, steers with keys or a sloppy stick, misjudges corners, hops too early or too late. */
-import { DT, type Rider } from '../shared/bike.ts';
-import { sampleAt } from '../shared/line.ts';
+import { DT, placeRider, type Rider } from '../shared/bike.ts';
+import { DS, sampleAt } from '../shared/line.ts';
 import { clamp, mulberry32, wrapAngle } from '../shared/math.ts';
 import type { Sim } from '../shared/race.ts';
 import { RiderMode } from '../shared/types.ts';
@@ -94,4 +94,102 @@ export class Human {
       boost: who.skill > 0.3 && s.boost > 0.5 && !e.brake && Math.abs(e.err) < 0.1 && e.lip > 1.5,
     };
   }
+}
+
+/** Somebody who takes one line on purpose, a shortcut or the main trail (0). `nerve` is how hard corners are taken, m/s² sideways. */
+export function along(r: Rider, w: World, ground: Sim['ground'], line: number, o: { nerve: number; off: number; hop: boolean; boost: boolean }) {
+  const s = r.s;
+  const v = Math.max(1, s.speed);
+  const A = w.lines[line];
+  const M = w.lines[0];
+  const near = (L: typeof A) => {
+    let bd = 1e12;
+    let b = 0;
+    for (let k = 0; k < L.n; k += 2) {
+      const d = (L.x[k] - s.x) ** 2 + (L.z[k] - s.z) ** 2;
+      if (d < bd) {
+        bd = d;
+        b = k;
+      }
+    }
+    return b * DS;
+  };
+  let L = M;
+  let at = r.t.line === 0 ? r.t.s : near(M);
+  if (line && s.progress > A.from - 30 && s.progress < A.to + 25) {
+    const a = near(A);
+    if (a < A.length - 1 && !(a < 0.6 && r.t.line === 0 && r.t.s < A.from)) {
+      L = A;
+      at = a;
+    }
+  }
+  /** the same way further on, over the fork and the merge */
+  const ahead = (d: number) => {
+    let q = L;
+    let k = at + d;
+    if (L === M && line && at < A.from + 2 && k > A.from) {
+      q = A;
+      k -= A.from;
+    } else if (L === A && line && k > A.length) {
+      q = M;
+      k = A.to + (k - A.length);
+    }
+    return { q, k: Math.min(q.length - 1, k) };
+  };
+  const to = ahead(clamp(v * 0.7, 5, 22));
+  const p = ground.point(to.q.id, to.k, o.off, { x: 0, y: 0, z: 0, yaw: 0 });
+  const err = wrapAngle(Math.atan2(p.x - s.x, p.z - s.z) - s.yaw);
+  let safe = 99;
+  for (let d = 3; d < 8 + v * 1.7; d += 4) {
+    const { q, k } = ahead(d);
+    const c = Math.abs(sampleAt(q, q.curv, k));
+    if (c > 0.006) safe = Math.min(safe, Math.sqrt(o.nerve / c + 10 * Math.max(0, d - 4)));
+  }
+  const jump = L.shapes.find((q) => (q.k === 'table' || q.k === 'gap' || q.k === 'kick') && q.s0 + q.up - at > -0.5);
+  const lip = jump ? (jump.s0 + jump.up - at) / v : 99;
+  Object.assign(r.in, {
+    steer: clamp(-3.2 * err, -1, 1),
+    brake: v > safe + 0.5 ? clamp((v - safe) * 0.35, 0, 1) : 0,
+    throttle: v > safe - 0.3 ? 0 : 1,
+    hop: o.hop && lip < 0.5 && lip > 0.05 && s.mode === RiderMode.RIDE,
+    boost: o.boost && s.boost > 0.4 && Math.abs(err) < 0.08 && safe > v + 6,
+    lean: 0,
+    trick: 0,
+    drift: 0,
+  });
+}
+
+/** Seconds from 45 m before the fork to 40 m after the merge, on the shortcut `alt` or past it on the main trail. Fastest first. */
+export function lineTimes(w: World, alt: number, by: 'shortcut' | 'main', riders: number, newSim: () => Sim): { time: number; falls: number }[] {
+  const A = w.lines[alt];
+  const line = by === 'main' ? 0 : alt;
+  const rnd = mulberry32(line * 7 + 91);
+  const out = [];
+  for (let n = 0; n < riders; n++) {
+    const o = { nerve: 9 + rnd() ** 1.5 * 34, off: (rnd() - 0.5) * 2.4, hop: rnd() < 0.5, boost: rnd() < 0.7 };
+    const sim = newSim();
+    const r = sim.riders[0];
+    r.assist = 0.7;
+    sim.startCountdown(0.01);
+    for (let i = 0; i < 3; i++) sim.step();
+    const s0 = Math.max(5, A.from - 45);
+    const p = sim.ground.point(0, s0, 0, { x: 0, y: 0, z: 0, yaw: 0 });
+    placeRider(r, sim.ground, p.x, p.z, p.yaw, Math.min(w.lines[0].v[Math.round(s0 / DS)] * 1.05, 19));
+    r.t.line = 0;
+    r.t.i = Math.round(s0 / DS);
+    sim.ground.track(p.x, p.z, r.t);
+    r.safeS = r.t.s;
+    r.s.mode = RiderMode.RIDE;
+    r.grace = 0;
+    r.s.boost = 0.7;
+    const t0 = sim.time;
+    let falls = 0;
+    while (r.s.progress < A.to + 40 && sim.time < t0 + 45) {
+      along(r, w, sim.ground, line, o);
+      sim.step();
+      for (const e of sim.takeEvents()) if (e.t === 'crash') falls++;
+    }
+    out.push({ time: sim.time - t0, falls });
+  }
+  return out.sort((a, b) => a.time - b.time);
 }

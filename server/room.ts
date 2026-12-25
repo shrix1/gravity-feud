@@ -73,6 +73,8 @@ interface Saved {
   joined: number;
   raceNo: number;
   race: Race | null;
+  /** of the race that has just ended, for somebody whose connection was away at the finish */
+  results: RaceResult[] | null;
   /** end of the loading wait, of the results screen, or of an empty room's life */
   until: number;
   autoAt: number;
@@ -129,8 +131,8 @@ export class Room extends DurableObject<Env> {
   private armed = 0;
   private listed = '';
   private lastCheck = 0;
-  /** for somebody whose connection was away at the finish */
-  private results: ServerMsg | null = null;
+  private savedAt = 0;
+  private saving: ReturnType<typeof setTimeout> | null = null;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -154,7 +156,7 @@ export class Room extends DurableObject<Env> {
   open(code: string, isPublic: boolean, hint: string): boolean {
     if (this.room) return false;
     this.room = {
-      code, phase: 'lobby', set: { ...DEFAULT_SETTINGS, public: isPublic }, hint, host: -1, seats: [], joined: 0, raceNo: 0, race: null,
+      code, phase: 'lobby', set: { ...DEFAULT_SETTINGS, public: isPublic }, hint, host: -1, seats: [], joined: 0, raceNo: 0, race: null, results: null,
       until: Date.now() + this.T.unused, autoAt: 0,
     };
     this.changed();
@@ -321,14 +323,13 @@ export class Room extends DurableObject<Env> {
     const racing = !!race && (r.phase === 'loading' || r.phase === 'countdown' || r.phase === 'racing') && race.riders.some((q) => q.player === s.slot);
     this.send(ws, { t: 'welcome', seat: s.slot, token: s.token, now, room: this.wire(), race: racing ? this.wireRace(race) : null, back });
     if (back && racing) {
-      if (m.race === race.n) this.giveBack(s.slot, false);
-      else {
-        // a freshly loaded page: somebody else rides until its game has loaded
-        race.loaded = race.loaded.filter((q) => q !== s.slot);
-        if (r.phase !== 'loading') this.replace(s.slot);
-      }
+      if (m.race !== race.n) race.loaded = race.loaded.filter((q) => q !== s.slot);
+      // before the start everybody has the own bike; later somebody else rides until a freshly loaded page has its game ready
+      if (m.race === race.n || r.phase === 'loading') this.giveBack(s.slot, false);
+      else this.replace(s.slot);
     }
-    if (back && r.phase === 'results' && this.results && race?.riders.some((q) => q.player === s.slot)) this.send(ws, this.results);
+    // the seat may have been given up in the meantime, so everybody gets them: a page that was not in this race ignores them
+    if (r.phase === 'results' && race && r.results) this.send(ws, { t: 'results', n: race.n, list: r.results });
     this.changed(back ? `${s.look.name} is back` : r.seats.length > 1 ? `${s.look.name} joined` : undefined);
   }
 
@@ -380,11 +381,15 @@ export class Room extends DurableObject<Env> {
     const now = Date.now();
     const h = r.seats.length ? this.fixHost() : undefined;
     const here = r.seats.filter((s) => !s.lostAt);
-    const auto = r.phase === 'lobby' && r.set.public && here.length > 0 && here.every((s) => s.ready);
+    const all = here.every((s) => s.ready);
+    // strangers cannot wake a host who has walked away: when only the host is missing it takes longer, but it starts
+    const auto = r.phase === 'lobby' && r.set.public && here.length > 0 && (all || (here.length > 1 && here.every((s) => s.ready || s.slot === r.host)));
     let n = note && h ? `${note}. ${h}` : (note ?? h);
-    if (auto && !r.autoAt) {
-      r.autoAt = now + this.T.autoStart;
-      n = n ? `${n}. Everybody is ready` : 'Everybody is ready';
+    const wait = this.T.autoStart * (all ? 1 : 3);
+    if (auto && (!r.autoAt || r.autoAt > now + wait)) {
+      r.autoAt = now + wait;
+      const why = all ? 'Everybody is ready' : `The race starts in ${Math.round(wait / 1000)} seconds, with or without the host`;
+      n = n ? `${n}. ${why}` : why;
     } else if (!auto) r.autoAt = 0;
     if (!r.seats.length && r.joined > 0) return this.destroy();
     if (r.phase === 'loading' && this.allLoaded()) return this.go(now);
@@ -393,7 +398,17 @@ export class Room extends DurableObject<Env> {
     this.list();
     this.arm();
   }
+  /** Every write counts against the day's allowance: somebody who flips a switch without end causes one a second, not forty. */
   private save() {
+    const wait = this.savedAt + 1000 - Date.now();
+    if (wait > 0) {
+      this.saving ??= setTimeout(() => {
+        this.saving = null;
+        if (this.room) this.save();
+      }, wait);
+      return;
+    }
+    this.savedAt = Date.now();
     this.ctx.storage.kv.put('room', this.room);
   }
   private list() {
@@ -494,7 +509,7 @@ export class Room extends DurableObject<Env> {
     if (r.phase === 'loading' && race && (now >= r.until || this.allLoaded())) return this.go(now);
     if (r.phase === 'results' && now >= r.until) {
       r.phase = 'lobby';
-      r.race = null;
+      r.race = r.results = null;
       r.until = 0;
       this.live = [];
       dirty = true;
@@ -600,12 +615,11 @@ export class Room extends DurableObject<Env> {
       return { id, q, time: est, progress: l.progress };
     });
     list.sort((a, b) => (a.time && b.time ? a.time - b.time : a.time ? -1 : b.time ? 1 : b.progress - a.progress));
-    const results: RaceResult[] = list.map(({ id, q, time }, i) => ({
+    r.results = list.map(({ id, q, time }, i) => ({
       id, name: q.look.name, human: q.kind === 'human', time: time / 1000, place: i + 1, score: q.score, bestTrick: q.bestTrick,
       knockdowns: q.knockdowns, crashes: q.crashes, topSpeed: q.topSpeed, biggestAir: q.biggestAir,
     }));
-    this.results = { t: 'results', n: race.n, list: results };
-    this.toRacers(JSON.stringify(this.results));
+    this.toRacers(JSON.stringify({ t: 'results', n: race.n, list: r.results } satisfies ServerMsg));
     r.phase = 'results';
     r.until = now + this.T.results;
     this.stop();
@@ -696,6 +710,11 @@ export class Room extends DurableObject<Env> {
           this.save();
           if (this.allLoaded()) this.go(now);
         } else {
+          // nobody was ready at the start: only now is it known how long the course is
+          if (!race.len && m.len) {
+            race.len = m.len;
+            race.floor = Math.max(m.floor, (m.len / 40) * 1000);
+          }
           this.save();
           this.giveBack(s.slot, true);
         }

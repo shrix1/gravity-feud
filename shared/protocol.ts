@@ -447,6 +447,8 @@ export function cleanEvent(v: unknown): GameEvent | null {
       return typeof v.on === 'boolean' ? { t: 'boost', id, on: v.on } : null;
     case 'pickup':
       return oneOf(v.kind, PICKUP) ? { t: 'pickup', id, kind: v.kind } : null;
+    case 'smash':
+      return isInt(v.n, 0, 255) ? { t: 'smash', id, n: v.n } : null;
     case 'checkpoint':
       return isInt(v.index, 0, 255) && isNum(v.time, 0, 3600) ? { t: 'checkpoint', id, index: v.index, time: v.time } : null;
     case 'finish':

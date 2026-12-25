@@ -181,6 +181,8 @@ export class NetClient implements NetApi {
   private lastSend = 0;
   private lastTime = -Infinity;
   private heard = 0;
+  /** when the oldest question that is still without an answer went out */
+  private asked = 0;
   private nextPing = 0;
   private beat = 0;
   private timer: ReturnType<typeof setInterval> | null = null;
@@ -223,30 +225,35 @@ export class NetClient implements NetApi {
   }
 
   // ------------------------------------------------------------------ NetApi, for the menus
+  /** counts the attempts to get into a room: one that was called off or overtaken must not touch the connection any more */
+  private turn = 0;
   async create(opts: { public: boolean }): Promise<RoomView> {
-    return this.enter(await this.ask('/api/rooms', { public: opts.public }));
+    const my = ++this.turn;
+    return this.enter(await this.ask('/api/rooms', { public: opts.public }), my);
   }
 
   async join(code: string): Promise<RoomView> {
     const c = cleanCode(code);
     if (!c) throw new Error(MESSAGES.code);
-    return this.enter(c);
+    return this.enter(c, ++this.turn);
   }
 
   async quickMatch(): Promise<RoomView> {
     const avoid: string[] = [];
+    const my = ++this.turn;
     for (;;) {
       const code = await this.ask('/api/quick', { avoid });
       try {
-        return await this.enter(code);
+        return await this.enter(code, my);
       } catch (e) {
         // somebody was quicker: try the next room
-        if (avoid.push(code) >= 3) throw e;
+        if (my !== this.turn || avoid.push(code) >= 3) throw e;
       }
     }
   }
 
   leave() {
+    this.turn++;
     const had = this.room !== null;
     this.post({ t: 'bye' });
     this.reset('left');
@@ -442,7 +449,8 @@ export class NetClient implements NetApi {
     return code;
   }
 
-  private async enter(code: string): Promise<RoomView> {
+  private async enter(code: string, my: number): Promise<RoomView> {
+    if (my !== this.turn) throw new Error('Called off');
     if (this.room || this.ws) {
       this.post({ t: 'bye' });
       this.reset('left');
@@ -452,7 +460,7 @@ export class NetClient implements NetApi {
     try {
       await this.open();
     } catch (e) {
-      this.reset('');
+      if (my === this.turn) this.reset('');
       throw e;
     }
     return this.room!;
@@ -507,6 +515,8 @@ export class NetClient implements NetApi {
     this.heard = performance.now();
     this.nextPing = 0;
     this.beat = 0;
+    // a finish told to a dead line was heard by nobody: all tries start again
+    for (const u of this.unconfirmed.values()) u.tries = u.next = 0;
     this.burst();
     if (this.timer) clearInterval(this.timer);
     this.timer = setInterval(() => this.tend(), 1000);
@@ -585,19 +595,23 @@ export class NetClient implements NetApi {
     const now = performance.now();
     const p = this.room?.phase;
     const busy = p === 'countdown' || p === 'racing' || p === 'loading';
+    const answered = this.heard >= this.asked;
     if (this.race && busy) {
       if (now > this.nextPing) {
         this.nextPing = now + 5000;
+        if (answered) this.asked = now;
         this.pingOnce();
       }
       this.beat = 0;
     } else if (!this.beat) this.beat = now + 20000;
     else if (now > this.beat) {
       this.beat = now + 20000;
+      if (answered) this.asked = now;
       // answered without waking the room
       this.raw(HEARTBEAT);
     }
-    if (now - this.heard > (this.race && busy ? 7000 : 30000)) {
+    // a hidden tab gets here once a minute: silence alone means nothing there, a question without an answer does
+    if (now - this.heard > (this.race && busy ? 7000 : 30000) && this.asked > this.heard && now - this.asked > 2000) {
       const ws = this.ws!;
       ws.onmessage = ws.onclose = null;
       ws.close();
@@ -688,7 +702,10 @@ export class NetClient implements NetApi {
         this.clock.loose = r?.goAt == null;
         return this.clock.add(m.c, m.s);
       case 'room':
-        return this.setRoom(m.room, m.note);
+        this.setRoom(m.room, m.note);
+        // the others are back in the lobby and nobody has told this page how its race ended
+        if (this.race && m.room.phase === 'lobby') this.drop('The race is over.');
+        return;
       case 'race':
         this.burst();
         return this.begin(m.race, false);

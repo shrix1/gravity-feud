@@ -94,13 +94,13 @@ export const rustback: TrackDef = {
   ],
   alts: [
     {
-      name: 'staircase', from: 'wash+10', to: 'wash end+30', w: 6.5, zone: 'canyon', surf: Surf.ROCK, rough: 0.5, appeal: 0.45,
-      pts: [{ t: 0.3, off: -5 }, { t: 0.6, off: 4 }],
-      f: [{ k: 'drop', at: 26, h: 2, run: 8 }, { k: 'drop', at: 52, h: 2.4, run: 9 }, { k: 'drop', at: 84, h: 2.2, run: 9 }, { k: 'pickup', at: 68, kind: 'points', off: 0 }],
+      name: 'staircase', from: 'the slot+185', to: 'run-in-2', w: 7.5, zone: 'canyon', surf: Surf.DIRT, rough: 0.2, appeal: 0.45,
+      pts: [{ t: 0.3, off: -1.5 }, { t: 0.6, off: 1.2 }],
+      f: [{ k: 'drop', at: 40, h: 1.6, run: 10 }, { k: 'pickup', at: 92, kind: 'rush', off: 0 }, { k: 'drop', at: 128, h: 1.8, run: 12 }, { k: 'pickup', at: 188, kind: 'rush', off: 0 }],
     },
     {
-      name: 'free fall', from: 'ledges+14', to: 'mid ledge+48', w: 6, zone: 'cliff', surf: Surf.ROCK, rough: 0.4, gully: 0.8, appeal: 0.38,
-      pts: [{ t: 0.4, off: -3 }, { t: 0.72, off: 2 }],
+      name: 'free fall', from: 'ledges+40', to: 'pin 2+20', w: 7, zone: 'cliff', surf: Surf.ROCK, rough: 0.3, gully: 0.8, appeal: 0.38,
+      pts: [{ t: 0.4, off: -1.5 }, { t: 0.72, off: 1 }],
       f: [{ k: 'drop', at: 20, h: 4, run: 13 }, { k: 'pickup', at: 38, kind: 'rush', off: 0 }],
     },
   ],
