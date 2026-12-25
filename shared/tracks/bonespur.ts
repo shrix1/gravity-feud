@@ -82,8 +82,8 @@ export const bonespur: TrackDef = {
   alts: [
     {
       name: 'fall line', from: 'first bowl+35', to: 'second bowl+152', w: 7, zone: 'canyon', surf: Surf.ROCK, rough: 0.3, gully: 0.6, appeal: 0.4,
-      pts: [{ t: 0.3, off: 5 }, { t: 0.65, off: -3 }],
-      f: [{ k: 'drop', at: 30, h: 2, run: 12 }, { k: 'pickup', at: 70, kind: 'rush', off: 0 }],
+      pts: [{ t: 0.3, off: 2 }, { t: 0.65, off: -1 }],
+      f: [{ k: 'drop', at: 56, h: 2, run: 12 }, { k: 'pickup', at: 92, kind: 'rush', off: 0 }],
     },
     {
       name: 'below the ledge', from: 'ledge+6', to: 'last corner+8', w: 7.5, zone: 'cliff', surf: Surf.GRAVEL, rough: 0.2, appeal: 0.36,
