@@ -457,6 +457,8 @@ export class InputManager {
       return;
     }
     m['capture'] = s.btn.some((v) => v > 0.6) ? 1 : 0;
+    // riding counts as using it as well: the triggers are no menu buttons
+    if (m['capture'] || Math.abs(lx) > 0.6 || Math.abs(ly) > 0.6) this.lastDevice = d;
     for (const k in held) {
       const key = k as MenuPress['key'];
       if (!held[key]) {
