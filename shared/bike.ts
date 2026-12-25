@@ -771,9 +771,11 @@ function stepAir(r: Rider, g: Ground, steerIn: number, lean: number, dt: number)
       s.pitchRate += ((goal - s.pitch) * 62 - s.pitchRate * 13) * dt;
     }
   } else {
-    const ctl = -lean * 10.5;
-    const kp = (3 + 21 * r.assist) * (1 - 0.8 * Math.abs(lean));
-    s.pitchRate += (ctl + kp * (restPitch - s.pitch) - (3.2 + 2.6 * r.assist) * s.pitchRate) * dt;
+    // without the landing help the weight tips the bike as far as you like, over the nose too; with it, the bike follows the stick
+    // only so far, and less towards the ground: who just keeps the stick forward misses the perfect landing, nothing worse
+    const free = -lean * 10.5 + (3 + 21 * r.assist) * (1 - 0.8 * Math.abs(lean)) * (restPitch - s.pitch);
+    const helped = (3 + 21 * r.assist) * (restPitch - lean * (0.55 - 0.25 * near) - s.pitch);
+    s.pitchRate += (lerp(free, helped, clamp01(r.assist / 0.4)) - (3.2 + 2.6 * r.assist) * s.pitchRate) * dt;
   }
   s.flipAcc += s.pitchRate * dt;
 

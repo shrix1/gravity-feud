@@ -178,8 +178,10 @@ interface Memory {
   menu: Record<string, number>;
   camWas: boolean;
   kSteer: number;
+  /** the up or down key that was already held when the wheels left the ground: that one still pedals or brakes */
+  vHeld: number;
 }
-const newMemory = (): Memory => ({ pedalUp: -9, pedalWas: false, dash: false, leftT: -9, rightT: -9, dirWas: 0, slideTap: 0, held: 0, airWas: false, menu: {}, camWas: false, kSteer: 0 });
+const newMemory = (): Memory => ({ pedalUp: -9, pedalWas: false, dash: false, leftT: -9, rightT: -9, dirWas: 0, slideTap: 0, held: 0, airWas: false, menu: {}, camWas: false, kSteer: 0, vHeld: 0 });
 
 export interface PlayerExtras {
   lookBack: boolean;
@@ -371,7 +373,11 @@ export class InputManager {
     m.kSteer += (dir - m.kSteer) * (1 - Math.exp(-this.dt * (dir === 0 ? 26 : 10.5)));
     if (Math.abs(m.kSteer) < 0.02) m.kSteer = 0;
     add(out, 'steer', m.kSteer);
-    if (air) add(out, 'lean', v);
+    // only a direction pressed in the air shifts the weight
+    if (!air) m.vHeld = v;
+    else if (v !== m.vHeld) m.vHeld = 0;
+    const fresh = m.vHeld === 0 ? v : 0;
+    if (air) add(out, 'lean', fresh);
     out.throttle = Math.max(out.throttle, on('pedal') ? 1 : 0);
     out.brake = Math.max(out.brake, on('brake') ? 1 : 0);
     out.hop ||= on('hop');
@@ -386,7 +392,7 @@ export class InputManager {
     m.camWas = cam;
     ex.pause ||= on('pause');
     if (!air) return;
-    if (on('flip') || (on('hop') && (dir !== 0 || v !== 0))) {
+    if (on('flip') || (on('hop') && (dir !== 0 || fresh !== 0))) {
       if (v !== 0) out.trick = v < 0 ? Trick.BACKFLIP : Trick.FRONTFLIP;
       else if (dir !== 0) out.trick = Trick.SPIN_360;
     } else if (on('pose')) {

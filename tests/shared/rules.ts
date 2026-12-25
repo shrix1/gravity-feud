@@ -8,6 +8,8 @@ import { Sim } from '../../shared/race.ts';
 import { TRACKS } from '../../shared/tracks/index.ts';
 import { RiderMode, Trick, Weapon } from '../../shared/types.ts';
 import { buildWorld, type World } from '../../shared/world.ts';
+import { defaultControls, InputManager } from '../../src/input/input.ts';
+import { Human, PEOPLE } from '../../tools/human.ts';
 
 /** Every rule for one mountain. One test file per mountain calls this, so that they run side by side. */
 export function rules(id: string) {
@@ -138,6 +140,60 @@ describe(`${id}: racing`, () => {
     expect([RiderMode.RIDE, RiderMode.AIR]).toContain(r.mode);
     expect(r.speed).toBeGreaterThan(3);
   }, 20000);
+});
+
+/** Things everybody does on the first evening. The game's own input code turns the keys and the stick into riding. */
+describe(`${id}: habits of new players`, () => {
+  const down = (habit: 'W' | 'stick') => {
+    const on: Record<string, (e: unknown) => void> = {};
+    const input = new InputManager(defaultControls(), { addEventListener: (n: string, f: (e: unknown) => void) => (on[n] = f) } as never);
+    const pad = { id: 'Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 0b13)', index: 0, connected: true, mapping: 'standard', timestamp: 0, axes: [0, 0, 0, 0], buttons: Array.from({ length: 18 }, () => ({ pressed: false, touched: false, value: 0 })) };
+    input.source = () => (habit === 'stick' ? [pad as never] : []);
+    const press = (b: number, v: boolean) => Object.assign(pad.buttons[b], { value: v ? 1 : 0, pressed: v });
+    const held = new Set<string>();
+    const key = (code: string, v: boolean) => {
+      if (v === held.has(code)) return;
+      if (v) held.add(code);
+      else held.delete(code);
+      on[v ? 'keydown' : 'keyup']({ code, repeat: false, target: null, preventDefault() {} });
+    };
+    const s = race({ riders: [...Array(7).fill('bot'), 'human'], difficulty: 1, seed: 3 });
+    const r = s.riders[7];
+    r.assist = 0.7;
+    const who = new Human(habit === 'W' ? PEOPLE.regularKeys : PEOPLE.regularPad, 3);
+    let falls = 0;
+    s.startCountdown(1);
+    for (let f = 0; f < 240 * 60 && r.s.finishTime === 0; f++) {
+      if (s.phase === 'race') {
+        const q = who.think(r, w, s.ground);
+        key('KeyA', q.key < 0);
+        key('KeyD', q.key > 0);
+        key('KeyS', q.brake);
+        key('KeyW', !q.brake);
+        key('Space', q.hop);
+        // forward and to the side at once: the stick is at the rim
+        pad.axes[0] = q.steer * 0.95;
+        pad.axes[1] = -Math.sqrt(1 - pad.axes[0] ** 2);
+        press(7, !q.brake);
+        press(6, q.brake);
+        press(0, q.hop);
+      }
+      input.poll(f / 60);
+      input.takeMenu();
+      input.read(habit === 'W' ? 'kb1' : 'pad:0', r.in, r.s.mode === RiderMode.AIR, true);
+      s.step();
+      s.step();
+      for (const e of s.takeEvents()) if (e.t === 'crash' && e.id === 7) falls++;
+    }
+    return { time: r.s.finishTime, falls };
+  };
+  for (const [habit, text] of [['W', 'never letting go of W'], ['stick', 'keeping the stick pushed forward']] as const)
+    it(`${text} gets you down without a pile of falls`, () => {
+      const { time, falls } = down(habit);
+      expect(time, `after ${falls} falls`).toBeGreaterThan(75);
+      expect(time).toBeLessThan(215);
+      expect(falls).toBeLessThanOrEqual(4);
+    }, 30000);
 });
 
 describe(`${id}: obstacles`, () => {
