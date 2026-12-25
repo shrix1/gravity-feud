@@ -121,6 +121,8 @@ function farLand(w: World): GroundMaps['far'] {
       const rough = 28 * fbm2(x / 290, z / 290, 2, seed + 1) * smoothstep(0, 220, d);
       const roll = fbm2(x / 500, z / 500, 3, seed + 2);
       let valley = floor + 18 * roll * smoothstep(60, 700, d);
+      // the coast ranges are one wooded hill behind the other, not a plain
+      if (biome === 'evergreen') valley += 150 * smoothstep(350, 1500, d) * Math.pow(Math.max(0, fbm2(x / 1150, z / 1150, 3, seed + 21) + 0.42), 1.25);
       // where the course has cut deeper than the valley, the land comes down to meet it instead of ending in a wall
       valley -= Math.max(0, valley - (edge - 4)) * (1 - smoothstep(0, 760, d));
       // rounded where the slope meets the floor

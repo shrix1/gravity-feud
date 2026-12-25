@@ -57,7 +57,7 @@ export const LOOKS: Record<string, BiomeLook> = {
       { tint: [0.52, 0.52, 0.53], sat: 0.6 }, // gravel
       { tint: [0.9, 0.86, 0.84], sat: 0.8 }, // forest soil
     ],
-    far: { low: 0x16211a, mid: 0x26331f, rock: 0x6d6a66, snow: 0xe9eef5, snowLine: 1050, treeLine: 760 },
+    far: { low: 0x1c2b1f, mid: 0x334a2b, rock: 0x6d6a66, snow: 0xe9eef5, snowLine: 1050, treeLine: 760, hay: 0x6f7d44, crowns: 1.15 },
     dirt: 0x4a3a2b,
     moss: 0.55,
   },
