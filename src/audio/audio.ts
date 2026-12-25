@@ -198,9 +198,16 @@ export class GameAudio {
         step(name);
       }),
     );
-    void menu.then(async () => {
+    this.others = async () => {
+      this.others = null;
+      await menu;
       for (const n of ['race_dnb', 'race_punk', 'race_break', 'results'] as const) await song(n);
-    });
+    };
+  }
+  private others: (() => Promise<void>) | null = null;
+  /** The songs of the races, one after the other. Call it once the first picture is up, so that they do not hold it back. */
+  more() {
+    void this.others?.();
   }
 
   setVolumes(v: { master: number; sfx: number; music: number; ambience: number }): void {

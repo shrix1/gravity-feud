@@ -129,7 +129,7 @@ export class Game implements GameApi {
     this.addView();
     for (const ev of ['pointerdown', 'keydown', 'touchend']) window.addEventListener(ev, () => void this.audio.unlock(), { passive: true });
     this.audio.setScreenSides?.([0, 0]);
-    void this.audio.preload(`${this.base}assets/audio/`).catch(() => {});
+    const sounds = this.audio.preload(`${this.base}assets/audio/`).catch(() => {});
     this.applyAudio();
     addEventListener('resize', () => this.resize());
     document.addEventListener('visibilitychange', () => {
@@ -143,6 +143,8 @@ export class Game implements GameApi {
     this.last = performance.now();
     this.ui.title();
     this.audio.music('menu');
+    // the songs of the races can take their time
+    void sounds.then(() => this.audio.more());
     this.gfx.renderer.setAnimationLoop((t: number) => this.frame(t));
     // reloaded in the middle of an online race: go back to it
     const open = this.net.unfinished;
