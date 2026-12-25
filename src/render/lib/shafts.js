@@ -26,12 +26,33 @@ export function cascadedShafts( { depth, camera, cascades, light, steps = 24, ma
       sum.addAssign( lit.mul( trans ).mul( a ) ); full.addAssign( trans.mul( a ) ); trans.mulAssign( exp( a.negate() ) );
     } );
     const g = anisotropy, phase = g.mul( g ).oneMinus().div( g.mul( g ).add( 1 ).sub( g.mul( 2 ).mul( dot( ray, sunDir ) ) ).pow( 1.5 ) ).mul( .0796 );
-    // Beams are only worth showing where something breaks the light. Air that is lit all the way is just haze, which the
-    // materials already have; adding it here as well would bleach the sky.
-    const share = sum.div( full.max( 1e-5 ) ), beams = float( 1 ).sub( smoothstep( .7, .97, share ).mul( .9 ) );
-    return vec4( sum.mul( phase ).mul( beams ), trans, 0, 1 ); // r: in-scattered sun, g: transmittance
+    return vec4( sum.mul( phase ), trans, full.mul( phase ), 1 ); // r: sunlight scattered towards us, g: transmittance, b: r if nothing stood in the way
   } );
-  const node = rtt( march(), null, null, { resolutionScale, depthBuffer: false } ); node.name = 'sunShafts';
-  return { node, density, anisotropy, falloff };
+  const raw = rtt( march(), null, null, { resolutionScale, depthBuffer: false } ); raw.name = 'sunShafts';
+  // Few steps make noise. Neighbours at the same distance see the same air: average them.
+  const metres = at => getViewPosition( at, projectionDepth( depth.sample( at ).r, near, far ), projInv ).z.negate();
+  const node = rtt( Fn( () => {
+    const at = uv(), px = vec2( 1 ).div( screenSize ).toVar(), z0 = metres( at ).toVar(), all = raw.sample( at ).toVar(), w = float( 1 ).toVar();
+    for ( let y = - 1; y <= 1; y ++ ) for ( let x = - 1; x <= 1; x ++ ) if ( x || y ) {
+      const q = at.add( px.mul( vec2( x, y ) ) ).toVar(), k = smoothstep( .16, .03, metres( q ).sub( z0 ).abs().div( z0 ) ).toVar();
+      all.addAssign( raw.sample( q ).mul( k ) ); w.addAssign( k );
+    }
+    return all.div( w );
+  } )(), null, null, { resolutionScale, depthBuffer: false } ); node.name = 'sunShaftsClean';
+  // How much of the light gets through around here, over a wide area. Beams are what is brighter than that.
+  const small = rtt( Fn( () => {
+    const at = uv(), px = vec2( 1 ).div( screenSize ).toVar(), all = vec4( 0 ).toVar();
+    for ( let y = 0; y < 4; y ++ ) for ( let x = 0; x < 4; x ++ ) all.addAssign( node.sample( at.add( px.mul( vec2( ( x - 1.5 ) / 4, ( y - 1.5 ) / 4 ) ) ) ) );
+    return all.div( 16 );
+  } )(), null, null, { resolutionScale: 1 / 16, depthBuffer: false } ); small.name = 'sunShaftsSmall';
+  const wide = rtt( Fn( () => {
+    const at = uv(), all = vec4( 0 ).toVar(); let w = 0;
+    for ( let y = - 3; y <= 3; y ++ ) for ( let x = - 3; x <= 3; x ++ ) { const k = Math.exp( - ( x * x + y * y ) / 5 ); w += k; all.addAssign( small.sample( at.add( vec2( x * .036, y * .056 ) ).clamp( .004, .996 ) ).mul( k ) ); }
+    return all.div( w );
+  } )(), null, null, { resolutionScale: 1 / 16, depthBuffer: false } ); wide.name = 'sunShaftsWide';
+  // Air that is lit all the way is plain haze, which the materials already have. In the woods some glow stays between the trees.
+  const share = wide.r.div( wide.b.max( 1e-5 ) ).clamp( 0, 1 ), usual = node.b.mul( share );
+  const glow = usual.mul( float( 1 ).sub( smoothstep( .35, .92, share ) ) ), beam = node.r.sub( usual );
+  return { node, raw, small, wide, light: glow.add( beam.max( 0 ) ), dark: beam.min( 0 ).negate(), density, anisotropy, falloff };
 }
-import { vec2 } from 'three/tsl'; const T_FLIP = vec2( 1, - 1 ), T_OFF = vec2( 0, 1 );
+import { vec2, screenSize } from 'three/tsl'; const T_FLIP = vec2( 1, - 1 ), T_OFF = vec2( 0, 1 );

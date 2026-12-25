@@ -5,7 +5,7 @@
 import * as THREE from 'three/webgpu';
 import type { GroundMaps } from '../../shared/maps.ts';
 import type { World } from '../../shared/world.ts';
-import { falloff, type N, rgb, T } from './tsl.ts';
+import { falloff, matte, type N, rgb, T } from './tsl.ts';
 
 const Q = 32;
 /** the layer that is projected from three sides */
@@ -159,6 +159,7 @@ export class Terrain {
     const gRough = T.property('float', 'gRough');
     const gAo = T.property('float', 'gAo');
     const gNormal = T.property('vec3', 'gNormal');
+    const gShine = T.property('float', 'gShine');
 
     const shade = T.Fn(() => {
       const p = T.positionWorld.toVar();
@@ -193,7 +194,7 @@ export class Terrain {
         off.mul(grass.oneMinus()).mul(moss.mul(0.8).oneMinus()).add(shoulder.mul(0.25)), // 1 needles
         off.mul(grass.oneMinus()).mul(moss), // 2 mossy ground
         wet.mul(1.4).add(trail.mul(T.smoothstep(0.35, 0.8, n0.add(canopy.mul(0.55)).add(shape.a.sub(0.5).mul(2.2)))).mul(0.85)), // 3 mud
-        rock.mul(3).mul(trail.mul(0.55).oneMinus()), // 4 mossy rock
+        rock.mul(3).mul(trail.mul(0.94).oneMinus()), // 4 mossy rock; what people have built and ride on is earth, however steep
         off.mul(grass).mul(1.05), // 5 grass
         trail.mul(stony).add(shoulder.mul(T.smoothstep(0.1, 0.6, n1)).mul(0.6)), // 6 gravel
         trail.mul(soil).mul(0.75).add(shoulder.mul(canopy).mul(0.7)).add(this.snow ? T.float(0) : cv.a.mul(off).mul(1.1)), // 7 dark soil
@@ -337,20 +338,29 @@ export class Terrain {
       const fade = falloff(8, 70, dist).mul(0.55).add(0.75).mul(worn.mul(0.35).oneMinus());
       const t = nrm.mul(2).sub(1).mul(fade).mul(pud.oneMinus()).mul(stoneK.mul(0.6).oneMinus()).add(T.vec2(rutN.x, rutN.y.negate())).add(T.vec2(stoneT.x, stoneT.y.negate())).toVar();
       const bump = T.float(1).toVar();
+      gShine.assign(T.mix(T.mix(T.float(0.12), T.float(0.3), trail.max(rock)), T.float(1), T.smoothstep(0.45, 0.85, damp.max(wet)).mul(0.6).max(pud)));
       if (this.snow) {
         // lies on flat ground, thins out on steep faces, trodden and dirty where people ride
         const lie = cv.a.add(best.oneMinus().mul(0.25)).sub(0.12);
         const sn = T.smoothstep(0.3, 0.58, lie.add(n1.mul(0.14)).add(n2.mul(0.05))).mul(falloff(0.2, 0.42, slope)).toVar();
         const trod = trail.mul(T.smoothstep(-0.2, 0.5, n2.add(n1.mul(0.6)).add(worn.mul(0.5)))).toVar();
-        const white = T.mix(rgb(0xd3dae4), rgb(0xa9afb6), trod.mul(0.75)).mul(T.float(1).add(big.mul(0.05)));
+        // what the camera is set for: bright, but never so bright that the drifts disappear
+        const white = T.mix(rgb(0xacb6c4), rgb(0x888d95), trod.mul(0.75)).mul(T.float(1).add(big.mul(0.06)));
         col.assign(T.mix(col, white, sn.mul(trail.mul(0.16).oneMinus())));
-        rough.assign(T.mix(rough, T.mix(T.float(0.52), T.float(0.72), trod), sn));
+        rough.assign(T.mix(rough, T.mix(T.float(0.86), T.float(0.9), trod), sn));
         bump.assign(sn.mul(T.mix(T.float(0.8), T.float(0.45), trod)).oneMinus());
-        // wind ripples, and grains that catch the sun
-        const ripple = T.mx_noise_float(T.vec2(xz.x.mul(1.1).add(xz.y.mul(0.4)), xz.y.mul(0.35))).mul(0.12).mul(sn);
+        // drifts and ripples the wind has carved, and grains that catch the sun
+        const drift = (q: N) => T.mx_noise_float(T.vec2(q.x.mul(0.42).add(q.y.mul(0.16)), q.y.mul(0.13))).mul(0.62).add(T.mx_noise_float(T.vec2(q.x.mul(1.7).add(q.y.mul(0.5)), q.y.mul(0.5)).add(9)).mul(0.2));
+        const d0 = drift(xz).toVar();
+        const lift = sn.mul(falloff(40, 260, dist).mul(0.8).add(0.2)).mul(trod.mul(0.45).oneMinus());
+        t.addAssign(T.vec2(drift(xz.add(T.vec2(0.28, 0))).sub(d0), drift(xz.add(T.vec2(0, 0.28))).sub(d0).negate()).mul(1.7).mul(lift));
+        const ripple = T.mx_noise_float(T.vec2(xz.x.mul(6.5).add(xz.y.mul(1.9)), xz.y.mul(1.6))).mul(0.13).mul(lift).mul(falloff(6, 26, dist));
         t.addAssign(T.vec2(ripple, ripple.mul(0.3)));
+        // hollows gather blue shade, crests are swept clean
+        col.mulAssign(T.mix(T.vec3(1), T.vec3(0.8, 0.87, 0.97), T.smoothstep(0.1, -0.4, d0).mul(sn).mul(0.75)));
         const spark = T.smoothstep(0.93, 0.99, T.mx_cell_noise_float(xz.mul(95))).mul(falloff(3, 14, dist)).mul(sn);
-        rough.subAssign(spark.mul(0.4));
+        rough.subAssign(spark.mul(0.6));
+        gShine.assign(T.mix(gShine, T.float(0.4).add(spark.mul(2)), sn));
       }
       if (this.farLook) {
         // seen from the summit, the lower course has to belong to the same valley as everything around it
@@ -359,6 +369,7 @@ export class Terrain {
           const q = farColour(L, this.farLook!, p, nor);
           col.assign(T.mix(col, q.colour, k));
           rough.assign(T.mix(rough, 0.95, k));
+          gShine.assign(T.mix(gShine, 0.12, k));
         });
       }
       gNormal.assign(T.vec3(nor.x.add(t.x.mul(bump)), nor.y, nor.z.sub(t.y.mul(bump))).normalize());
@@ -367,6 +378,7 @@ export class Terrain {
       return col;
     });
     m.colorNode = shade();
+    matte(m, gShine);
     m.roughnessNode = gRough;
     m.aoNode = gAo;
     m.normalNode = T.cameraViewMatrix.transformDirection(gNormal);
@@ -402,6 +414,7 @@ export class Terrain {
     g.setIndex(all);
     g.computeVertexNormals();
     const m = new THREE.MeshStandardNodeMaterial({ metalness: 0, roughness: 0.95 });
+    matte(m, T.float(0.12));
     const gN = T.property('vec3', 'farNormal');
     m.colorNode = T.Fn(() => {
       const p = T.positionWorld.toVar();

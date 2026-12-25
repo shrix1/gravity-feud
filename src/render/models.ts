@@ -72,13 +72,15 @@ export class Models {
     return { bikes: this.bikes, bodies: this.riders, real: this.real, meta: this.meta };
   }
   private moss = 0;
+  private stone: number | undefined;
   /** where the number sits on the jersey, in texture coordinates from the top left (docs/RIDER.md) */
   private meta: { back?: [number, number, number, number] } = { back: [0.4147, 0.7729, 0.5204, 0.8706] };
   private real = { bike: false, rider: false };
 
   /** Stones, trees and plants for a world, into the foliage system. */
-  async scatter(w: World, f: Foliage, moss: number) {
+  async scatter(w: World, f: Foliage, moss: number, stone?: number) {
     this.moss = moss;
+    this.stone = stone;
     const biome = w.def.biome;
     const [rocks, plants] = await Promise.all(['rocks', 'plants'].map(async (n) => ((await exists(`${this.base}assets/${n}.json`)) ? ((await fetch(`${this.base}assets/${n}.json`)).json() as Promise<ItemInfo[]>) : [])));
     const base = (i: ItemInfo) => i.id.replace(/_\d+$/, '');
@@ -170,7 +172,7 @@ export class Models {
     const own: Record<string, PartMaterial> = {};
     if (k.tex) {
       const [map, normalMap, orm] = await Promise.all([this.texture(k.tex.color, true), k.tex.normal ? this.texture(k.tex.normal, false) : null, k.tex.orm ? this.texture(k.tex.orm, false) : null]);
-      own.rock = { kind: 'rock', map, normalMap, orm, moss: this.moss };
+      own.rock = { kind: 'rock', map, normalMap, orm, moss: this.moss, stone: this.stone };
     }
     const t = k.textures;
     const [leafMap, leafNormal, barkMap, barkNormal, barkOrm] = await Promise.all([

@@ -509,12 +509,14 @@ export function buildAlt(id: number, a: AltLine, M: Line, from: number, to: numb
   return L;
 }
 
-/** lateral mask of features that do not span the trail; d is + to the left */
-function sideMask(side: FeatureSide, d: number, hw: number): number {
+/** lateral mask of features that do not span the trail; d is + to the left. The higher the ramp, the wider its shoulders. */
+function sideMask(side: FeatureSide, d: number, hw: number, h: number): number {
   if (side === 'all') return 1;
-  if (side === 'l') return smoothstep(-0.8, 0.9, d);
-  if (side === 'r') return smoothstep(-0.8, 0.9, -d);
-  return 1 - smoothstep(hw * 0.42 - 0.3, hw * 0.42 + 1.5, Math.abs(d));
+  const w = Math.max(1.8, h * 1.55);
+  if (side === 'l') return smoothstep(0.9 - w, 0.9, d);
+  if (side === 'r') return smoothstep(0.9 - w, 0.9, -d);
+  const top = hw * 0.36;
+  return 1 - smoothstep(top, top + w, Math.abs(d));
 }
 
 export function shapeHeight(q: Shape, s: number, d: number, hw: number): number {
@@ -525,7 +527,7 @@ export function shapeHeight(q: Shape, s: number, d: number, hw: number): number 
     const t = Math.abs(u - (q.s1 - q.s0) / 2) / ((q.s1 - q.s0) / 2);
     return -q.depth * (1 - smoothstep(0.35, 1, t));
   }
-  const m = sideMask(q.side, d, hw);
+  const m = sideMask(q.side, d, hw, q.h);
   if (m <= 0) return 0;
   let y: number;
   if (u < q.up) y = q.h * Math.pow(u / q.up, q.lip);

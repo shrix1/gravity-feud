@@ -19,6 +19,8 @@ export interface BiomeLook {
   dirt: number;
   /** moss on stones, 0..1 */
   moss: number;
+  /** colour of the loose stones; left out: as photographed */
+  stone?: number;
   /** light on the photographed mountains around the course */
   ranges?: number;
 }
@@ -58,6 +60,7 @@ export const LOOKS: Record<string, BiomeLook> = {
     far: { low: 0x8a4a2c, mid: 0xa66238, rock: 0xa8623e, snow: 0xd9a070, snowLine: 99999, treeLine: -99999, relief: 0.4, scrub: 0x3c4226 },
     dirt: 0x9a5a36,
     moss: 0,
+    stone: 0xb27450,
   },
   highline: {
     sky: { image: 'assets/sky/sky_ridge.webp', sunU: 0.59729, sunV: 0.34302, azimuth: 46 * DEG, elevation: 32, sunColour: 0xffeed4, sunPower: 9.5, ground: 0x5c6350, hazeDensity: 0.00008, hazeTint: 0xc2d6ee, mistHeight: 0, mistDensity: 0.0002, clouds: 0.62 },
@@ -77,6 +80,7 @@ export const LOOKS: Record<string, BiomeLook> = {
     snow: true,
     dirt: 0x5a4a3a,
     moss: 0.18,
+    stone: 0x8d8b87,
   },
 };
 

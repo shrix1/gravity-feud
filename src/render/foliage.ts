@@ -4,7 +4,7 @@
  */
 import * as THREE from 'three/webgpu';
 import type { Gfx, Level } from './gfx.ts';
-import { falloff, type N, rgb, T } from './tsl.ts';
+import { falloff, matte, type N, rgb, T } from './tsl.ts';
 
 export interface PartMaterial {
   kind: 'bark' | 'leaf' | 'rock' | 'card';
@@ -23,6 +23,8 @@ export interface PartMaterial {
   /** impostor atlas: how many views side by side */
   views?: number;
   moss?: number;
+  /** stones take on the colour of their mountain, whatever the photo was taken of */
+  stone?: number;
 }
 export interface SpeciesLod {
   parts: { geometry: THREE.BufferGeometry; material: PartMaterial }[];
@@ -324,11 +326,12 @@ export class Foliage {
   }
 
   private material(p: PartMaterial): THREE.Material {
-    const key = [p.kind, p.map.uuid, p.normalMap?.uuid, p.orm?.uuid, p.alphaTest, p.translucency, p.tint, p.wind, p.groundLit, p.views, p.moss].join('|');
+    const key = [p.kind, p.map.uuid, p.normalMap?.uuid, p.orm?.uuid, p.alphaTest, p.translucency, p.tint, p.wind, p.groundLit, p.views, p.moss, p.stone].join('|');
     const have = this.materials.get(key);
     if (have) return have;
     const leafy = p.kind === 'leaf' || p.kind === 'card';
     const m = leafy && p.translucency ? new THREE.MeshSSSNodeMaterial() : new THREE.MeshStandardNodeMaterial();
+    matte(m, T.float(p.kind === 'rock' ? 0.45 : p.groundLit ? 0.18 : 0.32));
     m.metalness = 0;
     const own = (k: string, t = 'float') => T.uniform(0, t).onObjectUpdate(({ object }: { object: THREE.Object3D }) => object.userData[k]);
     const start = own('start', 'uint');
@@ -432,6 +435,12 @@ export class Foliage {
     const vary = T.vec3(1).add(T.vec3(0.22, 0.13, 0.05).mul(vRnd.sub(0.5)));
     const ao = T.mix(T.float(0.32), T.float(1), vAo).toVar();
     let base: N = tex.rgb.mul(tint).mul(vary);
+    if (p.stone !== undefined) {
+      const mean = T.texture(p.map, T.vec2(0.5)).level(9).rgb.max(0.015);
+      const grey = tex.rgb.dot(T.vec3(0.3, 0.59, 0.11)).div(mean.dot(T.vec3(0.3, 0.59, 0.11)));
+      // keep a third of the photo's own hues, or every stone looks painted
+      base = T.mix(T.vec3(grey), tex.rgb.div(mean), 0.35).min(2.6).mul(rgb(p.stone)).mul(vary);
+    }
     if (p.moss) {
       // moss settles on what faces the sky
       const up = T.smoothstep(0.15, 0.8, T.normalWorldGeometry.y.add(T.mx_noise_float(T.positionWorld.mul(2.3)).mul(0.35))).mul(p.moss);

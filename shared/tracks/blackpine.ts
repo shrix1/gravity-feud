@@ -71,7 +71,7 @@ export const blackpine: TrackDef = {
     { turn: 16, r: 150, g: 27, w: 15, zone: 'burn', berm: 0.3, f: [{ k: 'roller', at: 14, model: 'log', r: 0.36, speed: 8, period: 6.2, way: 'cross', side: -1 }] },
     { name: 'big gap', len: 156, g: 23, w: 15, zone: 'burn', f: [
       { k: 'pickup', at: 12, kind: 'rush', off: -4 },
-      { k: 'gap', at: 40, h: 2.6, up: 12, v: 25, depth: 1.8, side: 'c' },
+      { k: 'gap', at: 40, h: 2.2, up: 12, v: 25, depth: 1.8, side: 'c' },
     ] },
     { name: 'brake now', turn: -40, r: 76, g: 14, w: 13, zone: 'burn', f: [{ k: 'arch', at: 30, label: 'check' }] },
     // 8 cliff traverse: wall on the right, a lot of air on the left; alt 3 dives under it

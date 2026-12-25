@@ -15,3 +15,16 @@ export const rgb = (hex: number): N => {
   return T.vec3(c.r, c.g, c.b);
 };
 export const v3 = (v: THREE.Vector3): N => T.vec3(v.x, v.y, v.z);
+
+/**
+ * Earth, grass and bark do not mirror the sky at flat angles the way a smooth board does: behind every grain and blade there is
+ * a shadow. `k` = 1 is the usual shine, 0 none at all.
+ */
+export function matte(m: THREE.MeshStandardNodeMaterial, k: N) {
+  (m as unknown as { setupSpecular: () => void }).setupSpecular = () => {
+    const c = T.vec3(0.04).mul(k);
+    T.specularColor.assign(c);
+    T.specularColorBlended.assign(c);
+    T.specularF90.assign(k);
+  };
+}

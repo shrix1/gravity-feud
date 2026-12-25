@@ -128,14 +128,15 @@ export class View {
     }
     if (l.shaftSteps > 0) {
       const s = cascadedShafts({ depth, camera: cam, light: sky.sun, cascades: cascadesOfSun(sky.sun), steps: l.shaftSteps, maxDistance: Math.min(180, l.shadowFar) });
-      own(s.node);
+      for (const n of [s.wide, s.small, s.node, s.raw]) own(n);
       this.shafts = s;
       s.density.value = 0.006;
       s.anisotropy.value = 0.62;
       s.falloff.value = 0.01;
       const tint = rgb(sky.look.sunColour).mul(sky.look.sunPower);
-      // mostly added light: the haze in the materials already takes care of what distance swallows
-      c = c.mul(T.mix(T.float(1), s.node.g, 0.22)).add(tint.mul(s.node.r));
+      // the haze in the materials already takes care of what distance swallows; here come the beams, and the shadows between them
+      c = c.mul(T.mix(T.float(1), s.node.g, 0.22)).toVar();
+      c = c.sub(tint.mul(s.dark).mul(0.7).min(c.mul(0.35))).add(tint.mul(s.light));
     }
     let out: N = T.vec4(c, 1);
     if (l.aa) {
