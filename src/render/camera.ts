@@ -34,6 +34,12 @@ export class RideCamera {
   /** was the rider on the ground in the last picture? */
   private lay = false;
   private roll = 0;
+  /** 0 … 1: how much of the player's own rider somebody hides, told by whoever knows all riders (Race3D.clearView) */
+  crowd = 0;
+  /** the same, eased: the camera rises and looks over his shoulder */
+  private over = 0;
+  /** where the camera would be without that. Judged from there, or it would sink the moment it can see again */
+  readonly low = v();
   private fov = 63;
   private kick = 0;
   private kickV = 0;
@@ -125,6 +131,7 @@ export class RideCamera {
       this.dist = (far ? 6.4 : 4.1) * this.reach;
       this.fov = this.baseFov;
       this.lift = 0;
+      this.over = 0;
       this.kick = this.kickV = this.rumble = 0;
       this.roll = 0;
       this.fresh = false;
@@ -149,6 +156,10 @@ export class RideCamera {
     A.set(Math.sin(yaw) * cp, Math.sin(p), Math.cos(yaw) * cp); // forward
     cam.position.copy(this.focus).addScaledVector(A, -this.dist);
     cam.position.y += up;
+    this.low.copy(cam.position);
+    const rise = down || back ? 0 : this.crowd;
+    this.over += (rise - this.over) * (1 - Math.exp(-k * (rise > this.over ? 3.4 : 0.8)));
+    cam.position.y += 1.2 * this.over;
     // ---- stay above the ground, along the whole line to the rider
     let need = 0;
     for (let i = 0; i <= 3; i++) {

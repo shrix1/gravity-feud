@@ -30,6 +30,22 @@ export interface RiderSet {
 /** seconds */
 export const OPENING = 7.1;
 
+/** How much of rider `me` disappears behind `s` for somebody who looks from `p`: 0 … 1. He is taken as an upright body, hips to helmet. */
+export function hides(p: { x: number; y: number; z: number }, me: BikeState, s: BikeState): number {
+  const ax = me.x - p.x;
+  const az = me.z - p.z;
+  const far = Math.hypot(ax, az) || 1;
+  const x = s.x - p.x;
+  const z = s.z - p.z;
+  const along = (x * ax + z * az) / far;
+  if (along < 0.3 || along > far - 0.9) return 0;
+  const aside = Math.abs(x * az - z * ax) / far;
+  // height of the line of sight where he is
+  const line = p.y + ((me.y + 1 - p.y) * along) / far;
+  const above = Math.max(0, line - s.y - 1.7, s.y + 0.6 - line);
+  return smoothstep(0.85, 0.35, Math.hypot(aside, above));
+}
+
 /** Where a rider on a bike is thick: height, forward, radius. Both wheels, hips, helmet. */
 const BULK = [[0.37, 0.6, 0.37], [0.37, -0.6, 0.37], [1.0, -0.25, 0.3], [1.62, 0.12, 0.2]] as const;
 
@@ -620,13 +636,14 @@ export class Race3D {
   readonly cuts: boolean[] = [];
   /**
    * Rivals are solid, also when they brush past the lens: that is the thrill of it. Only who really covers a player's own rider turns
-   * see-through, the more the longer it lasts, and who is about to pass through the lens. Per view, right before it is drawn;
-   * `who` = -1: everybody is solid. `inside`: whose eyes this view looks through.
+   * see-through, the more the longer it lasts, and who is about to pass through the lens; meanwhile the camera rises to look over him.
+   * Per view, right before it is drawn; `who` = -1: everybody is solid. `inside`: whose eyes this view looks through.
    */
   private readonly covers = new Map<number, number>();
   private clock = 0;
-  clearView(cam: THREE.Camera, who: number, inside = -1) {
+  clearView(cam: THREE.Camera, who: number, inside = -1, ride?: RideCamera) {
     const me = this.shown[who];
+    let crowd = 0;
     let ax = 0;
     let ay = 0;
     let az = 0;
@@ -649,6 +666,7 @@ export class Race3D {
         const y = s.y + 0.95 - cam.position.y;
         const z = s.z - cam.position.z;
         const d = Math.hypot(x, y, z);
+        if (ride && kit !== g?.kit) crowd = Math.max(crowd, hides(ride.low, me, s));
         if (d < far + 1) {
           const along = (x * ax + y * ay + z * az) / far;
           const off = Math.sqrt(Math.max(0, d * d - along * along));
@@ -657,7 +675,7 @@ export class Race3D {
           if (cover > 0.3) {
             if (!this.covers.has(key)) this.covers.set(key, this.clock);
           } else if (cover === 0) this.covers.delete(key);
-          const between = cover * (0.42 + 0.34 * smoothstep(0.35, 1, this.clock - (this.covers.get(key) ?? this.clock)));
+          const between = cover * (0.46 + 0.34 * smoothstep(0.35, 1, this.clock - (this.covers.get(key) ?? this.clock)));
           // right at the lens: gone altogether. What counts is the nearest wheel, hip or helmet, also upside down
           let gap = 9;
           if (d < 4) for (const [py, pz, r] of BULK) {
@@ -679,6 +697,7 @@ export class Race3D {
       if (v === g?.view) c = Math.max(0.5, c);
       v.glass(kit ? c : 0);
     });
+    if (ride) ride.crowd = crowd;
   }
   frame(views: View[], dt: number, still = false) {
     this.clock += dt;

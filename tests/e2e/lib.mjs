@@ -54,6 +54,8 @@ export async function chrome(size = { width: 960, height: 600 }) {
     viewport: size,
     args: ['--no-first-run', '--enable-gpu', '--use-angle=metal', '--enable-unsafe-webgpu', '--ignore-gpu-blocklist', '--mute-audio', '--autoplay-policy=no-user-gesture-required', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'],
   });
+  ctx.setDefaultNavigationTimeout(30000 * PATIENCE);
+  ctx.setDefaultTimeout(30000 * PATIENCE);
   return { ctx, close: async () => { await ctx.close().catch(() => {}); rmSync(dir, { recursive: true, force: true }); } };
 }
 /** open the game and wait for its menu; collects everything that looks like an error */

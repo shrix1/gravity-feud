@@ -1258,7 +1258,7 @@ export class Game implements GameApi {
       v.u.shutter.value = still || r.cuts[k] ? 0 : g.motionBlur * (this.phase === 'race' ? 0.85 : 0.35) * stretch(dt);
       v.u.fade.value = riding && !still ? Math.min(0.94, c.blink * 1.3) : 0;
       const own = !still && c.mode === 'helmet' && s.mode !== RiderMode.CRASH;
-      r.clearView(v.camera, riding && !own && !still ? id : -1, riding && own ? id : -1);
+      r.clearView(v.camera, riding && !own && !still ? id : -1, riding && own ? id : -1, still ? undefined : c);
       // whoever watches the replay looks through a lens, too, and every cut is another one
       const wet = g.drops && !still && (riding || this.canWatch);
       if (!wet || (this.canWatch && r.cuts[k])) v.lens.clear();
