@@ -104,4 +104,21 @@ export const rustback: TrackDef = {
       f: [{ k: 'drop', at: 20, h: 4, run: 13 }, { k: 'pickup', at: 38, kind: 'rush', off: 0 }],
     },
   ],
+  places: [
+    // a wind pump under the mesa, the head frame of the mine behind the chasm, a shack on the ledges, a water tank, and the ghost camp
+    { k: 'windpump', at: 'over the edge+104', side: -1, room: 6, turn: 45 },
+    { k: 'headframe', at: 'the chasm+178', side: -1, room: 6, turn: 55, sign: 'RUSTBACK No. 4' },
+    { k: 'cabin', at: 'pin 1+0', side: 1, room: 5, turn: 40 },
+    { k: 'tank', at: 'big drop+168', side: 1, room: 6, turn: 45, sign: 'WATER' },
+    { k: 'front', at: 'ghost camp+24', side: -1, room: 5, turn: 30, sign: 'SALOON' },
+    { k: 'front', at: 'ghost camp+42', side: -1, room: 4.5, turn: 20, sign: 'ASSAY OFFICE' },
+    { k: 'front', at: 'ghost camp+50', side: 1, room: 4, turn: 30, sign: 'GENERAL STORE' },
+    { k: 'front', at: 'ghost camp+84', side: -1, room: 5, turn: 25, sign: 'HOTEL' },
+    { k: 'tank', at: 'ghost camp+102', side: 1, room: 5, turn: 30, sign: 'WATER' },
+  ],
+  crowds: [
+    { at: 'the chasm+76', len: 26, side: 1, n: 38, stand: true },
+    { at: 'big drop+72', len: 22, side: -1, n: 30 },
+    { at: 'first table+22', len: 18, side: 1, n: 24 },
+  ],
 };

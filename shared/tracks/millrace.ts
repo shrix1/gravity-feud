@@ -102,4 +102,22 @@ export const millrace: TrackDef = {
       f: [{ k: 'drop', at: 24, h: 3, run: 10 }, { k: 'pickup', at: 42, kind: 'rush', off: 0 }],
     },
   ],
+  places: [
+    // the landing with its spar tree, the saw shed before the flume, stacks along the haul road, and the mill itself at the end of its yard
+    { k: 'logs', at: 'clearcut+72', side: -1, room: 5, turn: 60 },
+    { k: 'spar', at: 'clearcut+112', side: -1, room: 6, turn: 45 },
+    { k: 'shed', at: 'flume-38', side: 1, room: 15, turn: 60 },
+    { k: 'timber', at: 'haul road+48', side: 1, room: 4, turn: 30 },
+    { k: 'logs', at: 'haul road+158', side: -1, room: 8, turn: 60 },
+    { k: 'cabin', at: 'loading shed+138', side: -1, room: 6, turn: 60 },
+    { k: 'timber', at: 'mill yard+64', side: 1, room: 4, turn: 25 },
+    { k: 'logs', at: 'mill yard+68', side: -1, room: 4.5, turn: 40 },
+    { k: 'mill', at: 'mill yard+138', side: 1, room: 5, turn: 55, sign: 'MILLRACE LUMBER' },
+  ],
+  crowds: [
+    { at: 'stumps+62', len: 20, side: 1, n: 26 },
+    { at: 'haul road+66', len: 26, side: -1, n: 38, stand: true },
+    { at: 'loading shed+54', len: 20, side: 1, n: 28 },
+    { at: 'weir+26', len: 18, side: 1, n: 24, room: 4 },
+  ],
 };

@@ -86,4 +86,23 @@ export const highline: TrackDef = {
       f: [{ k: 'drop', at: 26, h: 2.8, run: 10 }, { k: 'pickup', at: 44, kind: 'rush', off: 0 }],
     },
   ],
+  places: [
+    // the weather mast on the summit, fences against avalanches, the hut with its terrace, hay along the fence line, chalets and a chapel at the bottom
+    { k: 'station', at: 'snowfield+102', side: -1, room: 5, turn: 40 },
+    { k: 'barrier', at: 'scree+14', side: -1, room: 5, turn: 35 },
+    { k: 'barrier', at: 'scree+152', side: 1, room: 5, turn: 35 },
+    { k: 'hut', at: 'the hut+146', side: -1, room: 7, turn: 50 },
+    { k: 'hay', at: 'fence line+36', side: 1, room: 4 },
+    { k: 'hay', at: 'fence line+70', side: -1, room: 5, turn: 20 },
+    { k: 'chalet', at: 'the pasture+154', side: -1, room: 8, turn: 35 },
+    { k: 'chalet', at: 'arena+148', side: 1, room: 9, turn: 35 },
+    { k: 'chalet', at: 'arena+142', side: -1, room: 10, turn: 30 },
+    { k: 'chapel', at: 'arena+180', side: -1, room: 7, turn: 55 },
+    { k: 'chalet', at: 'arena+182', side: 1, room: 6, turn: 60 },
+  ],
+  crowds: [
+    { at: 'cornice+42', len: 20, side: 1, n: 26 },
+    { at: 'the hut+54', len: 24, side: 1, n: 36, stand: true },
+    { at: 'the pasture+212', len: 24, side: 1, n: 32 },
+  ],
 };

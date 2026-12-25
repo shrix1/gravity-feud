@@ -1,11 +1,14 @@
 /** Everything people have put on the mountain: gates, fences, tape, boardwalks, a crowd, and things to pick up. Plus the creek. */
 import * as THREE from 'three/webgpu';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { DS } from '../../shared/line.ts';
 import { clamp, hash2, lerp, mulberry32 } from '../../shared/math.ts';
 import type { PickupKind } from '../../shared/types.ts';
 import { HUT_LEN, type World } from '../../shared/world.ts';
 import type { Ground } from '../../shared/ground.ts';
+import { landmarks, type Turning } from './landmarks.ts';
 import type { Models } from './models.ts';
+import { CLOTH, DARK, GREY, look, PAINT, ROPE, STEEL, STRAW, Yard, yardMaterial } from './places.ts';
 import type { Sky } from './sky.ts';
 import { panorama } from './skyline.ts';
 import { falloff, matte, type N, rgb, T } from './tsl.ts';
@@ -22,12 +25,14 @@ export const PICKUP_COLOURS: Record<PickupKind, number> = { energy: 0xe8ff2a, ru
 
 export class Props {
   readonly group = new THREE.Group();
-  private readonly pickups: THREE.Group[] = [];
   private readonly uTime = T.uniform(0);
   private readonly uCheer: N[] = [];
   private readonly w: World;
   private readonly g: Ground;
   private readonly rnd: () => number;
+  /** everything people have built that does not move */
+  private readonly yard: Yard;
+  private readonly wheels: { o: THREE.Object3D; about: 'x' | 'z'; speed: number }[] = [];
 
   static async build(w: World, g: Ground, models: Models, sky: Sky, base: string, light: number, lost = 0): Promise<Props> {
     const p = new Props(w, g);
@@ -42,6 +47,7 @@ export class Props {
     if (lost < 1) p.ranges([r1, r2], sky, light, lost);
     p.decks();
     p.arches(banners);
+    p.bales();
     p.fences(banners);
     p.arena(banners);
     // nobody flies in a storm
@@ -50,6 +56,8 @@ export class Props {
     p.tape();
     p.tokens();
     p.creeks(sky);
+    await p.places(models, banners, sky);
+    p.update(0, []);
     return p;
   }
 
@@ -57,6 +65,39 @@ export class Props {
     this.w = w;
     this.g = g;
     this.rnd = mulberry32(w.def.seed + 4242);
+    this.yard = new Yard(w);
+  }
+
+  /** how far the ground falls per metre, measured `r` metres around */
+  private steep(x: number, z: number, r: number) {
+    const { hf } = this.w;
+    return Math.hypot(hf.h(x + r, z) - hf.h(x - r, z), hf.h(x, z + r) - hf.h(x, z - r)) / (2 * r);
+  }
+
+  // ------------------------------------------------------------ landmarks
+  private async places(models: Models, banners: THREE.Texture, sky: Sky) {
+    const texts: string[] = [];
+    const turning: Turning[] = landmarks(this.w, this.yard, (t) => (texts.includes(t) ? texts.indexOf(t) : texts.push(t) - 1));
+    // lamps are lit when the sun is low or behind clouds
+    const lamps = sky.look.weather ? 0.55 : sky.sunDir.y < 0.35 ? 1 : 0;
+    const mat = await yardMaterial(models, this.w.def.biome, banners, painted(texts), { cover: sky.look.weather?.cover ?? 0, lamps });
+    const add = (yard: Yard, name: string) => {
+      const g = yard.geometry();
+      if (!g) return null;
+      const m = new THREE.Mesh(g, mat);
+      m.castShadow = m.receiveShadow = true;
+      m.name = name;
+      this.group.add(m);
+      return m;
+    };
+    add(this.yard, 'places');
+    for (const q of turning) {
+      const m = add(q.yard, 'wheel');
+      if (!m) continue;
+      m.position.set(...q.at);
+      m.rotation.set(0, q.yaw, 0, 'YXZ');
+      this.wheels.push({ o: m, about: q.about, speed: q.speed });
+    }
   }
 
   private along(s: number, d: number) {
@@ -249,7 +290,25 @@ export class Props {
       const seam = T.smoothstep(0, 0.09, u.div(1.45).fract().sub(0.5).abs().oneMinus().sub(0.5)).toVar();
       const stripe = T.step(0.5, u.div(5.8).fract());
       const col = kind === 'start' ? 0x141414 : kind === 'finish' ? 0xe8431a : 0xf1eee6;
-      cloth.colorNode = T.mix(rgb(col), rgb(kind === 'check' ? 0xe8431a : 0xf1eee6), big ? T.float(0) : stripe).mul(seam.mul(0.35).add(0.65));
+      let skin: N = T.mix(rgb(col), rgb(kind === 'check' ? 0xe8431a : 0xf1eee6), big ? T.float(0) : stripe);
+      if (!big) {
+        // the crossbar is printed all round: the sponsors read from both sides, on white cloth between red ends
+        const flat = w - k - 0.15;
+        const n = Math.max(1, Math.floor((flat * 2) / 3.3));
+        const nl = T.normalGeometry;
+        const x = T.positionGeometry.x.mul(T.select(nl.z.lessThan(0), -1, 1));
+        const q = x.div(flat).mul(0.5).add(0.5).mul(n).toVar();
+        const wide = (flat * 2) / n;
+        const u1 = q.fract().sub(0.5).mul(wide / 2.95).add(0.5);
+        const v1 = T.asin(nl.y.clamp(-0.99, 0.99)).div(-2.1).add(0.5);
+        const on = T.step(T.abs(T.positionGeometry.x), flat).mul(T.step(h - r * 1.05, T.positionGeometry.y));
+        const inside = T.step(u1.sub(0.5).abs(), 0.5).mul(T.step(v1.sub(0.5).abs(), 0.5));
+        const row = q.floor().clamp(0, n - 1).add(Math.floor(a.s / 7)).mod(8);
+        const print = T.texture(banners, T.vec2(u1, v1.clamp(0.02, 0.98).add(row).div(8))).rgb.mul(0.86);
+        skin = T.mix(skin, T.mix(rgb(0xf1eee6), print, inside), on);
+      }
+      cloth.colorNode = skin.mul(seam.mul(0.35).add(0.65));
+      this.footing(a, w, h - k, r, big);
       cloth.positionNode = T.Fn((b: N) => {
         const at = T.positionLocal.sub(T.normalLocal.mul(seam.oneMinus().mul(0.07))).toVar();
         // it stands still: without this the seams would count as moving
@@ -280,6 +339,53 @@ export class Props {
       }
       this.group.add(g);
     }
+  }
+
+  /** What holds a gate: sacks of sand on its feet, and ropes to pegs in the ground. */
+  private footing(a: World['props'][number], w: number, shoulder: number, r: number, big: boolean) {
+    const y = this.yard;
+    y.frame(a.x, a.y, a.z, a.yaw);
+    const sack = look(CLOTH, 0x4a4d4c, 0.95);
+    const strap = look(CLOTH, 0xe8671a, 0.8);
+    for (const sd of [1, -1]) {
+      for (const [u, v, turn] of [[r + 0.18, 0, 0.1], [0.05, r + 0.2, 1.5], [0.05, -r - 0.2, 1.7], [r + 0.2, 0.34, 0.3]]) {
+        const x = sd * (w + u);
+        const s = big ? 1.25 : 1;
+        y.pillow([x, y.ground(x, v) + 0.1 * s, v], 0.2 * s, 0.12 * s, 0.31 * s, turn, 0.6, sack, 10, 0.12);
+        y.pillow([x, y.ground(x, v) + 0.1 * s, v], 0.206 * s, 0.126 * s, 0.05, turn, 0.6, strap, 10);
+      }
+      for (const v of [1, -1]) {
+        const x = sd * (w + (big ? 2.2 : 1.7));
+        const z = v * (big ? 3 : 2.3);
+        const g = y.ground(x, z);
+        y.rod([sd * (w + r * 0.7), shoulder, v * r * 0.7], [x, g + 0.1, z], 0.014, 0.014, ROPE, 5);
+        y.rod([x, g - 0.2, z], [x + sd * 0.08, g + 0.24, z + v * 0.08], 0.022, 0.016, STEEL, 5);
+        // a rag on the rope, so that nobody runs into it
+        const at = (t: number, dy: number) => [sd * (w + r * 0.7) + (x - sd * (w + r * 0.7)) * t, shoulder + (g + 0.1 - shoulder) * t - dy, v * r * 0.7 + (z - v * r * 0.7) * t] as const;
+        y.cloth(at(0.52, 0), at(0.58, 0), at(0.57, 0.34), at(0.53, 0.34), strap);
+      }
+    }
+  }
+
+  /** straw bales, two high, where speed carries people off a bend */
+  private bales() {
+    if (this.w.def.biome === 'canyon') return;
+    const y = this.yard;
+    const straw = look(STRAW, 0xffffff, 0.95);
+    this.w.pads.forEach((p, i) => {
+      y.frame(p.x, 0, p.z, p.yaw);
+      const one = (z: number, up: number) => {
+        // it lies on the slope, or on the two below it
+        const [a, b] = [y.ground(0, z + 0.45), y.ground(0, z - 0.45)];
+        const turn = (this.rnd() - 0.5) * 0.12;
+        const m = [(this.rnd() - 0.5) * 0.08, (a + b) / 2 + up, z] as const;
+        const lean = (a - b) / 0.9;
+        y.pillow(m, 0.25, 0.23, 0.51, turn, 0.17, straw, 16, 0.035, lean);
+        for (const q of [-0.2, 0.2]) y.pillow([m[0], m[1] + q * lean, z + q], 0.256, 0.236, 0.007, turn, 0.17, look(PAINT, 0xb5552f, 0.9), 16, 0, lean);
+      };
+      one(0, 0.2);
+      if (this.w.pads[i + 1]?.row === p.row) one(0.53, 0.64);
+    });
   }
 
   private bannerMaterial(t: THREE.Texture, i: number, upright = false) {
@@ -321,6 +427,12 @@ export class Props {
     put(2, 58, -1, 1.4);
     put(end - 170, arena - 4, 1, 1.8);
     put(end - 170, arena - 4, -1, 1.8);
+    for (const c of this.w.crowds)
+      if (c.n > 11)
+        for (let q = c.s0 - 1.5; q < c.s1 + 1; q += 3.05) {
+          const m = this.along(q + 1.5, c.side * (L.w[Math.round(q / DS)] / 2 + c.room - 0.85));
+          if (this.steep(m.x, m.z, 1.4) < 0.7) put(q, q + 0.1, c.side, c.room - 0.85);
+        }
     // the run-out ends in a half circle of fence
     const last = L.n - 9;
     const r = L.w[last] / 2 + 1.8;
@@ -430,6 +542,8 @@ export class Props {
     // a pair at the lip of everything really big, so that you see from far away where it goes over the edge
     for (const q of L.shapes) if (q.k === 'gap' || ((q.k === 'table' || q.k === 'kick') && q.h > 1.7)) for (const sd of [1, -1]) flag(q.s0 + q.up - 1, sd, 0.95, 3.1, 2 * (Math.floor(q.s0) % 4));
 
+    for (const c of this.w.crowds) if (c.n > 11) for (const s of [c.s0 - 2.5, c.s1 + 2.5]) flag(s, c.side, c.room - 0.4, 3.9, k++ % 8);
+
     const cloth = new THREE.PlaneGeometry(1, 1, 4, 12).translate(0.5, 0.5, 0);
     const pos = cloth.attributes.position;
     // a blade: full width below, drawn in along a bow at the top
@@ -508,6 +622,7 @@ export class Props {
     let c = 0;
     for (let s = end - 120; s < end + 80; s += 11 + hash2(Math.floor(s), 1, 9) * 9) for (const sd of [1, -1]) if (hash2(Math.floor(s), sd, 4) < 0.72) tent(s, sd, 9.5 + hash2(Math.floor(s), sd, 5) * 4, c++ % COLOURS.length);
     for (const s of [14, 34]) for (const sd of [1, -1]) tent(s, sd, 8.5, c++ % COLOURS.length);
+    for (const q of this.w.crowds) if (q.n > 11) for (const s of [q.s0 + 1, (q.s0 + q.s1) / 2, q.s1 - 1]) tent(s, q.side, q.room + 6.6 + (s % 1), c++ % COLOURS.length);
     if (roofs.length) {
       const e = 1.56;
       const g = new THREE.BufferGeometry();
@@ -555,7 +670,7 @@ export class Props {
       if (i < 0 || i >= L.n) return;
       const a = this.along(s, side * (L.w[i] / 2 + off));
       const k = Math.round(a.z - this.w.hf.z0) * this.w.nx1 + Math.round(a.x - this.w.hf.x0);
-      if (this.w.edge[k] > 100) return;
+      if (this.w.edge[k] > 100 || this.steep(a.x, a.z, 0.5) > 0.75) return;
       let clear = true;
       this.g.eachSolid(a.x, a.z, (o) => {
         if ((o.x - a.x) ** 2 + (o.z - a.z) ** 2 < (o.r + 0.5) ** 2) clear = false;
@@ -569,8 +684,29 @@ export class Props {
     for (const q of L.shapes) if (q.k === 'table' || q.k === 'gap' || q.k === 'kick') {
       const n = 3 + Math.floor(this.rnd() * 6);
       const sd = this.rnd() < 0.5 ? 1 : -1;
+      if (this.w.crowds.some((c) => c.n > 11 && c.s0 < q.s0 + q.up + 12 && c.s1 > q.s0)) continue;
       for (let i = 0; i < n; i++) add(q.s0 + q.up + this.rnd() * 9 - 2, sd, 1.8 + this.rnd() * 2);
     }
+    // the corners full of people, and two or three in between
+    for (const c of this.w.crowds) {
+      const from = spots.length;
+      if (c.stand) this.stand(c.s0 + 2, c.s1 - 2, c.side, c.room + 2.2, (x, y, z) => this.rnd() < 0.78 && spots.push({ x, y: y + 0.05, z, who: Math.floor(this.rnd() * FANS), r: this.rnd(), h: 1.6 + this.rnd() * 0.24 }));
+      const n = from + c.n + (c.stand ? 6 : 0);
+      const rows = c.stand ? 1.6 : c.n > 11 ? 3.6 : 1.5;
+      for (let k = 0; k < c.n * 8 && spots.length < n; k++) {
+        const was = spots.length;
+        // the front fills up first
+        add(c.s0 + this.rnd() * (c.s1 - c.s0), c.side, c.room + this.rnd() ** 1.5 * rows);
+        const q = spots[was];
+        if (q && spots.slice(from, was).some((o) => (o.x - q.x) ** 2 + (o.z - q.z) ** 2 < 0.3)) spots.pop();
+      }
+    }
+    // a marshal with a flag at every gate
+    this.w.checkpoints.forEach((s, i) => {
+      const was = spots.length;
+      for (const sd of i % 2 ? [1, -1] : [-1, 1]) if (spots.length === was) add(s - 3, sd, 2.7);
+      if (spots.length > was) Object.assign(spots[was], { who: 6, r: 0.62 });
+    });
     const n = spots.length;
     const geo = new THREE.InstancedBufferGeometry();
     const plane = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0);
@@ -624,6 +760,45 @@ export class Props {
     mesh.receiveShadow = true;
     m.shadowSide = THREE.DoubleSide;
     this.group.add(mesh);
+  }
+
+  /** A scaffold with three rows of planks, in pieces that step down with the hill. Calls `place` for everybody who fits on it. */
+  private stand(from: number, to: number, side: number, off: number, place: (x: number, y: number, z: number) => void) {
+    const L = this.w.lines[0];
+    const y = this.yard;
+    const long = 2.7;
+    const n = Math.floor((to - from) / long);
+    for (let k = 0; k < n; k++) {
+      const s = from + (k + 0.5) * long;
+      const i = Math.round(s / DS);
+      const a = this.along(s, side * (L.w[i] / 2 + off + 1.25));
+      let hi = -1e9;
+      y.frame(a.x, 0, a.z, L.yaw[i] - (side * Math.PI) / 2);
+      for (const u of [-1.3, 0, 1.3]) for (const v of [-1.25, 0, 1.25]) hi = Math.max(hi, y.ground(u, v));
+      if (this.steep(a.x, a.z, 1.4) > 0.7) continue;
+      y.frame(a.x, hi, a.z, L.yaw[i] - (side * Math.PI) / 2);
+      const tube = STEEL;
+      for (const u of [-1.3, 1.3]) {
+        for (const [v, h] of [[1.2, 0.5], [0.4, 1.0], [-0.4, 1.5], [-1.2, 2.7]]) y.rod([u, y.ground(u, v) - 0.1, v], [u, h, v], 0.03, 0.03, tube, 6);
+        y.rod([u, 0.15, 1.2], [u, 1.5, -1.2], 0.025, 0.025, tube, 5);
+        y.rod([u, 1.0, -1.2], [u, 0.1, 0.4], 0.025, 0.025, tube, 5);
+      }
+      y.rod([-1.3, 0.1, -1.22], [1.3, 1.5, -1.22], 0.025, 0.025, tube, 5);
+      for (const h of [2.15, 2.65]) y.rod([-1.35, h, -1.2], [1.35, h, -1.2], 0.025, 0.025, tube, 5);
+      for (let r = 0; r < 3; r++) {
+        const h = 0.5 + r * 0.5;
+        const v = 0.8 - r * 0.8;
+        for (const w of [-0.19, 0.19]) y.box(0, h, v + w, long - 0.04, 0.05, 0.34, GREY);
+        for (let q = 0; q < 4; q++) {
+          const p = y.world([(q - 1.5) * 0.64 + (this.rnd() - 0.5) * 0.24, h, v + (this.rnd() - 0.5) * 0.12]);
+          place(...p);
+        }
+      }
+      // sponsors look down on it from the back
+      y.board([0, 3.05, -1.24], 2.62, 0.66, (Math.floor(s) + (k >> 1)) % 8, false, true);
+      y.rod([-1.3, 2.7, -1.2], [-1.3, 3.4, -1.2], 0.03, 0.03, tube, 6);
+      y.rod([1.3, 2.7, -1.2], [1.3, 3.4, -1.2], 0.03, 0.03, tube, 6);
+    }
   }
 
   // ------------------------------------------------------------ course tape on the outside of open corners
@@ -692,17 +867,50 @@ export class Props {
   }
 
   // ------------------------------------------------------------ pickups
+  private readonly badges: { kind: THREE.InstancedMesh; k: number; at: THREE.Vector3; yaw: number; size: number }[] = [];
+  private pools: THREE.InstancedMesh | null = null;
   private tokens() {
-    const kinds = new Map<PickupKind, THREE.Object3D>();
-    for (const p of this.w.pickups) {
-      let proto = kinds.get(p.kind);
-      if (!proto) kinds.set(p.kind, (proto = token(p.kind)));
-      const o = new THREE.Group();
-      o.add(proto.clone());
-      o.position.set(p.x, p.y + 1.05, p.z);
-      this.pickups.push(o);
-      this.group.add(o);
+    const mat = enamel();
+    const kinds = [...new Set(this.w.pickups.map((p) => p.kind))];
+    for (const kind of kinds) {
+      const mine = this.w.pickups.filter((p) => p.kind === kind);
+      const m = new THREE.InstancedMesh(badge(kind), mat, mine.length);
+      m.castShadow = m.receiveShadow = true;
+      m.frustumCulled = false;
+      m.name = `pickup_${kind}`;
+      this.group.add(m);
     }
+    // a faint pool of its colour on the ground says from afar where it hangs
+    const glow = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+    const r = T.uv().sub(0.5).length().mul(2);
+    glow.colorNode = T.varying(T.attribute('hue', 'vec3'));
+    glow.opacityNode = falloff(0.1, 1, r).mul(0.17);
+    const disc = new THREE.CircleGeometry(0.85, 28).rotateX(-Math.PI / 2);
+    disc.setAttribute('hue', new THREE.InstancedBufferAttribute(new Float32Array(this.w.pickups.flatMap((p) => new THREE.Color(PICKUP_COLOURS[p.kind]).toArray())), 3));
+    this.pools = new THREE.InstancedMesh(disc, glow, this.w.pickups.length);
+    this.pools.frustumCulled = false;
+    this.pools.renderOrder = 3;
+    this.group.add(this.pools);
+    const used = new Map<string, number>();
+    const n = { x: 0, y: 1, z: 0 };
+    this.w.pickups.forEach((p, i) => {
+      const k = used.get(p.kind) ?? 0;
+      used.set(p.kind, k + 1);
+      // it looks up the trail, towards whoever comes down
+      let yaw = 0;
+      let best = 1e9;
+      for (const L of this.w.lines)
+        for (let j = 0; j < L.n; j += 2) {
+          const d = (L.x[j] - p.x) ** 2 + (L.z[j] - p.z) ** 2;
+          if (d < best) {
+            best = d;
+            yaw = L.yaw[j];
+          }
+        }
+      this.badges.push({ kind: this.group.children.find((o) => o.name === `pickup_${p.kind}`) as THREE.InstancedMesh, k, at: new THREE.Vector3(p.x, p.y, p.z), yaw: yaw + Math.PI, size: 1 });
+      this.w.hf.normal(p.x, p.z, n, 0.8);
+      this.pools!.setMatrixAt(i, M.compose(P.set(p.x + n.x * 0.05, p.y + 0.05, p.z + n.z * 0.05), Qa.setFromUnitVectors(S.set(0, 1, 0), new THREE.Vector3(n.x, n.y, n.z)), S.set(1, 1, 1)));
+    });
   }
 
   // ------------------------------------------------------------ running water
@@ -755,16 +963,23 @@ export class Props {
   /** hidden = seconds until each pickup is back */
   update(time: number, hidden: number[]) {
     this.uTime.value = time;
-    this.pickups.forEach((o, i) => {
+    this.badges.forEach((b, i) => {
       const gone = hidden[i] ?? 0;
-      const k = gone > 0 ? 0 : 1;
-      const s = o.scale.x + (k - o.scale.x) * 0.2;
-      o.scale.setScalar(Math.max(0.001, s));
-      o.visible = s > 0.02;
-      o.rotation.y = time * 2.1 + i;
-      o.position.y = this.w.pickups[i].y + 1.05 + Math.sin(time * 2.4 + i) * 0.09;
+      const was = b.size;
+      b.size += ((gone > 0 ? 0 : 1) - b.size) * 0.2;
+      // swings to and fro and never shows its edge
+      E.set(Math.sin(time * 1.9 + i * 1.7) * 0.07, b.yaw + Math.sin(time * 1.25 + i * 2.1) * 0.8, 0);
+      b.kind.setMatrixAt(b.k, M.compose(P.set(b.at.x, b.at.y + 1.05 + Math.sin(time * 2.1 + i) * 0.07, b.at.z), Qa.setFromEuler(E), S.setScalar(Math.max(0.001, b.size))));
+      b.kind.instanceMatrix.needsUpdate = true;
+      if (this.pools && Math.abs(was - b.size) > 0.001) {
+        this.pools.getMatrixAt(i, M);
+        M.decompose(P, Qa, S);
+        this.pools.setMatrixAt(i, M.compose(P, Qa, S.setScalar(Math.max(0.001, b.size))));
+        this.pools.instanceMatrix.needsUpdate = true;
+      }
     });
     void this.uCheer;
+    for (const q of this.wheels) q.o.rotation[q.about] = time * q.speed;
   }
 }
 
@@ -793,42 +1008,106 @@ function sign(text: string, bg: string, fg: string) {
   return t;
 }
 
-/** A chunky floating disc with its symbol cut in, readable at speed. */
-function token(kind: PickupKind): THREE.Object3D {
-  const col = PICKUP_COLOURS[kind];
-  const g = new THREE.Group();
-  const rim = new THREE.MeshStandardNodeMaterial({ color: col, roughness: 0.3, metalness: 0.2 });
-  rim.emissiveNode = rgb(col).mul(0.9);
-  const face = new THREE.MeshStandardNodeMaterial({ color: 0x121212, roughness: 0.35, metalness: 0.6 });
-  g.add(new THREE.Mesh(new THREE.TorusGeometry(0.4, 0.045, 12, 40), rim));
-  g.add(new THREE.Mesh(new THREE.CylinderGeometry(0.385, 0.385, 0.05, 40).rotateX(Math.PI / 2), face));
-  const s = new THREE.Shape();
-  const poly = (p: [number, number][], sh = s) => {
-    p.forEach(([x, y], i) => (i ? sh.lineTo(x, y) : sh.moveTo(x, y)));
-    sh.closePath();
-  };
-  const shapes = [s];
-  if (kind === 'energy') poly([[0.06, 0.28], [-0.17, -0.04], [-0.02, -0.04], [-0.07, -0.28], [0.17, 0.06], [0.02, 0.06]]);
-  else if (kind === 'rush') {
-    poly([[-0.2, 0.02], [0, 0.24], [0.2, 0.02], [0.2, -0.08], [0, 0.12], [-0.2, -0.08]]);
-    const b = new THREE.Shape();
-    poly([[-0.2, -0.16], [0, 0.04], [0.2, -0.16], [0.2, -0.26], [0, -0.07], [-0.2, -0.26]], b);
-    shapes.push(b);
-  } else if (kind === 'upgrade') poly([[0, 0.27], [0.21, 0.02], [0.09, 0.02], [0.09, -0.25], [-0.09, -0.25], [-0.09, 0.02], [-0.21, 0.02]]);
-  else if (kind === 'mount') poly([[-0.07, 0.24], [0.07, 0.24], [0.07, 0.07], [0.24, 0.07], [0.24, -0.07], [0.07, -0.07], [0.07, -0.24], [-0.07, -0.24], [-0.07, -0.07], [-0.24, -0.07], [-0.24, 0.07], [-0.07, 0.07]]);
-  else {
-    const p: [number, number][] = [];
-    for (let i = 0; i < 10; i++) {
-      const r = i % 2 ? 0.11 : 0.27;
-      const a = (i / 10) * Math.PI * 2 + Math.PI / 2;
-      p.push([Math.cos(a) * r, Math.sin(a) * r]);
+/** Hand-painted boards: up to eight lines of text on weathered wood, one below the other. */
+function painted(texts: string[]) {
+  const c = document.createElement('canvas');
+  c.width = 1024;
+  c.height = 1024;
+  const g = c.getContext('2d')!;
+  const paint = [['#e9dcc0', '#7a2a1c'], ['#3c2a1c', '#e6d3a8'], ['#d8c8a2', '#22384a'], ['#5a2418', '#efe0bd']];
+  texts.slice(0, 8).forEach((t, i) => {
+    const [bg, fg] = paint[i % paint.length];
+    g.fillStyle = bg;
+    g.fillRect(0, i * 128, 1024, 128);
+    // boards, and paint that has worn off along them
+    for (let k = 0; k < 90; k++) {
+      g.fillStyle = `rgba(${k % 2 ? '60,42,28' : '255,246,224'},${0.03 + 0.07 * hash2(k, i, 5)})`;
+      g.fillRect(hash2(k, i, 1) * 1024, i * 128 + hash2(k, i, 2) * 128, 60 + hash2(k, i, 3) * 420, 1 + hash2(k, i, 4) * 3);
     }
-    poly(p);
-  }
-  const geo = new THREE.ExtrudeGeometry(shapes, { depth: 0.1, bevelEnabled: true, bevelSize: 0.012, bevelThickness: 0.012, bevelSegments: 2 }).translate(0, 0, -0.05);
-  g.add(new THREE.Mesh(geo, rim));
-  g.traverse((o) => {
-    o.castShadow = true;
+    g.fillStyle = fg;
+    g.font = '900 92px "Rockwell","Roboto Slab","American Typewriter",Georgia,serif';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText(t, 512, i * 128 + 68, 940);
+    g.strokeStyle = fg;
+    g.lineWidth = 5;
+    g.strokeRect(9, i * 128 + 9, 1006, 110);
+    g.fillStyle = 'rgba(40,28,18,0.5)';
+    for (const y of [42, 85]) g.fillRect(0, i * 128 + y, 1024, 2);
   });
-  return g;
+  const t = new THREE.CanvasTexture(c);
+  SIGNS.push(t);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.flipY = false;
+  t.anisotropy = 8;
+  return t;
+}
+
+const FIELD: Record<PickupKind, number> = { energy: 0xe3b400, rush: 0xe2590f, upgrade: 0xc41a1a, mount: 0x1583c9, points: 0x1d6b45 };
+/** The outline tells the kinds apart as well as the colour: round, chevron-cut, shield, cog, star. */
+function outline(kind: PickupKind, r: number): THREE.Shape {
+  const n = 72;
+  const p: THREE.Vector2[] = [];
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2 + Math.PI / 2;
+    let q = r;
+    if (kind === 'rush') q *= 1.06 / Math.max(...[0, 1, 2, 3, 4, 5].map((k) => Math.cos(a - Math.PI / 2 - (k * Math.PI) / 3))) ** 0.8;
+    else if (kind === 'mount') q *= 1.02 + 0.075 * Math.tanh(3.2 * Math.cos(a * 9));
+    else if (kind === 'points') q *= 1.02 + 0.13 * Math.cos((a - Math.PI / 2) * 5);
+    let x = Math.cos(a) * q;
+    let y = Math.sin(a) * q;
+    if (kind === 'upgrade') {
+      // a shield: flat on top, pointed below
+      y = y > 0 ? Math.min(y * 1.25, r * 0.86) : y * 1.12;
+      x = Math.sign(x) * Math.min(Math.abs(x) * 1.12, r * 0.92) * (y < 0 ? Math.sqrt(Math.max(0, 1 - (y / (r * 1.13)) ** 2)) : 1);
+    }
+    p.push(new THREE.Vector2(x, y));
+  }
+  return new THREE.Shape(p);
+}
+/** A badge of pressed metal, enamel in its fields and the sign raised on both faces. The colour of a vertex is its glaze, its alpha says metal (0) or enamel (1). */
+function badge(kind: PickupKind): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  const add = (g: THREE.BufferGeometry, hex: number, glaze: number) => {
+    const q = g.index ? g.toNonIndexed() : g;
+    const c = new THREE.Color(hex);
+    const a = new Float32Array(q.attributes.position.count * 4);
+    for (let i = 0; i < q.attributes.position.count; i++) a.set([c.r, c.g, c.b, glaze], i * 4);
+    q.setAttribute('glaze', new THREE.BufferAttribute(a, 4));
+    q.deleteAttribute('uv');
+    parts.push(q);
+  };
+  const solid = (s: THREE.Shape | THREE.Shape[], deep: number, bevel: number) => new THREE.ExtrudeGeometry(s, { depth: deep, bevelEnabled: true, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 3, curveSegments: 8 }).translate(0, 0, -deep / 2);
+  const steel = kind === 'points' ? 0xe0b04a : 0xd5d8da;
+  const rim = outline(kind, 0.5);
+  rim.holes.push(new THREE.Path(outline(kind, 0.43).getPoints().reverse()));
+  add(solid(rim, 0.07, 0.016), steel, 0);
+  add(solid(outline(kind, 0.44), 0.04, 0.004), FIELD[kind], 1);
+  const poly = (p: [number, number][]) => new THREE.Shape(p.map(([x, y]) => new THREE.Vector2(x, y)));
+  const ink = kind === 'energy' ? 0x17130a : kind === 'points' ? 0xffd45a : 0xfff6e4;
+  const signs: THREE.Shape[] =
+    kind === 'energy' ? [poly([[0.09, 0.34], [-0.21, -0.05], [-0.03, -0.05], [-0.09, -0.34], [0.21, 0.07], [0.03, 0.07]])]
+    : kind === 'rush' ? [0.06, -0.2].map((y) => poly([[-0.26, y], [0, y + 0.24], [0.26, y], [0.26, y - 0.12], [0, y + 0.11], [-0.26, y - 0.12]]))
+    : kind === 'upgrade' ? [poly([[0, 0.3], [0.26, 0.02], [0.11, 0.02], [0.11, -0.28], [-0.11, -0.28], [-0.11, 0.02], [-0.26, 0.02]])]
+    : kind === 'mount' ? [poly([[-0.09, 0.29], [0.09, 0.29], [0.09, 0.09], [0.29, 0.09], [0.29, -0.09], [0.09, -0.09], [0.09, -0.29], [-0.09, -0.29], [-0.09, -0.09], [-0.29, -0.09], [-0.29, 0.09], [-0.09, 0.09]])]
+    : [poly(Array.from({ length: 10 }, (_, i): [number, number] => [Math.cos((i / 10) * Math.PI * 2 + Math.PI / 2) * (i % 2 ? 0.13 : 0.31), Math.sin((i / 10) * Math.PI * 2 + Math.PI / 2) * (i % 2 ? 0.13 : 0.31)]))];
+  add(solid(signs, 0.066, 0.01), ink, 1);
+  // the ring it hangs by
+  add(new THREE.TorusGeometry(0.055, 0.016, 8, 18).translate(0, kind === 'upgrade' ? 0.51 : 0.57, 0), steel, 0);
+  return mergeGeometries(parts)!;
+}
+function enamel(): THREE.MeshPhysicalNodeMaterial {
+  const m = new THREE.MeshPhysicalNodeMaterial({ clearcoat: 0.5, clearcoatRoughness: 0.18 });
+  const g = T.attribute('glaze', 'vec4');
+  const p = T.positionGeometry;
+  // chipped along the edges and scratched: steel shows through
+  const worn = T.smoothstep(0.28, 0.42, T.mx_noise_float(p.mul(11)).mul(0.5).add(T.mx_noise_float(p.mul(37)).mul(0.28)).add(T.smoothstep(0.36, 0.45, p.xy.length()).mul(0.2)));
+  const glaze = g.w.mul(worn.oneMinus()).toVar();
+  const steel = T.mix(rgb(0x6d6a66), rgb(0xb9bcbe), T.mx_noise_float(p.mul(T.vec3(60, 6, 6))).mul(0.5).add(0.5));
+  m.colorNode = T.mix(T.mix(steel, g.xyz, g.w.oneMinus().mul(0.75)), g.xyz.mul(0.86), glaze);
+  m.metalnessNode = glaze.oneMinus().mul(0.8);
+  m.roughnessNode = T.mix(T.float(0.42), T.float(0.32), glaze);
+  // just enough light of its own to be found in the shade of the woods
+  m.emissiveNode = g.xyz.mul(glaze).mul(0.24);
+  return m;
 }

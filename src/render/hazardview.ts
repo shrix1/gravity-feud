@@ -2,6 +2,7 @@
 import * as THREE from 'three/webgpu';
 import type { HazardPose } from '../../shared/hazards.ts';
 import type { World } from '../../shared/world.ts';
+import { extras } from './landmarks.ts';
 import type { Item, Models } from './models.ts';
 import { falloff, matte, type N, rgb, T } from './tsl.ts';
 
@@ -24,7 +25,7 @@ export class HazardView {
     v.light = light;
     const biome = w.def.biome;
     const pick = biome === 'canyon' ? ['canyon_med_b', 'canyon_med_a', 'canyon_med_d'] : biome === 'highline' ? ['stone_med_a', 'stone_med_b'] : ['stone_med_a', 'stone_med_b', 'stone_med_c'];
-    const [stones, crateA, crateB, barrelW, barrelS, tyre] = await Promise.all([Promise.all(pick.map((i) => models.item(i))), models.item('crate_a'), models.item('crate_b'), models.item('barrel_wood'), models.item('barrel_steel'), models.item('old_tyre')]);
+    const [stones, crateA, crateB, barrelW, barrelS, tyre] = await Promise.all([Promise.all(pick.map((i) => models.item(i))), models.item('crate_a'), models.item('crate_b'), models.item('barrel_wood'), models.item('barrel_steel'), models.item('tyre_old')]);
     const bark = await logMaterials(models, biome);
     w.hazards.forEach((h, i) => {
       let o: THREE.Object3D | null = null;
@@ -48,7 +49,7 @@ export class HazardView {
     });
     // things that simply stand there
     for (const p of w.props) {
-      const item = await models.item({ picnic_table: 'picnic_table', generator: 'generator', barrel_wood: 'barrel_wood', barrel_steel: 'barrel_steel', crate_a: 'crate_a', crate_b: 'crate_b', barrier_concrete: 'barrier_concrete', old_tyre: 'old_tyre', bench_painted: 'bench_painted', ladder_wood: 'ladder_wood', megaphone: 'megaphone' }[p.id] ?? '');
+      const item = await models.item({ picnic_table: 'picnic_table', generator: 'generator', barrel_wood: 'barrel_wood', barrel_steel: 'barrel_steel', crate_a: 'crate_a', crate_b: 'crate_b', barrier_concrete: 'barrier_concrete', tyre_old: 'tyre_old', bench_painted: 'bench_painted', ladder_wood: 'ladder_wood', megaphone: 'megaphone' }[p.id] ?? '');
       if (!item) continue;
       const m = wrap(item, () => {});
       m.name = p.id;
@@ -59,8 +60,54 @@ export class HazardView {
       v.group.add(m);
       v.loose.push(m);
     }
+    await v.furniture(models, tyre);
     return v;
   }
+
+  /** What stands around the landmarks, and walls of old tyres in the desert: one instanced mesh per place and model. */
+  private async furniture(models: Models, tyre: Item | null) {
+    const sets = new Map<string, { id: string; m: THREE.Matrix4[] }>();
+    const put = (key: string, id: string, m: THREE.Matrix4) => {
+      let q = sets.get(key);
+      if (!q) sets.set(key, (q = { id, m: [] }));
+      q.m.push(m);
+    };
+    const one = new THREE.Vector3(1, 1, 1);
+    const e = new THREE.Euler(0, 0, 0, 'YXZ');
+    for (const q of extras(this.w)) put(`${q.spot}${q.id}`, q.id, new THREE.Matrix4().compose(new THREE.Vector3(q.x, q.y + (q.lies ? 0.31 : 0), q.z), new THREE.Quaternion().setFromEuler(e.set(0, q.yaw, q.lies ? Math.PI / 2 : 0)), one));
+    if (this.w.def.biome === 'canyon')
+      this.w.pads.forEach((p, i) => {
+        const y = this.w.hf.h(p.x, p.z);
+        // four or five lie on top of each other, none quite straight
+        for (let k = 0; k < 4 + ((i * 7) % 3 === 0 ? 1 : 0); k++) {
+          const r = (n: number) => (((i * 37 + k * 17 + n * 11) % 23) / 23 - 0.5) * 2;
+          put(`tyres${p.row}`, 'tyre_old', new THREE.Matrix4().compose(new THREE.Vector3(p.x + r(1) * 0.05, y + 0.05 + k * 0.166, p.z + r(2) * 0.05), new THREE.Quaternion().setFromEuler(e.set(Math.PI / 2, r(3) * 3, r(4) * 0.04)), one).multiply(new THREE.Matrix4().makeTranslation(0, -0.3, 0)));
+        }
+      });
+    for (const { id, m } of sets.values()) {
+      const item = id === 'tyre_old' ? tyre : await models.item(id);
+      if (!item) continue;
+      const o = new THREE.Group();
+      const c = new THREE.Vector3();
+      for (const q of m) c.add(new THREE.Vector3().setFromMatrixPosition(q));
+      o.position.copy(c.divideScalar(m.length));
+      const lods = item.lods.length > 1 ? item.lods.slice(1) : item.lods;
+      for (const g of lods) {
+        const im = new THREE.InstancedMesh(g, item.material, m.length);
+        m.forEach((q, i) => im.setMatrixAt(i, q.clone().setPosition(new THREE.Vector3().setFromMatrixPosition(q).sub(o.position))));
+        im.computeBoundingSphere();
+        o.add(im);
+      }
+      o.userData.lods = lods.length;
+      o.userData.far = 120;
+      o.userData.near = -1;
+      o.name = `beside_${id}`;
+      shade(o);
+      this.group.add(o);
+      this.loose.push(o);
+    }
+  }
+
   private constructor(w: World) {
     this.w = w;
   }
@@ -259,10 +306,10 @@ function shade(o: THREE.Object3D) {
 }
 /** show the version that suits the distance */
 function detail(o: THREE.Object3D, d: number) {
-  o.visible = d < 210;
+  o.visible = d < ((o.userData.far as number) ?? 210);
   const n = (o.userData.lods as number) ?? 1;
   if (n < 2 || !o.visible) return;
-  const l = Math.min(n - 1, d < 16 ? 0 : d < 45 ? 1 : 2);
+  const l = Math.min(n - 1, Math.max(0, (d < 16 ? 0 : d < 45 ? 1 : 2) + ((o.userData.near as number) ?? 0)));
   o.children.forEach((c, i) => (c.visible = i === l));
 }
 function wrap(item: Item | null, place: (g: THREE.BufferGeometry, b: THREE.Box3) => void): THREE.Object3D {

@@ -85,6 +85,34 @@ export interface AltLine {
   appeal: number;
 }
 
+export type PlaceKind = 'logs' | 'timber' | 'shed' | 'cabin' | 'lookout' | 'spar' | 'mill' | 'headframe' | 'tank' | 'windpump' | 'front' | 'camp' | 'hut' | 'hay' | 'barrier' | 'station' | 'chalet' | 'chapel';
+
+/** A landmark: something people have built beside the trail. Never on it, never in a landing (tests/shared/places.test.ts). */
+export interface Place {
+  k: PlaceKind;
+  /** metres, or 'segment name+metres' */
+  at: number | string;
+  /** left (1) or right (-1) of the trail */
+  side: 1 | -1;
+  /** metres between the edge of the trail and its nearest corner */
+  room: number;
+  /** degrees: 0 faces the trail, 90 faces the riders who come down */
+  turn?: number;
+  /** what is written on it */
+  sign?: string;
+}
+/** A corner full of people. */
+export interface Crowd {
+  at: number | string;
+  len: number;
+  side: 1 | -1;
+  n: number;
+  /** metres from the edge of the trail to the first row */
+  room?: number;
+  /** a scaffold with rows of planks to stand on */
+  stand?: boolean;
+}
+
 export interface TrackDef {
   id: string;
   name: string;
@@ -94,6 +122,8 @@ export interface TrackDef {
   biome: 'evergreen' | 'canyon' | 'highline';
   segs: Seg[];
   alts: AltLine[];
+  places?: Place[];
+  crowds?: Crowd[];
   /** height of the finish area, metres above the valley floor */
   baseHeight: number;
   /** how the ground falls away left and right of the trail, metres per metre once `spurHalf` away */

@@ -84,4 +84,24 @@ export const whiteout: TrackDef = {
       f: [{ k: 'drop', at: 24, h: 2.6, run: 10 }, { k: 'pickup', at: 42, kind: 'rush', off: 0 }],
     },
   ],
+  places: [
+    // instruments at the head of the glacier, a camp behind the crevasse, a refuge under the ice fall, fences in the moraine, hut, hay and village
+    { k: 'station', at: 'headwall+140', side: 1, room: 5, turn: 40 },
+    { k: 'camp', at: 'glacier+198', side: -1, room: 5, turn: 45 },
+    { k: 'cabin', at: 'ice fall+122', side: 1, room: 5, turn: 60 },
+    { k: 'barrier', at: 'balcony-40', side: -1, room: 5, turn: 35 },
+    { k: 'hut', at: 'balcony+196', side: -1, room: 7, turn: 50 },
+    { k: 'hay', at: 'the barn-82', side: 1, room: 4.5 },
+    { k: 'hay', at: 'the barn+116', side: 1, room: 6, turn: 20 },
+    { k: 'chalet', at: 'larches+26', side: -1, room: 7, turn: 50 },
+    { k: 'chalet', at: 'arena+150', side: 1, room: 9, turn: 35 },
+    { k: 'chalet', at: 'arena+144', side: -1, room: 10, turn: 30 },
+    { k: 'chapel', at: 'arena+184', side: 1, room: 7, turn: 55 },
+    { k: 'chalet', at: 'arena+186', side: -1, room: 6, turn: 60 },
+  ],
+  crowds: [
+    { at: 'glacier+84', len: 24, side: -1, n: 38, stand: true },
+    { at: 'ice fall+74', len: 20, side: 1, n: 26 },
+    { at: 'the barn+54', len: 22, side: 1, n: 30 },
+  ],
 };

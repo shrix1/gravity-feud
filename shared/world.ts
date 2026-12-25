@@ -6,6 +6,7 @@ import { blur, HeightField, pullPush } from './heightfield.ts';
 import { buildAlt, buildMain, DS, lineHeight, resolveAt, sampleAt, ZONES, type Line } from './line.ts';
 import { clamp, clamp01, fbm2, hash2, lerp, mulberry32, noise2, ridged2, smootherstep, smoothstep } from './math.ts';
 import { ROLL_STEP, type Hazard } from './hazards.ts';
+import { clearings, type Gathering, type Pad, placeAll, type Spot } from './places.ts';
 import type { TrackDef } from './trackdef.ts';
 import { type PickupKind, Surf } from './types.ts';
 
@@ -94,6 +95,10 @@ export interface World {
   roads: { pts: { x: number; y: number; z: number }[]; hw: number; s: number }[];
   hazards: Hazard[];
   scatter: ScatterSet[];
+  /** landmarks and people beside the course */
+  spots: Spot[];
+  crowds: Gathering[];
+  pads: Pad[];
   start: { x: number; z: number; yaw: number }[];
   finishS: number;
   checkpoints: number[];
@@ -111,7 +116,7 @@ export function buildLines(def: TrackDef) {
 }
 
 export function buildWorld(def: TrackDef, opts: { scatter?: boolean } = {}): World {
-  const { lines } = buildLines(def);
+  const { lines, segStart } = buildLines(def);
   const main = lines[0];
   // ---- extent
   let x0 = 1e9;
@@ -237,11 +242,15 @@ export function buildWorld(def: TrackDef, opts: { scatter?: boolean } = {}): Wor
     roads: [],
     hazards: [],
     scatter: [],
+    spots: [],
+    crowds: [],
+    pads: [],
     start: [],
     finishS: main.length,
     checkpoints: [],
   };
   placeFeatures(w);
+  placeAll(w, segStart);
   if (opts.scatter !== false) scatterAll(w);
   return w;
 }
@@ -869,6 +878,7 @@ function scatterAll(w: World) {
   const far = new Float32Array(nx1 * nz1).fill(1e9);
   distanceToTrail(w, far);
   const free = runOff(w);
+  const bare = clearings(w, free);
   for (let ki = 0; ki < SCATTER.length; ki++) {
     const kind = SCATTER[ki];
     let max = 0;
@@ -888,14 +898,14 @@ function scatterAll(w: World) {
         const z = z0 + (j + r2) * cell;
         const k = Math.round(z - z0) * nx1 + Math.round(x - x0);
         const df = far[k];
-        if (df > range) continue;
+        if (df > range || bare[k]) continue;
         // nothing but loose bits lies on the trail itself, and a few tufts and small stones where it is wide and nobody rides
         const inside = w.edge[k] > 134;
         if (inside && kind !== 'debris' && !((kind === 'grass' || kind === 'rockS') && w.centre[k] < 6)) continue;
         // (tufts hug the edge and thin out towards the line)
         const d = (dens[w.zone[k]]?.[kind] ?? 0) * (inside && kind !== 'debris' ? MARGIN[kind as 'grass' | 'rockS'] * (kind === 'grass' && w.def.biome !== 'canyon' ? 4.2 * Math.exp((128 - w.edge[k]) / 42) : 1) : 1);
         if (d <= 0) continue;
-        if (free[k] && (big || kind === 'rockL' || kind === 'rockM' || kind === 'stump' || kind === 'log')) continue;
+        if (free[k] && (big || kind === 'rockL' || kind === 'rockM' || kind === 'stump' || kind === 'log' || (free[k] === 2 && (kind === 'sapling' || kind === 'bush')))) continue;
         let p = d / max;
         // clumps and clearings
         const cl = 0.5 + 0.5 * noise2(x / (big ? 34 : 9), z / (big ? 34 : 9), seed + 90 + ki);

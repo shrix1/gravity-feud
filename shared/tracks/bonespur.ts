@@ -91,4 +91,17 @@ export const bonespur: TrackDef = {
       f: [{ k: 'drop', at: 44, h: 6, run: 20 }, { k: 'pickup', at: 74, kind: 'rush', off: 0 }, { k: 'pickup', at: 116, kind: 'rush', off: 0 }],
     },
   ],
+  places: [
+    // base camp above the spine, a mast that measures the wind, a pump and a prospector's shack between the gaps, a second camp at the last corner
+    { k: 'camp', at: 'the spine-42', side: 1, room: 5, turn: 45 },
+    { k: 'station', at: 'hoodoos+126', side: 1, room: 6, turn: 40 },
+    { k: 'windpump', at: 'second gap-30', side: -1, room: 6, turn: 45 },
+    { k: 'cabin', at: 'rockfall-26', side: 1, room: 5, turn: 60 },
+    { k: 'camp', at: 'last corner+30', side: 1, room: 5, turn: 45 },
+  ],
+  crowds: [
+    { at: 'off the end+34', len: 20, side: 1, n: 26 },
+    { at: 'first gap+70', len: 26, side: 1, n: 38, stand: true },
+    { at: 'second gap+76', len: 24, side: -1, n: 32 },
+  ],
 };

@@ -115,4 +115,18 @@ export const blackpine: TrackDef = {
       f: [{ k: 'drop', at: 34, h: 2, run: 12 }, { k: 'pickup', at: 70, kind: 'rush', off: 0 }, { k: 'pickup', at: 126, kind: 'rush', off: 0 }],
     },
   ],
+  places: [
+    // a hut on the outside of the first bend, a saw shed after the first tables, logs beside the forest road, a cabin at the hairpins, the fire tower over the burn
+    { k: 'cabin', at: 'sweep+32', side: -1, room: 6, turn: 55 },
+    { k: 'shed', at: 'rejoin-32', side: -1, room: 7, turn: 50 },
+    { k: 'logs', at: 'road gap+30', side: -1, room: 5, turn: 60 },
+    { k: 'cabin', at: 'hairpin 1+10', side: -1, room: 6, turn: 60 },
+    { k: 'lookout', at: 'brake now+12', side: 1, room: 8, turn: 40 },
+    { k: 'logs', at: 'greased+20', side: -1, room: 6, turn: 60 },
+  ],
+  crowds: [
+    { at: 'road gap+46', len: 20, side: 1, n: 26 },
+    { at: 'big gap+58', len: 26, side: -1, n: 38, stand: true },
+    { at: 'ledges+54', len: 18, side: 1, n: 24, room: 4 },
+  ],
 };
