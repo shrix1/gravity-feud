@@ -251,3 +251,119 @@ W.__gpu = async (o: Record<string, number>) => {
   b.unmap();
   return { total: +all.toFixed(2), passes: Object.fromEntries([...sum].sort((x, y) => y[1] - x[1]).map(([k, v]) => [k, +v.toFixed(2)])) };
 };
+/** One take for a film, as JPEGs: {mode: 0 chase, 1 television, 2 the film before a race, 3 helmet; t, seconds, fps, skip} */
+let take = { left: 0, mode: 0, t: 0 };
+W.__film = async (o: Record<string, number>) => {
+  if (o.start) {
+    const mode = o.mode ?? 0;
+    if (mode !== 2) while (race.sim.time < o.t - 0.8 && race.sim.phase !== 'over') race.update(1 / 30);
+    race.cams[0].mode = mode === 3 ? 'helmet' : 'chase';
+    race.cams[0].cut();
+    race.shot.until = 0;
+    race.shot.kind = o.kind !== undefined ? o.kind - 1 : -1;
+    view.u.shutter.value = o.blur ?? 0.5;
+    take = { left: 48, mode, t: o.t };
+  }
+  const out: string[] = [];
+  for (let i = 0; i < (o.frames ?? 60) + (o.start ? take.left : 0); i++) {
+    const dt = 1 / 60;
+    const warm = !!o.start && i < take.left;
+    if (take.mode === 1 || take.mode === 2) {
+      for (const e of race.update(take.mode === 2 ? 0 : dt)) stage.particles.event(e, race.shown);
+      stage.particles.update(dt, race.shown);
+      stage.weather(dt);
+      stage.tracks.update(dt, race.shown);
+      if (take.mode === 1) {
+        race.television(view, race.time, dt, () => race.frame([view], dt), 0, true);
+        if (o.hold) race.shot.until = race.time + 9;
+      } else {
+        race.opening([view], take.t);
+        if (!warm) take.t += dt;
+      }
+      stage.foliage.tick(race.time);
+      stage.props.update(race.time + (take.mode === 2 ? take.t : 0), race.sim.pickupT);
+      stage.hazards.update(race.sim.hazards, race.sim.smashed, race.sim.time, [view.camera.position]);
+      stage.aim(view.camera);
+      R.updateFrame(dt);
+      view.render();
+    } else frame(dt);
+    if (!warm) out.push(canvas.toDataURL('image/jpeg', 0.93));
+    if (i % 2 === 1) await R.backend.device?.queue.onSubmittedWorkDone();
+  }
+  return out;
+};
+/**
+ * Rides on and compares every picture with its two neighbours: whatever is there for one frame only, or jumps, stands out. Returns the
+ * worst moments with pictures: {t, seconds, max}
+ */
+W.__pops = async (o: Record<string, number>) => {
+  const BW = 24;
+  const BH = 15;
+  const w = BW * 10;
+  const h = BH * 10;
+  const small = new OffscreenCanvas(w, h).getContext('2d', { willReadFrequently: true })!;
+  const ring = [0, 1, 2].map(() => new OffscreenCanvas(720, 450));
+  if (o.t > race.sim.time + 1) {
+    while (race.sim.time < o.t - 0.8 && race.sim.phase !== 'over') race.update(1 / 30);
+    race.cams[0].cut();
+  }
+  view.u.shutter.value = 0.35;
+  for (let i = 0; i < 40; i++) frame(1 / 60);
+  await R.backend.device?.queue.onSubmittedWorkDone();
+  const lum: Float32Array[] = [];
+  const usual = new Float32Array(BW * BH).fill(0.012);
+  const found: { t: number; at: number; x: number; y: number; how: number; size: number; pics: string[] }[] = [];
+  let quiet = 0;
+  const N = Math.round((o.seconds ?? 10) * 60);
+  for (let n = 0; n < N && race.sim.phase !== 'over'; n++) {
+    frame(1 / 60);
+    ring[n % 3].getContext('2d')!.drawImage(canvas, 0, 0, 720, 450);
+    small.drawImage(canvas, 0, 0, w, h);
+    const d = small.getImageData(0, 0, w, h).data;
+    const l = new Float32Array(w * h);
+    for (let i = 0; i < l.length; i++) l[i] = (d[i * 4] * 0.3 + d[i * 4 + 1] * 0.59 + d[i * 4 + 2] * 0.11) / 255;
+    lum.push(l);
+    if (lum.length > 3) lum.shift();
+    if (n % 6 === 5) await R.backend.device?.queue.onSubmittedWorkDone();
+    if (lum.length < 3) continue;
+    const [a, b, c] = lum;
+    let worst = 0;
+    let at = 0;
+    let many = 0;
+    for (let k = 0; k < BW * BH; k++) {
+      let s = 0;
+      const x0 = (k % BW) * 10;
+      const y0 = ((k / BW) | 0) * 10;
+      for (let y = y0; y < y0 + 10; y++) for (let x = x0; x < x0 + 10; x++) {
+        const i = y * w + x;
+        // out of line with both neighbours, in the same direction
+        const p = b[i] - a[i];
+        const q = b[i] - c[i];
+        if (p * q > 0) s += Math.min(Math.abs(p), Math.abs(q));
+      }
+      s /= 100;
+      const r = s / (usual[k] + 0.012);
+      if (s > 0.045 && r > 3) many++;
+      if (s > 0.045 && r > worst) {
+        worst = r;
+        at = k;
+      }
+      usual[k] += (Math.min(s, usual[k] * 3 + 0.004) - usual[k]) * 0.06;
+    }
+    // riders passing close by the lens are allowed to do that
+    if (n > 30 && worst > 3 && n > quiet) {
+      quiet = n + 12;
+      found.push({ t: +race.sim.time.toFixed(2), at: Math.round(race.shown[0].progress), x: at % BW, y: (at / BW) | 0, how: +worst.toFixed(1), size: many, pics: await Promise.all([n - 2, n - 1, n].map(async (q) => {
+        const f = await ring[((q % 3) + 3) % 3].convertToBlob({ type: 'image/jpeg', quality: 0.85 });
+        const u = new Uint8Array(await f.arrayBuffer());
+        let s = '';
+        for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode(...u.subarray(i, i + 8192));
+        return btoa(s);
+      })) });
+    }
+  }
+  found.sort((x, y) => y.how * Math.sqrt(y.size) - x.how * Math.sqrt(x.size));
+  return { until: race.sim.time, frames: N, count: found.length, found: found.slice(0, o.max ?? 8) };
+};
+W.__cam = () => view.camera;
+W.__step = frame;

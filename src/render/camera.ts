@@ -21,6 +21,8 @@ export class RideCamera {
   private pitch = 0;
   private dist = 4;
   private lift = 0;
+  /** 0 riding … 1 watching a body on the ground */
+  private fall = 0;
   private roll = 0;
   private fov = 68;
   private kick = 0;
@@ -69,11 +71,15 @@ export class RideCamera {
     const travel = sp > 2.5 ? Math.atan2(s.vx, s.vz) : s.yaw;
     const climb = sp > 2.5 ? Math.atan2(s.vy, sp) : s.pitch;
     const far = this.mode === 'far';
+    // from the rider to the body on the ground, and back again: a swing, never a jolt
+    this.fall = this.fresh ? (down ? 1 : 0) : this.fall + ((down ? 1 : 0) - this.fall) * (1 - Math.exp(-k * (down ? 4.5 : 7)));
+    const fell = this.fall < 0.003 ? 0 : this.fall;
+    B.set(s.x, s.y + 1.12, s.z);
     if (down) {
       view.bodyCentre(A);
-      B.copy(A);
-      B.y += 0.35;
-    } else B.set(s.x, s.y + 1.12, s.z);
+      A.y += 0.35;
+      B.lerp(A, fell);
+    }
     if (this.fresh) {
       this.yaw = travel;
       this.pitch = climb;
@@ -100,10 +106,10 @@ export class RideCamera {
     this.focus.z += C.z * (1 - Math.exp(-k * 26));
     this.focus.y += C.y * (1 - Math.exp(-k * (air ? 13 : 17)));
 
-    const want = (far ? 6.2 : 3.75) + this.speedFeel * 0.65 + (s.boosting ? 0.5 : 0) + (down ? 1.6 : 0) + (air ? clamp01(s.airTime - 0.4) * 1.1 : 0) + (cam.aspect > 2.05 ? 1.15 : 0);
+    const want = (far ? 6.2 : 3.75) + this.speedFeel * 0.65 + (s.boosting ? 0.5 : 0) + 1.6 * fell + (air ? clamp01(s.airTime - 0.4) * 1.1 : 0) + (cam.aspect > 2.05 ? 1.15 : 0);
     this.dist += (want - this.dist) * (1 - Math.exp(-k * 3.2));
     const yaw = this.yaw + (back ? Math.PI : 0);
-    const up = (far ? 1.55 : 0.82) + (down ? 0.6 : 0) + (cam.aspect > 2.05 ? 0.14 : 0);
+    const up = (far ? 1.55 : 0.82) + 0.6 * fell + (cam.aspect > 2.05 ? 0.14 : 0);
     const p = (back ? -this.pitch : this.pitch) * 0.82;
     const cp = Math.cos(p);
     A.set(Math.sin(yaw) * cp, Math.sin(p), Math.cos(yaw) * cp); // forward
@@ -134,7 +140,7 @@ export class RideCamera {
     });
     L.copy(this.focus).addScaledVector(A, 7);
     L.y += far ? 0.5 : 0.62;
-    if (down) L.copy(this.focus);
+    if (fell) L.lerp(this.focus, fell);
     M.lookAt(cam.position, L, A.set(0, 1, 0));
     cam.quaternion.setFromRotationMatrix(M);
     const roll = down ? 0 : clamp(s.roll, -0.9, 0.9) * 0.13;
