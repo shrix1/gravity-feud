@@ -175,7 +175,8 @@ export class Terrain {
       const grass = cv.g.mul(shoulder.mul(0.75).oneMinus()).toVar();
       const moss = T.smoothstep(0.35, 0.7, cv.b.add(n1.mul(0.22))).toVar();
       const wet = tr.b;
-      const stony = T.smoothstep(0.28, 0.5, tr.a.add(n1.mul(0.1)));
+      // gravel comes in patches, not as an even spread
+      const stony = T.smoothstep(0.28, 0.5, tr.a.add(n1.mul(0.26)).add(n0.mul(0.1)));
       const soil = T.smoothstep(0.25, 0.75, canopy.add(n0.mul(0.3)));
       const off = trail.oneMinus().toVar();
 
@@ -267,6 +268,40 @@ export class Terrain {
       rough.assign(T.mix(rough, 0.06, pud));
       col.mulAssign(pud.mul(0.45).oneMinus());
 
+      // dust and packed earth take turns every few metres
+      const dusty = T.smoothstep(-0.25, 0.75, n0.mul(0.7).add(n1.mul(0.75))).mul(trail).mul(damp.oneMinus()).mul(rock.oneMinus()).toVar();
+      col.assign(T.mix(col.mul(trail.mul(0.12).oneMinus()), T.mix(col, T.vec3(col.dot(T.vec3(0.3, 0.6, 0.1))), 0.18).mul(1.42), dusty.mul(0.85)));
+      // stones set in the ground, two sizes; what rushes past them is what speed looks like
+      const stoneT = T.vec2(0).toVar();
+      const stoneK = T.float(0).toVar();
+      T.If(dist.lessThan(34).and(trail.greaterThan(0.05)), () => {
+        for (const [cell, rMin, rMax, share, seed] of [[0.36, 0.06, 0.19, 0.42, 3.1], [1.25, 0.05, 0.13, 0.4, 17.7]] as const) {
+          const g = xz.div(cell).toVar();
+          const id = g.floor().toVar();
+          const h = (k: number) => T.hash(id.x.mul(127.1).add(id.y.mul(311.7)).add(seed + k * 57.3));
+          const r = h(3).mul(h(3)).mul(rMax - rMin).add(rMin).toVar();
+          const c = T.vec2(h(1), h(2)).mul(0.56).add(0.22);
+          const v = g.fract().sub(c).toVar();
+          // no stone is round
+          const an = T.atan(v.y, v.x);
+          const rr = r.mul(T.sin(an.mul(2).add(h(4).mul(6.28))).mul(0.2).add(T.sin(an.mul(5).add(h(5).mul(6.28))).mul(0.09)).add(1)).toVar();
+          const q = v.length().div(rr).toVar();
+          const thick = tr.g.mul(0.55).oneMinus().mul(0.6).add(n1.mul(0.5)).add(tr.a.mul(0.6));
+          const on = T.step(h(6), T.float(share).mul(thick.clamp(0.1, 1.4))).mul(falloff(0.86, 1, q)).toVar();
+          const tone = h(7).mul(0.62).add(0.62);
+          const s6 = info[6].mean;
+          const t6 = this.tints[6].tint;
+          const stone = T.vec3((s6[0] / 255) ** 2.2 * t6[0], (s6[1] / 255) ** 2.2 * t6[1], (s6[2] / 255) ** 2.2 * t6[2]).mul(0.98).mul(tone).mul(n2.mul(0.35).add(1));
+          // a dark rim of shade, then the dome
+          col.mulAssign(T.float(1).sub(T.step(h(6), T.float(share).mul(thick.clamp(0.1, 1.4))).mul(falloff(1, 1.35, q)).mul(0.4)));
+          col.assign(T.mix(col, stone, on));
+          stoneT.assign(T.mix(stoneT, v.div(rr).mul(q.mul(q)).mul(0.95), on));
+          stoneK.assign(stoneK.max(on));
+        }
+        const near = falloff(16, 34, dist).mul(trail).mul(pud.oneMinus());
+        stoneT.mulAssign(near);
+        stoneK.mulAssign(near);
+      });
       // the line everyone rides: packed, a touch lighter and smoother, with loose stuff pushed to the sides
       const worn = tr.g.mul(trail).mul(T.smoothstep(-0.5, 0.5, n1.add(0.35))).toVar();
       col.mulAssign(T.float(1).add(worn.mul(0.13)));
@@ -288,7 +323,7 @@ export class Terrain {
       rough.mulAssign(T.float(1).sub(rut.mul(rutK).mul(0.12)));
       const rutN = side.div(sl).mul(rutD.mul(rutK).mul(0.42)).toVar();
       const fade = falloff(8, 70, dist).mul(0.55).add(0.75).mul(worn.mul(0.35).oneMinus());
-      const t = nrm.mul(2).sub(1).mul(fade).mul(pud.oneMinus()).add(T.vec2(rutN.x, rutN.y.negate())).toVar();
+      const t = nrm.mul(2).sub(1).mul(fade).mul(pud.oneMinus()).mul(stoneK.mul(0.6).oneMinus()).add(T.vec2(rutN.x, rutN.y.negate())).add(T.vec2(stoneT.x, stoneT.y.negate())).toVar();
       const bump = T.float(1).toVar();
       if (this.snow) {
         // lies on flat ground, thins out on steep faces, trodden and dirty where people ride

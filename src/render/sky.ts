@@ -116,8 +116,11 @@ export class Sky {
 
   /** What a camera set for the ground makes of the sky: the glare rolls off instead of burning out half the picture. */
   private shown(c: N): N {
-    const m = T.max(c.r, T.max(c.g, c.b));
-    return c.mul(T.float(0.78).div(m.mul(0.42).add(1)));
+    const l = c.dot(T.vec3(0.2126, 0.7152, 0.0722));
+    // the film look takes colour out of bright things; put some blue back in first
+    const v = T.mix(T.vec3(l), c, 1.3).max(0).toVar();
+    const m = T.max(v.r, T.max(v.g, v.b));
+    return v.mul(T.float(0.78).div(m.mul(0.42).add(1)));
   }
 
   setLevel(l: Level) {

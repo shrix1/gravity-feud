@@ -826,6 +826,8 @@ function scatterAll(w: World) {
         const cl = 0.5 + 0.5 * noise2(x / (big ? 34 : 9), z / (big ? 34 : 9), seed + 90 + ki);
         p *= big ? 0.45 + 1.0 * cl : 0.25 + 1.35 * cl;
         if (!big && range < 120) p *= 1 - smoothstep(range * 0.55, range, df);
+        // the verge: grass is thickest where light falls and nobody rides
+        if (kind === 'grass' && w.def.biome !== 'canyon') p *= 1 + 2.4 * (1 - smoothstep(1.6, 7, df));
         if (hash2(i, j, seed + ki * 17 + 2) > p) continue;
         if (df < CLEAR[kind] + (big ? 0.6 * hash2(i, j, seed + 3) : 0)) continue;
         const e = 0.6;

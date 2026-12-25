@@ -45,6 +45,8 @@ export interface Species {
 }
 
 const MAX_LODS = 4;
+/** how far around a change of detail both versions are mixed; short, because at speed the mixing pattern shows more than the change */
+const FADE = 1.04;
 /** metres; the ground is divided into squares so that the CPU can tell which species are near at all */
 const CELL = 48;
 
@@ -190,7 +192,7 @@ export class Foliage {
       const keep = T.mix(T.float(1), this.uPlants.mul(falloff(0.35, 1, d.div(maxFar)).mul(0.8).add(0.2)), info.z);
       ok.assign(ok.and(rnd.lessThan(keep)).and(d.lessThan(maxFar)));
       T.If(ok, () => {
-        const w = 1.09;
+        const w = FADE;
         const near = T.float(0).toVar();
         for (let l = 0; l < MAX_LODS; l++) {
           const f = [far.x, far.y, far.z, far.w][l].mul(reach).toVar();
@@ -228,6 +230,7 @@ export class Foliage {
       m.userData.near = d.lod === 0 ? 0 : tFar[d.species].getComponent(d.lod - 1);
       m.userData.far = tFar[d.species].getComponent(d.lod);
       m.userData.last = d.lod === s.lods.length - 1 ? 1 : 0;
+      m.userData.mid = s.height * 0.5;
       const layers = new CastLayers();
       m.layers = layers;
       this.draws.push({ mesh: m, species: d.species, lod: d.lod, near: m.userData.near, far: m.userData.far, layers });
@@ -330,6 +333,7 @@ export class Foliage {
     const near = own('near');
     const farR = own('far');
     const last = own('last');
+    const mid = own('mid');
     const reach = this.uFar.mul(this.uFocal);
     const vRnd = T.varyingProperty('float', 'vRnd');
     const vDist = T.varyingProperty('float', 'vDist');
@@ -343,7 +347,8 @@ export class Foliage {
       const a = this.instA.element(id).toVar();
       const b = this.instB.element(id).toVar();
       const rnd = b.w.fract().toVar();
-      const d = a.xyz.sub(this.uCam).length().toVar();
+      // the same distance the culling uses: to the middle of the plant, not its foot
+      const d = a.xyz.add(T.vec3(0, mid.mul(a.w), 0)).sub(this.uCam).length().toVar();
       vRnd.assign(rnd);
       vDist.assign(d);
       vUv.assign(T.uv());
@@ -413,8 +418,8 @@ export class Foliage {
     const noise = T.interleavedGradientNoise(T.screenCoordinate.xy.add(T.frameId.mod(32).mul(5.588)));
     const f0 = near.mul(reach);
     const f1 = farR.mul(reach);
-    const inn = T.smoothstep(f0.div(1.09), f0.mul(1.09), vDist);
-    const outt = T.smoothstep(f1.div(1.09), f1.mul(1.09), vDist);
+    const inn = T.smoothstep(f0.div(FADE), f0.mul(FADE), vDist);
+    const outt = T.smoothstep(f1.div(FADE), f1.mul(FADE), vDist);
     const endFade = T.smoothstep(f1.mul(0.86), f1, vDist);
     const shown = T.select(near.lessThan(0.01), T.bool(true), noise.lessThan(inn)).and(T.select(last.greaterThan(0.5), noise.greaterThan(endFade), noise.greaterThanEqual(outt)));
     m.maskNode = shown;
