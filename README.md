@@ -7,7 +7,10 @@ shortcuts, and rivals who hit back. Made in the spirit of the PS2 downhill games
 - **Courses:** Blackpine and Millrace (forest), Rustback and Bonespur (desert), Highline and Whiteout (high alps). Each one can be
   raced at midday, in the evening, at night with a lamp on helmet and bar, or in the storm its mountain is known for: rain, sand,
   snow. Three medals per course.
-- **Watch:** a short film before the start, and a replay with television cameras after the finish.
+- **Flow:** the slipstream of a rival, a banked corner taken fast, a manual and a close call fill the sprint, and they form one chain with
+  the tricks.
+- **Watch:** a short film before the start, a replay with television cameras after the finish, and photo mode in the pause and the replay.
+- **Come back for:** a page about every race, 24 challenges that earn helmets, medals that earn bike frames.
 - **Controllers:** Xbox and PlayStation, with rumble; every button can be changed. Two people also fit on one keyboard.
 - **Needs:** a browser with WebGPU: current Chrome or Edge, or Safari 26 and newer. Tested in Chrome and in Safari's engine; Firefox should
   work, but has not been tried with a graphics card. Anything older gets a page that says what to do.
@@ -23,6 +26,8 @@ shortcuts, and rivals who hit back. Made in the spirit of the PS2 downhill games
 | Sprint | Y or RB | △ or R1 | left Shift |
 | Tricks in the air | right stick | right stick | hold F + a direction |
 | Flips and spins | LB + left stick | L1 + left stick | hold R + a direction |
+| Manual (on the rear wheel) | pull the left stick back | pull the left stick back | hold F |
+| Photo mode, in the pause | Y | △ | P |
 
 The full list, and changing it: Options → Controls.
 
