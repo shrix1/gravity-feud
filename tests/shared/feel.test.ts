@@ -1,9 +1,9 @@
 import * as THREE from 'three/webgpu';
 import { describe, expect, it } from 'vitest';
-import { feel, newFeel } from '../../src/render/feel.ts';
+import { feel, newFeel, soil } from '../../src/render/feel.ts';
 import { spokesOf } from '../../src/render/fuse.ts';
 import { blurOf, sweepOf, turned } from '../../src/render/spin.ts';
-import { newBikeState, RiderMode } from '../../shared/types.ts';
+import { newBikeState, RiderMode, Surf } from '../../shared/types.ts';
 
 const DT = 1 / 60;
 const ride = (v: number) => Object.assign(newBikeState(0), { mode: RiderMode.RIDE, speed: v, vz: v });
@@ -99,5 +99,26 @@ describe('cloth and chain', () => {
     expect(f.flapWas).toBe(at);
     feel(f, s, 0);
     expect(f.flapWas).toBe(f.flap);
+  });
+});
+
+describe('mud', () => {
+  const after = (dirt: number, s: ReturnType<typeof ride>, seconds: number, wet = 0) => {
+    for (let t = 0; t < seconds; t += DT) dirt = soil(dirt, s, DT, wet);
+    return dirt;
+  };
+  it('builds up over a race, faster on soft ground, and not while standing', () => {
+    const dry = after(0.18, ride(12), 120);
+    expect(dry).toBeGreaterThan(0.45);
+    expect(after(0.18, Object.assign(ride(12), { surface: Surf.LOAM }), 120)).toBeGreaterThan(dry);
+    expect(after(0.18, ride(0), 120)).toBe(0.18);
+  });
+  it('comes off in a creek and in the rain, but never all of it, and a clean bike does not get cleaner', () => {
+    const creek = Object.assign(ride(12), { surface: Surf.MUD });
+    const washed = after(0.9, creek, 1);
+    expect(washed).toBeLessThan(0.7);
+    expect(after(0.9, creek, 60)).toBeGreaterThanOrEqual(0.3);
+    expect(after(0.9, ride(12), 60, 1)).toBeLessThan(after(0.9, ride(12), 60, 0));
+    expect(after(0.1, creek, 5)).toBe(0.1);
   });
 });
