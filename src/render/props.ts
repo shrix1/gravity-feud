@@ -390,6 +390,7 @@ export class Props {
 
   private bannerMaterial(t: THREE.Texture, i: number, upright = false) {
     const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.62, side: THREE.DoubleSide });
+    matte(m, T.float(0.3));
     const uv = T.uv();
     const q = upright ? T.vec2(uv.y, uv.x.oneMinus()) : uv;
     const row = T.float(i);
@@ -448,6 +449,8 @@ export class Props {
     const geo = new THREE.PlaneGeometry(1, 1, 6, 1);
     geo.setAttribute('row', new THREE.InstancedBufferAttribute(new Float32Array(list.map((q) => q.i)), 1));
     const mat = new THREE.MeshStandardNodeMaterial({ roughness: 0.6, side: THREE.DoubleSide });
+    // (printed cloth: at a flat angle a smooth board would throw the low sun straight into the lens)
+    matte(mat, T.float(0.25));
     const uv = T.uv();
     const row = T.varying(T.attribute('row', 'float'));
     mat.colorNode = T.texture(t, T.vec2(uv.x, uv.y.oneMinus().mul(0.98).add(0.01).add(row.add(0.5).floor()).div(8))).rgb.mul(0.8);
