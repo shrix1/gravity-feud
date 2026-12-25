@@ -102,8 +102,9 @@ export class Particles {
     this.home = biome === 'canyon' ? Surf.SAND : biome === 'highline' ? Surf.GRAVEL : Surf.DIRT;
     this.canopy = canopy;
     this.sun = sky.sunDir.clone();
-    this.dark = sky.look.sunPower > 2.6 ? 0.3 : 1;
-    this.colours = (DUST_COLOUR[biome] ?? DUST_COLOUR.evergreen).map((c) => new THREE.Color(c));
+    this.dark = sky.look.sunPower > 2.6 ? 0.07 + 0.03 * (sky.look.fill ?? 1) : 1;
+    // fine dust is paler than the earth it comes from
+    this.colours = (DUST_COLOUR[biome] ?? DUST_COLOUR.evergreen).map((c, i) => new THREE.Color(c).lerp(new THREE.Color(0xe9dccb), i === Surf.WATER || i === Surf.SNOW ? 0 : 0.26));
 
     const born = T.attribute('born', 'vec4');
     const push = T.attribute('push', 'vec4');
@@ -144,14 +145,22 @@ export class Particles {
     soft.positionNode = place(true);
     const uv = T.uv().sub(0.5).mul(2);
     const rr = uv.length();
-    const puff = T.mx_fractal_noise_float(T.vec3(uv.mul(1.25).add(vSeed.mul(40)), vK.mul(0.8).add(vSeed.mul(9))), 3).mul(0.5).add(0.5);
-    const body = falloff(0.25, 1, rr.add(puff.sub(0.5).mul(0.75)));
+    // a cloud is lumpy, frays as it gets older, and has a sunny and a dark side; the sun as seen from the turning picture:
+    const spin = seed.mul(6.28).add(age.mul(seed.sub(0.5)).mul(1.1));
+    const from = T.cameraViewMatrix.transformDirection(T.vec3(sun.x, sun.y, sun.z));
+    const vSun = T.varying(T.vec3(from.x.mul(T.cos(spin)).add(from.y.mul(T.sin(spin))), from.y.mul(T.cos(spin)).sub(from.x.mul(T.sin(spin))), from.z));
+    const thick = (at: N) => T.mx_fractal_noise_float(T.vec3(at.mul(1.45).add(vSeed.mul(40)), vK.mul(0.9).add(vSeed.mul(9))), 2).mul(0.5).add(0.5);
+    const puff = thick(uv).toVar();
+    const body = T.smoothstep(0.02, 0.5, T.float(1).sub(rr).mul(1.15).add(puff.sub(0.5).mul(1.5)).sub(vK.mul(0.32))).mul(falloff(0.82, 1, rr));
+    const round = T.vec3(uv.mul(0.85), T.sqrt(T.float(1).sub(rr.mul(rr)).max(0.05)));
+    const side = round.dot(vSun).mul(0.34).add(puff.sub(thick(uv.add(vSun.xy.mul(0.4)))).mul(1.5)).add(0.5).clamp(0, 1).toVar();
     // dust lights up when you look through it towards the sun
     const view = T.positionWorld.sub(T.cameraPosition).normalize();
     const glow = view.dot(T.vec3(sun.x, sun.y, sun.z)).max(0).pow(5).mul(1.5).add(0.72);
     // as bright as the light it hangs in, and a little of its colour
-    const warm = T.mix(T.vec3(1), rgb(sky.look.sunColour), 0.45);
-    soft.colorNode = vTone.rgb.mul(warm).mul(glow).mul(puff.mul(0.35).add(0.8)).mul(light);
+    // (powder snow stays white: it is bluer than it is red, dust never is)
+    const warm = T.select(vTone.z.greaterThan(vTone.x), T.vec3(1.45, 1.47, 1.5), T.mix(T.vec3(1), rgb(sky.look.sunColour), 0.45));
+    soft.colorNode = vTone.rgb.mul(warm).mul(glow).mul(this.dark < 1 ? T.mix(T.float(0.62), T.float(1.5), side).add(vSun.z.negate().max(0).mul(0.75)) : T.mix(T.float(0.86), T.float(1.1), side)).mul(light);
     const near = T.smoothstep(0.5, 2.4, T.positionWorld.sub(T.cameraPosition).length());
     soft.opacityNode = body.mul(vTone.a).mul(vK.oneMinus().pow(1.35)).mul(T.smoothstep(0, 0.06, vK)).mul(near);
     this.soft = new Pool(SOFT, soft, 5);
@@ -208,11 +217,12 @@ export class Particles {
 
   /** how much light there is: less under trees, and in the shadow of the land itself */
   private shade(x: number, z: number, y = -1e9) {
-    let s = 1 - 0.62 * this.canopy(x, z);
+    let s = 1 - 0.8 * this.canopy(x, z);
     if (y > -1e8 && this.dark < 1) {
       const d = this.sun;
-      for (let t = 1.7; t < 100; t *= 1.6)
-        if (this.g.w.hf.h(x + d.x * t, z + d.z * t) > y + d.y * t + 0.15) {
+      // (from a little above the ground: dust rises out of the shadow of small bumps)
+      for (let t = 3; t < 100; t *= 1.6)
+        if (this.g.w.hf.h(x + d.x * t, z + d.z * t) > y + d.y * t + 0.55) {
           s *= this.dark;
           break;
         }
@@ -264,19 +274,26 @@ export class Particles {
           this.spray(rx + cy * side * 0.4, gy + 0.12, rz - sy * side * 0.4, s.vx * (0.35 + R() * 0.3) + cy * side * 2, 1.8 + R() * 3.4 * clamp01(sp / 16), s.vz * (0.35 + R() * 0.3) - sy * side * 2, 0.22 + R() * 0.34, 0.4 + R() * 0.35);
         }
       }
-      let want = (this.carry[i * 2] ?? 0) + DUST[surf] * (1 - 0.95 * this.wet) * amount * 62 * dt;
+      // (so many puffs per metre: a plume without gaps at any speed, small and dense at the tyre, pulled along for a moment)
+      const lean = clamp01((Math.abs(s.roll) - 0.3) / 0.45) * clamp01((sp - 7) / 9);
+      const stir = clamp01(0.3 + work * 0.55 + lean * 0.5);
+      let want = (this.carry[i * 2] ?? 0) + DUST[surf] * (1 - 0.95 * this.wet) * clamp01((sp - 3) / 9) * stir * sp * 3.4 * dt;
       while (want > 1) {
         want--;
-        const side = (R() - 0.5) * 0.3;
-        this.puff(rx + cy * side, gy + 0.08 + R() * 0.12, rz - sy * side, s.vx * 0.22 + (R() - 0.5) * 1.6, 0.35 + R() * 1.0, s.vz * 0.22 + (R() - 0.5) * 1.6, 0.7 + R() * 1.1 + s.slip * 0.9, 0.8 + R() * 1.1, surf, 0.2 + 0.24 * clamp01(work * 0.5));
+        const across = (R() - 0.5) * 0.16;
+        const back = R() * sp * dt;
+        const pull = 0.3 + R() * 0.22;
+        const out = -s.steer * lean * (1 + R() * 2.4);
+        this.puff(rx + cy * across - sy * back, gy + 0.05 + R() * 0.07, rz - sy * across - cy * back, s.vx * pull + cy * out + (R() - 0.5) * 1.1, 0.3 + R() * 1.1 + lean * 0.5, s.vz * pull - sy * out + (R() - 0.5) * 1.1, 0.75 + R() * 0.75 + (s.slip + lean) * 0.55, 0.7 + R() * 0.9, surf, (0.24 + 0.34 * stir) * (0.7 + R() * 0.5));
       }
       this.carry[i * 2] = want;
       // clods off the knobs
-      want = (this.carry[i * 2 + 1] ?? 0) + CLOD[surf] * amount * 48 * dt;
+      // in a hard corner the tyres dig in and throw a fan of stones to the outside
+      want = (this.carry[i * 2 + 1] ?? 0) + CLOD[surf] * (amount * 48 + lean * 62) * dt;
       while (want > 1) {
         want--;
         const up = 1.4 + R() * 3.2 * clamp01(sp / 14);
-        const lat = (R() - 0.5) * 2.2 - s.steer * 2 * s.slip;
+        const lat = (R() - 0.5) * 2.2 - s.steer * (2 * s.slip + lean * (1.5 + R() * 4.5));
         this.clod(rx, gy + 0.06, rz, s.vx * (0.25 + R() * 0.3) + cy * lat, up, s.vz * (0.25 + R() * 0.3) - sy * lat, 0.018 + R() * 0.038, 0.7 + R() * 0.5, surf);
       }
       this.carry[i * 2 + 1] = want;
