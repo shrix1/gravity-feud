@@ -51,8 +51,8 @@ export const LOOKS: Record<string, BiomeLook> = {
     shafts: 0.0028,
     ground: [
       { tint: [0.5, 0.49, 0.5], sat: 0.72 }, // packed dirt
-      { tint: [0.52, 0.47, 0.42], sat: 0.8 }, // needles
-      { tint: [0.25, 0.4, 0.21], sat: 0.85 }, // mossy ground
+      { tint: [0.5, 0.46, 0.42], sat: 0.55 }, // needles
+      { tint: [0.24, 0.35, 0.2], sat: 0.7 }, // mossy ground
       { tint: [0.5, 0.48, 0.46], sat: 0.8 }, // mud
       { tint: [0.62, 0.64, 0.62], sat: 0.8 }, // mossy rock
       { tint: [0.2, 0.35, 0.13], sat: 0.95 }, // grass

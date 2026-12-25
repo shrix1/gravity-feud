@@ -18,6 +18,7 @@ const DUST_COLOUR: Record<string, number[]> = {
   highline: [0xa39684, 0x7d6b58, 0x8f8c70, 0xb3b1ab, 0xb8b2a6, 0x64574a, 0xa09484, 0xa8a6a0, 0xc4d6dc, 0xc9b48e, 0xf6f9ff],
 };
 
+const CROWNS = [[4, 0.95], [9, 0.85], [15, 0.6], [22, 0.35]] as const;
 const PAPER = [0xff4a1c, 0xe8ff2a, 0xf4f1e8, 0x39b6ff, 0xff3f8e, 0x35c46a].map((c) => new THREE.Color(c));
 
 class Pool {
@@ -223,9 +224,12 @@ export class Particles {
   /** how much light there is: from the sky as much as the ground gets there, and from the sun where the land does not stand in its way */
   private shade(x: number, z: number, y = -1e9) {
     if (this.dark === 1) return 1 - 0.7 * this.canopy(x, z);
-    let sun = 1 - 0.75 * this.canopy(x, z);
+    const d = this.sun;
+    // crowns on the way to the sun, at four heights, as for the distant woods in terrain.ts
+    let crowns = 0;
+    for (const [h, w] of CROWNS) crowns = Math.max(crowns, w * this.canopy(x + (d.x / d.y) * h, z + (d.z / d.y) * h));
+    let sun = 1 - 0.85 * crowns;
     if (y > -1e8) {
-      const d = this.sun;
       // (from a little above the ground: dust rises out of the shadow of small bumps)
       for (let t = 3; t < 100; t *= 1.6)
         if (this.g.w.hf.h(x + d.x * t, z + d.z * t) > y + d.y * t + 0.55) {

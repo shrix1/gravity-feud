@@ -679,7 +679,9 @@ nav .btn.on::after { right: .7rem; }
 .kph small { font-size: 1.25em; color: var(--dim); margin: 0 0 .35em .5em; width: 2.2em; }
 .kph .dg:first-child { display: none; }
 .h3 .kph .dg:first-child { display: inline-block; }
-.nrg { position: relative; width: 12.4em; height: 1.15em; margin-top: .55em; overflow: hidden; background: #3c3d37; transform: skewX(-12deg); contain: strict; }
+.en { display: flex; align-items: center; gap: .5em; margin-top: .55em; }
+.en svg { width: 1.05em; height: 1.55em; flex: none; color: var(--acid); }
+.nrg { position: relative; width: 10.85em; height: 1.15em; overflow: hidden; background: #3c3d37; transform: skewX(-12deg); contain: strict; }
 .nrg i { position: absolute; inset: 0; background: var(--acid); transform: scaleX(0); transform-origin: 0 50%; }
 .nrg::after { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(90deg, #0000 0 1.35em, var(--ink) 1.35em 1.5em); }
 .nrg.low i { background: #8c9a2c; }

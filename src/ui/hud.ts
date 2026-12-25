@@ -43,6 +43,9 @@ interface FeedRow {
   anim: Animation | null;
 }
 
+/** the sign of the yellow pickup: what it gives is what this bar shows */
+const BOLT = '<svg viewBox="-0.2 -0.3 0.4 0.6" fill="currentColor" aria-hidden="true"><path d="M.06-.28-.17.04h.15l-.05.24L.17-.06H.02z"/></svg>';
+
 class View {
   readonly el = h('div.vp');
   private place = h('div.plc');
@@ -131,7 +134,7 @@ class View {
     this.dlt.append(this.dltText);
     this.ptsEl.append(this.pts, h('small', null, 'pts'));
     this.split.append(h('b', null, this.splitTime), h('span', null, this.splitGap));
-    this.spd.append(h('div.kph', null, ...this.speed.map((w) => w.el), h('small', null, this.unit)), this.nrg);
+    this.spd.append(h('div.kph', null, ...this.speed.map((w) => w.el), h('small', null, this.unit)), h('div.en', null, raw(BOLT), this.nrg));
     this.bar.append(this.done);
     for (let i = 0; i < 8; i++) {
       const el = h('div.rd', null, h('i'));
