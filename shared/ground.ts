@@ -81,6 +81,8 @@ export class Ground {
   hit = 0;
   /** corners with a bank, for every line */
   readonly bends: Bend[][];
+  /** 1 can be a stone or a root: which of the two; for sparks, not for the race */
+  stone = false;
 
   constructor(w: World) {
     this.w = w;
@@ -131,6 +133,7 @@ export class Ground {
         if (top > h) {
           h = top;
           this.hit = b.kind === 'log' ? 2 : 1;
+          this.stone = b.kind === 'rock';
         }
       }
     }

@@ -9,7 +9,7 @@ import { View } from '../render/view.ts';
 import { Race3D } from '../game/race3d.ts';
 import { Stage } from '../game/stage.ts';
 import type { CameraMode } from '../render/camera.ts';
-import type { RiderLook } from '../../shared/types.ts';
+import { RiderMode, type RiderLook } from '../../shared/types.ts';
 
 const q = new URLSearchParams(location.search);
 const W = window as unknown as Record<string, unknown>;
@@ -54,8 +54,11 @@ const stand = (o: Record<string, number | string>) => {
   lee = o.lee === undefined ? null : Number(o.lee);
   beside = o.a === undefined ? null : (o as Record<string, number>);
 };
+const plainAt = ({ x, y, z }: { x: number; y: number; z: number }) => ({ x, y, z });
 const lookOn = (o: Record<string, number>) => {
-  const s = race.shown[o.who ?? 0];
+  const i = o.who ?? 0;
+  // after a fall it stays with the bike
+  const s = race.shown[i].mode === RiderMode.CRASH ? { ...race.shown[i], ...plainAt(race.riders[i].bikeRoot.position) } : race.shown[i];
   const c = view.camera;
   const a = s.yaw + o.a;
   const far = o.dist ?? 3.4;

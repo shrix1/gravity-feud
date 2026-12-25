@@ -220,6 +220,8 @@ export class RiderView {
   readonly eyeQ = q();
   readonly headPos = v();
   celebrate = 0;
+  /** steel of the fallen bike dragging over the ground: place, speed, what the ground is there (Ground.hit), seconds */
+  onScrape: ((x: number, y: number, z: number, vx: number, vy: number, vz: number, hit: number, dt: number) => void) | null = null;
 
   constructor(ground: Ground, bikes: THREE.Object3D[], bodies: THREE.Object3D[]) {
     this.ground = ground;
@@ -825,6 +827,8 @@ export class RiderView {
       w.rad[i] = i < 2 ? 0.36 : 0.05;
     });
     for (let a = 0; a < 7; a++) for (let b = a + 1; b < 7; b++) w.stick(a, b);
+    // bar ends and pedals are steel, the rest is rubber and cloth
+    w.onDrag = (i, vx, vy, vz, hit) => i > 1 && i !== 4 && this.onScrape?.(w.p[i * 3], w.p[i * 3 + 1] - w.rad[i], w.p[i * 3 + 2], vx, vy, vz, hit, dt);
     this.wreck = w;
     this.acc = 0;
   }
@@ -917,6 +921,7 @@ export class RiderView {
     const mid = v().copy(c[0]).add(c[1]).multiplyScalar(0.5);
     this.bikeRoot.position.copy(mid).sub(T1.set(0, 0.37, 0).applyQuaternion(this.bikeRoot.quaternion));
     this.parts.wheelF.rotation.x += dt * 9;
+    this.bikeRoot.updateMatrixWorld(true);
     this.hulls(mid, pelvis);
     void this.wreckRest;
     if (this.stick) this.stick.visible = false;

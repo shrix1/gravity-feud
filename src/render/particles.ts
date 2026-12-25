@@ -5,6 +5,7 @@ import { clamp01 } from '../../shared/math.ts';
 import { type BikeState, type GameEvent, RiderMode, Surf } from '../../shared/types.ts';
 import type { Lamps } from './lamps.ts';
 import type { Sky } from './sky.ts';
+import { Sparks } from './sparks.ts';
 import { falloff, type N, rgb, T } from './tsl.ts';
 
 const SOFT = 2600;
@@ -95,6 +96,7 @@ export class Particles {
 
   /** 0 dry … 1 soaked: dust turns into spray */
   wet = 0;
+  readonly sparks: Sparks;
 
   private readonly sun: THREE.Vector3;
   /** a covered sky, no shadows */
@@ -215,7 +217,9 @@ export class Particles {
     const motes = new THREE.Mesh(mg, mm);
     motes.frustumCulled = false;
     motes.renderOrder = 6;
-    this.group.add(this.hard.mesh, this.soft.mesh, motes);
+    // (at midday a spark is a spark, but it lights up nothing)
+    this.sparks = new Sparks(g, this.grey || sky.sunDir.y < 0.35 ? 1 : 0.35, (x, z, y) => this.shade(x, z, y));
+    this.group.add(this.hard.mesh, this.soft.mesh, motes, this.sparks.group);
   }
 
   /** Fresh snow on everything (0…1): what flies up behind the wheels is mostly snow, with some of the earth below. */
@@ -291,6 +295,8 @@ export class Particles {
     this.time += dt;
     this.uTime.value = this.time;
     this.uStep.value = dt;
+    this.sparks.wet = this.wet;
+    this.sparks.update(dt, riders);
     const R = Math.random;
     riders.forEach((s, i) => {
       if (s.mode === RiderMode.CRASH || !s.onR) return;
@@ -396,6 +402,7 @@ export class Particles {
     if (!('id' in e)) return;
     const s = riders[e.id];
     if (!s) return;
+    this.sparks.event(e, riders);
     if (e.t === 'finish' && e.place <= 3) {
       const a = this.g.w.props.find((q) => q.id === 'arch_finish');
       if (a) for (const sd of [1, -1]) {

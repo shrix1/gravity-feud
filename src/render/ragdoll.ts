@@ -11,6 +11,8 @@ export class Verlet {
   private readonly nrm = { x: 0, y: 1, z: 0 };
   /** loudest contact since last asked, for sounds and dust */
   thump = 0;
+  /** told about every point that drags over the ground: which, how fast (m/s), and on what (see Ground.hit) */
+  onDrag: ((i: number, vx: number, vy: number, vz: number, hit: number) => void) | null = null;
 
   constructor(n: number) {
     this.n = n;
@@ -65,6 +67,8 @@ export class Verlet {
       const k = i * 3;
       const h = g.height(p[k], p[k + 2], p[k + 1] + 0.2) + this.rad[i];
       const deck = g.hit === 3;
+      // (a root is wood)
+      const hit = g.hit === 1 && !g.stone ? 2 : g.hit;
       if (p[k + 1] < h) {
         const N = this.nrm;
         if (deck) {
@@ -89,6 +93,7 @@ export class Verlet {
           q[k + 1] = p[k + 1] - vy * t + N.y * vn * bounce;
           q[k + 2] = p[k + 2] - vz * t + N.z * vn * bounce;
         }
+        this.onDrag?.(i, vx / dt, vy / dt, vz / dt, hit);
       }
       g.eachSolid(p[k], p[k + 2], (o) => {
         if (p[k + 1] > o.y + o.h) return;

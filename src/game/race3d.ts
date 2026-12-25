@@ -62,6 +62,7 @@ export class Race3D {
     kinds.forEach((k, i) => {
       const v = new RiderView(stage.ground, sets[i].bikes, sets[i].bodies);
       this.riders.push(v);
+      v.onScrape = (x, y, z, vx, vy, vz, hit, dt) => stage.particles.sparks.scrape(x, y, z, vx, vy, vz, hit, this.shown[i].surface, dt, i);
       const h = handProps();
       v.stick = h.stick;
       v.bottle = h.bottle;
