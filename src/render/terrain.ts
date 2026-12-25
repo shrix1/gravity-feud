@@ -140,6 +140,7 @@ export class Terrain {
   private material(L: GroundLayers): THREE.Material {
     const m = new THREE.MeshStandardNodeMaterial({ metalness: 0 });
     const patch = T.attribute('tile', 'vec4');
+    const hf0 = this.w.hf;
     m.positionNode = T.Fn((builder: N) => {
       const g = T.positionGeometry.xz;
       const step = patch.z.div(Q);
@@ -150,7 +151,12 @@ export class Terrain {
       const k = dist.sub(range.mul(0.68)).div(range.mul(0.26)).clamp(0, 1).toVar();
       const odd = g.mul(0.5).fract().mul(2);
       const w1 = patch.xy.add(g.sub(odd.mul(k)).mul(step)).toVar();
-      const out = T.vec3(w1.x, this.heightAt(w1), w1.y).toVar();
+      // nothing outside the map: there the last row of it would be dragged out into stripes. The rim dips under the land around.
+      const lo = T.vec2(hf0.x0, hf0.z0);
+      const hi = T.vec2(hf0.x1, hf0.z1);
+      const w2 = w1.clamp(lo, hi).toVar();
+      const rim = T.min(w2.sub(lo), hi.sub(w2)).toVar();
+      const out = T.vec3(w2.x, this.heightAt(w2).sub(falloff(0, 9, rim.x.min(rim.y)).mul(13)), w2.y).toVar();
       if (builder.needsPreviousData?.()) T.positionPrevious.assign(out);
       return out;
     })();
@@ -392,7 +398,7 @@ export class Terrain {
         t.addAssign(T.vec2(ripple, ripple.mul(0.3)));
         // hollows gather blue shade, crests are swept clean
         col.mulAssign(T.mix(T.vec3(1), T.vec3(0.8, 0.87, 0.97), T.smoothstep(0.1, -0.4, d0).mul(sn).mul(0.75)));
-        const spark = T.smoothstep(0.93, 0.99, T.mx_cell_noise_float(xz.mul(95))).mul(falloff(3, 14, dist)).mul(sn);
+        const spark = wx ? T.float(0) : T.smoothstep(0.965, 0.995, T.mx_cell_noise_float(xz.mul(95))).mul(falloff(3, 14, dist)).mul(sn);
         rough.subAssign(spark.mul(0.6));
         gShine.assign(T.mix(gShine, T.float(0.4).add(spark.mul(2)), sn));
       }
@@ -410,7 +416,8 @@ export class Terrain {
       }
       if (this.farLook) {
         // seen from the summit, the lower course has to belong to the same valley as everything around it
-        const k = T.smoothstep(320, 1100, dist).mul(trail.mul(0.7).oneMinus()).mul(0.9).toVar();
+        const rim = T.min(xz.sub(T.vec2(hf0.x0, hf0.z0)), T.vec2(hf0.x1, hf0.z1).sub(xz));
+        const k = T.smoothstep(320, 1100, dist).mul(trail.mul(0.7).oneMinus()).mul(0.9).max(falloff(12, 70, rim.x.min(rim.y)).mul(off)).toVar();
         T.If(k.greaterThan(0.01), () => {
           const q = farColour(L, this.farLook!, p, nor);
           col.assign(T.mix(col, q.colour, k));
@@ -604,19 +611,21 @@ export class Terrain {
   }
 }
 
-export type FarLook = { low: number; mid: number; rock: number; snow: number; snowLine: number; treeLine: number; /** strength of small bumps */ relief?: number; /** colour of scattered bushes on open ground */ scrub?: number };
+export type FarLook = { low: number; mid: number; rock: number; snow: number; snowLine: number; treeLine: number; /** strength of small bumps */ relief?: number; /** colour of scattered bushes on open ground */ scrub?: number; /** how clearly single tree crowns stand out in the woods */ crowns?: number };
 /** What a hillside looks like from a kilometre away: woods, clearings, rock and snow. */
 function farColour(L: GroundLayers, look: FarLook, p: N, n: N): { colour: N; normal: N } {
   const dist = p.sub(T.cameraPosition).length().toVar();
   const a = T.mx_fractal_noise_float(p.xz.mul(0.0045), 4).toVar();
   const b = T.mx_fractal_noise_float(p.xz.mul(0.045), 3).toVar();
-  const rockTex = T.texture(L.albedo, p.xz.mul(0.011)).depth(T.int(ROCK)).rgb.dot(T.vec3(0.33)).mul(2.2);
   const h = p.y.add(a.mul(120)).toVar();
   const lean = T.float(1).sub(n.y).toVar();
   const steep = T.smoothstep(0.2, 0.42, lean.add(b.mul(0.06))).toVar();
+  // the photo has layers in it: right for a cliff, a field of furrows on flat land
+  const photo = T.texture(L.albedo, p.xz.mul(0.011)).depth(T.int(ROCK)).rgb.dot(T.vec3(0.33)).mul(2.2);
+  const rockTex = T.mix(T.mx_fractal_noise_float(p.xz.mul(0.021).add(5), 3).mul(0.22).add(a.mul(0.15)).add(0.57), photo, T.smoothstep(0.1, 0.3, lean));
   // forest from afar: dark, with a grain of single crowns
   const crowns = T.mx_worley_noise_float(p.xz.mul(0.085)).toVar();
-  const wood = T.mix(rgb(look.low), rgb(look.mid), a.mul(0.5).add(0.5)).mul(T.float(1.35).sub(crowns.mul(0.95)));
+  const wood = T.mix(rgb(look.low), rgb(look.mid), a.mul(0.5).add(0.5)).mul(T.mix(T.float(1), T.float(1.35).sub(crowns.mul(0.95)), look.crowns ?? 1));
   // clearings and pastures on gentle ground
   const open = T.smoothstep(0.08, 0.2, T.mx_fractal_noise_float(p.xz.mul(0.0031).add(17), 3).add(b.mul(0.05))).mul(falloff(0.035, 0.1, lean));
   const green = T.mix(wood, rgb(look.mid).mul(1.75).add(T.vec3(0.02, 0.016, 0)).mul(b.mul(0.18).add(1)), open);

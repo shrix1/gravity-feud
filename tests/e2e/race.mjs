@@ -56,8 +56,9 @@ async function ride(track) {
   return n;
 }
 try {
-  const list = process.argv.slice(2).length ? process.argv.slice(2) : ['blackpine', 'rustback', 'highline'];
-  bad = (await Promise.all(list.map((t) => ride(t).catch((e) => (console.log(`FAIL ${t}: ${String(e).slice(0, 400)}`), 1))))).reduce((a, b) => a + b, 0);
+  const list = process.argv.slice(2).length ? process.argv.slice(2) : ['blackpine', 'rustback', 'highline', 'millrace', 'bonespur', 'whiteout'];
+  // three at a time: more would only starve each other
+  for (let i = 0; i < list.length; i += 3) bad += (await Promise.all(list.slice(i, i + 3).map((t) => ride(t).catch((e) => (console.log(`FAIL ${t}: ${String(e).slice(0, 400)}`), 1))))).reduce((a, b) => a + b, 0);
 } finally {
   await close();
   srv.stop();

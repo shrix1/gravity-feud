@@ -112,7 +112,8 @@ function farLand(w: World): GroundMaps['far'] {
       // the home mountain keeps falling away, then the valley, then the other side
       const up = dz < 0 ? smoothstep(0, 900, -dz) : 0;
       const slope = edge - d * (0.2 + 0.06 * noise2(x / 700, z / 700, seed)) * (1 - up) + up * 340 * ridged2(x / 1500, z / 1500, 4, seed + 3);
-      const rough = 26 * fbm2(x / 260, z / 260, 4, seed + 1) * smoothstep(0, 220, d);
+      // two octaves: anything finer comes close to the 32 m grid and turns into corrugated iron
+      const rough = 28 * fbm2(x / 290, z / 290, 2, seed + 1) * smoothstep(0, 220, d);
       const roll = fbm2(x / 500, z / 500, 3, seed + 2);
       const valley = floor + 18 * roll * smoothstep(60, 700, d);
       // rounded where the slope meets the floor

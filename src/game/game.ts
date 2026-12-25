@@ -282,7 +282,9 @@ export class Game implements GameApi {
   /** the same rivals in every round */
   private cupRivals: RiderLook[] = [];
   startCup(cfg: RaceConfig): Promise<void> {
-    const tracks = TRACKS.map((t) => t.id);
+    const known = TRACKS.map((t) => t.id);
+    const tracks = cfg.legs?.filter((t) => known.includes(t)) ?? known;
+    if (!tracks.length) tracks.push(...known);
     const bots = Math.min(cfg.bots, MAX_RIDERS - cfg.players.length);
     this.cupRivals = [...ROSTER].sort(() => Math.random() - 0.5).slice(0, bots);
     this.cupCfg = { ...cfg, mode: 'race', online: undefined };
@@ -296,7 +298,7 @@ export class Game implements GameApi {
     c.round++;
     for (const r of c.table) r.gained = 0;
     // bad weather comes up in the middle of the cup, the final is ridden in the last light of the day
-    return this.startRace({ ...this.cupCfg, track: c.tracks[c.round - 1], light: c.round === c.rounds ? 'evening' : c.round === 2 ? 'storm' : 'day' }).catch((e) => {
+    return this.startRace({ ...this.cupCfg, track: c.tracks[c.round - 1], light: c.round === c.rounds ? 'evening' : c.round % 3 === 2 ? 'storm' : c.round === 4 ? 'evening' : 'day' }).catch((e) => {
       // could not be loaded: stand where we stood, so that trying again rides the same mountain
       c.round--;
       c.table.forEach((r, i) => (r.gained = gained[i]));

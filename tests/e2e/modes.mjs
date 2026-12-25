@@ -68,7 +68,7 @@ async function cup() {
   await p.evaluate(async () => {
     const g = window.__game;
     g.profile.look.name = 'Cuppy';
-    await g.startCup({ mode: 'race', track: 'blackpine', players: [{ device: 'kb1', look: g.profile.look }], bots: 7, difficulty: 1, fighting: true });
+    await g.startCup({ legs: ['blackpine', 'rustback', 'highline'], mode: 'race', track: 'blackpine', players: [{ device: 'kb1', look: g.profile.look }], bots: 7, difficulty: 1, fighting: true });
   });
   const names = [];
   const tracks = [];

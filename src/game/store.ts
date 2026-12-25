@@ -24,7 +24,7 @@ const fresh = (): Saved => ({
     ghost: 'mine',
     shareTimes: true,
   },
-  profile: { look: { ...DEFAULT_LOOKS[0] }, others: DEFAULT_LOOKS.slice(1).map((l) => ({ ...l })), difficulty: 1, bots: 7, fighting: true, track: 'blackpine', light: 'day', wins: 0, races: 0 },
+  profile: { look: { ...DEFAULT_LOOKS[0] }, others: DEFAULT_LOOKS.slice(1).map((l) => ({ ...l })), difficulty: 1, bots: 7, fighting: true, track: 'blackpine', light: 'day', cup: 'first', wins: 0, races: 0 },
   best: {},
   learned: {},
   slower: 0,

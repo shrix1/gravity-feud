@@ -58,6 +58,8 @@ export interface Profile {
   track: string;
   /** what sky to race under */
   light: Daylight;
+  /** which cup was ridden last */
+  cup: string;
   wins: number;
   races: number;
 }

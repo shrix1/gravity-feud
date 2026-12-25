@@ -69,3 +69,10 @@ export const CREDITS: [string, string][] = [
   ['Lettering', 'Saira, Barlow Condensed and Big Shoulders Stencil, SIL Open Font License'],
   ['3D engine', 'three.js, MIT licence'],
 ];
+
+/** The cups: which courses, by their place in the list. */
+export const CUPS: { id: string; name: string; note: string; legs: number[] }[] = [
+  { id: 'first', name: 'First descent', note: 'Three races, one on each mountain', legs: [0, 1, 2] },
+  { id: 'hard', name: 'Harder lines', note: 'Three races on the wilder side', legs: [3, 4, 5] },
+  { id: 'grand', name: 'Grand tour', note: 'All six, a good quarter of an hour', legs: [0, 4, 3, 2, 1, 5] },
+];

@@ -5,7 +5,7 @@ import type { CupRow, CupState, TrackInfo } from './api.ts';
 import { button, choice, sign, ties, toggle, type Item, type Make, type Row } from './core.ts';
 import { courseMap, coursePicture } from './course.ts';
 import type { Ctx } from './ctx.ts';
-import { DIFFICULTY, DIFFICULTY_NOTE } from './data.ts';
+import { CUPS, DIFFICULTY, DIFFICULTY_NOTE } from './data.ts';
 import { h, inkOn, ordinal, raw, thousands } from './dom.ts';
 import { crewChips, joinedSlots, lineup, split } from './screens.ts';
 
@@ -53,7 +53,10 @@ export const cupSetup = (c: Ctx): Make => () => {
   const humans = c.cupSplit ? joinedSlots(c).length : 1;
   const least = humans < 2 ? 1 : 0;
   p.bots = Math.max(least, Math.min(p.bots, MAX_RIDERS - humans));
-  const legs = game.tracks.slice(0, 3);
+  // a cup needs all of its courses
+  const cups = CUPS.filter((q) => q.legs.every((i) => game.tracks[i]));
+  const cup = () => cups.find((q) => q.id === p.cup) ?? cups[0];
+  const legs = () => cup()?.legs.map((i) => game.tracks[i]) ?? game.tracks.slice(0, 3);
   const saved = <T>(fn: (v: T) => void) => (v: T) => (fn(v), c.save());
 
   const pick = () => {
@@ -69,7 +72,21 @@ export const cupSetup = (c: Ctx): Make => () => {
   };
   const diff = choice<Difficulty>(s, 'difficulty', 'Rivals ride like', DIFFICULTY.map((d, i) => [i as Difficulty, d]), () => p.difficulty, saved((v) => ((p.difficulty = v), (dn.textContent = DIFFICULTY_NOTE[v]))), { note: DIFFICULTY_NOTE[p.difficulty], ends: true });
   const dn = diff.el.querySelector('small')!;
+  const wall = h('div.legs');
+  const hang = () => {
+    const l = legs();
+    wall.classList.toggle('six', l.length > 3);
+    wall.replaceChildren(...l.map((t, i) => leg(t, i + 1)));
+  };
+  hang();
+  const series = choice<string>(s, 'cup', 'Cup', cups.map((q) => [q.id, q.name]), () => cup()?.id ?? '', saved((v) => {
+    p.cup = v;
+    cn.textContent = cup().note;
+    hang();
+  }), { note: cup()?.note ?? '', ends: true });
+  const cn = series.el.querySelector('small')!;
   const rows: Row[] = [
+    ...(cups.length > 1 ? [series] : []),
     who,
     diff,
     choice<number>(s, 'bots', 'Rivals', Array.from({ length: MAX_RIDERS - humans + 1 - least }, (_, i) => i + least).map((n) => [n, n ? String(n) : 'None']), () => p.bots, saved((v) => (p.bots = v)), { ends: true }),
@@ -79,13 +96,13 @@ export const cupSetup = (c: Ctx): Make => () => {
     const players = lineup(c, c.cupSplit);
     if (!players) return;
     game.sound('start');
-    c.startCup({ mode: 'race', track: legs[0].id, players, bots: p.bots, difficulty: p.difficulty, fighting: p.fighting });
+    c.startCup({ mode: 'race', track: legs()[0].id, legs: legs().map((t) => t.id), players, bots: p.bots, difficulty: p.difficulty, fighting: p.fighting });
   };
   const start = button('start', 'Start the cup', go, 'big');
   const el = h(
     'section.setup.cupset',
     null,
-    h('div.legs', null, ...legs.map((t, i) => leg(t, i + 1))),
+    wall,
     h('div.slab.right', null, sign('Cup'), c.cupSplit ? crewChips(c) : null, h('div.rows', null, ...rows.map((r) => r.el)), h('div.pays', null, h('span', null, 'Points'), ...POINTS.map((n, i) => h('b', { title: `${i + 1}${ordinal(i + 1)}` }, n))), start.el),
   );
   return {

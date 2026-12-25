@@ -494,6 +494,12 @@ nav .btn.on::after { right: .7rem; }
 .screen:not(.still) .legs .leg { animation: from-left 170ms cubic-bezier(.2, .9, .3, 1) backwards; }
 .screen:not(.still) .legs .leg:nth-child(2) { animation-delay: 50ms; }
 .screen:not(.still) .legs .leg:nth-child(3) { animation-delay: 100ms; }
+/* six of them: smaller, in two columns */
+.legs.six { display: grid; grid-template-columns: repeat(2, 21.5rem); gap: 1.3rem 1.2rem; }
+.legs.six .leg { width: auto; height: 14.9rem; margin-left: 0; flex-direction: column; align-items: flex-start; gap: .5rem; padding: .9rem; }
+.legs.six .leg .n { position: absolute; z-index: 1; left: .7rem; top: 1rem; width: auto; padding: 0 .5rem; font-size: 4rem; color: var(--plate); text-shadow: 0 .2rem .6rem #000c; }
+.legs.six .leg .photo, .legs.six .leg .sheet { width: 100%; height: 8.6rem; }
+.legs.six .leg .len { display: none; }
 .leg .n { flex: none; width: 4rem; text-align: center; font: italic 900 7rem/.9 'GF Display'; }
 .leg .photo, .leg .sheet { flex: none; width: 19.2rem; height: 10.8rem; }
 .leg .sheet { overflow: hidden; }

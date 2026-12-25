@@ -280,6 +280,8 @@ export interface RaceConfig {
   fighting: boolean;
   /** midday when left out; only changes what it looks and sounds like */
   light?: Daylight;
+  /** cup only: the courses in riding order; all of them when left out */
+  legs?: string[];
   /** Set when the race is run inside an online room. */
   online?: { room: string; slot: number; host: boolean };
 }

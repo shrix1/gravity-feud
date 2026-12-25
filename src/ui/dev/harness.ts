@@ -133,7 +133,7 @@ const game: GameApi = {
     ghost: 'mine',
     shareTimes: true,
   },
-  profile: { look: look(0, 'Sorrel', 27), others: [], difficulty: 1, bots: 7, fighting: true, track: 'blackpine', light: 'day', wins: 4, races: 19 },
+  profile: { look: look(0, 'Sorrel', 27), others: [], difficulty: 1, bots: 7, fighting: true, track: 'blackpine', light: 'day', cup: 'first', wins: 4, races: 19 },
   input,
   net,
   save: () => void calls.push(['save']),

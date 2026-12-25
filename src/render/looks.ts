@@ -145,7 +145,7 @@ const STORM: Record<string, Pick<BiomeLook, 'grade' | 'shafts' | 'ranges' | 'ran
     shafts: 0,
     ranges: 0xb4c0d0,
     rangeFade: 0.9,
-    far: { low: 0xbcc5d0, mid: 0xc6ced9, rock: 0xa2abb7, snow: 0xd2dae4, snowLine: -200, relief: 0.35 },
+    far: { low: 0xbcc5d0, mid: 0xc6ced9, rock: 0xa2abb7, snow: 0xd2dae4, snowLine: -200, relief: 0.35, crowns: 0.12 },
     weather: { kind: 'snow', wind: [5.5, 2.2], wet: 0, cover: 0.85 },
   },
 };
