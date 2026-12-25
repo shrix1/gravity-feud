@@ -18,6 +18,7 @@ import { type BoardEntry, type BoardSubmit, toBase64 } from '../../shared/protoc
 import { TRACKS } from '../../shared/tracks/index.ts';
 import type { BoardRow, CreateUi, CupState, GameApi, HudFrame, Profile, Settings, TrackInfo, UiApi } from '../ui/api.ts';
 import { Coach } from './coach.ts';
+import { Present } from '../net/present.ts';
 import { Replay } from './replay.ts';
 import { Ghost, loadGhost, packRun, Recorder, type Run, saveGhost, unpackRun } from './ghost.ts';
 import { Race3D } from './race3d.ts';
@@ -66,6 +67,7 @@ export class Game implements GameApi {
   private lastDt = 0;
   private coaches: Coach[] = [];
   private readonly guests: Record<string, number>[] = [];
+  private present = new Present();
   private beats: number[] = [];
   private overT = 0;
   private resultsShown = false;
@@ -427,6 +429,7 @@ export class Game implements GameApi {
       }
     }
     if (net) {
+      this.present = new Present();
       race.sim.serverPlaces = true;
       // riders may have changed hands while this machine was loading
       net.slots.forEach((_, i) => (race.sim.remote[i] = !this.net.owns(i)));
@@ -752,7 +755,7 @@ export class Game implements GameApi {
 
     let events: GameEvent[];
     if (this.raceNet) {
-      for (let i = 0; i < r.sim.riders.length; i++) if (r.sim.remote[i]) this.net.sample(i, r.sim.riders[i].s);
+      for (let i = 0; i < r.sim.riders.length; i++) if (r.sim.remote[i] && this.net.sample(i, r.sim.riders[i].s)) this.present.bring(r.sim.riders[i].s, this.net.age(i), this.stage!.ground, dt);
       events = r.updateTo(this.net.goTime === null ? null : this.net.raceTime(), dt);
       for (const e of events) this.net.sendEvent(e);
       this.net.sendStates(r.sim.riders.map((q) => q.s), r.sim.time);

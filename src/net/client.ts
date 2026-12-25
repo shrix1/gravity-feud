@@ -377,6 +377,13 @@ export class NetClient implements NetApi {
     out.finishTime = r.finish[slot];
     return true;
   }
+  /** how old the state is that sample() gave, in seconds */
+  age(slot: number): number {
+    const r = this.race;
+    const q = this.riders[slot];
+    if (!r || r.goAt === null || !q || !Number.isFinite(q.shownTime)) return 0;
+    return Math.max(0, this.clock.now() - r.goAt - q.shownTime) / 1000;
+  }
   /** playback delay of a remote rider in ms, for a debug panel */
   lag(slot: number): number {
     return this.riders[slot]?.lag ?? 0;
