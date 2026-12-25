@@ -14,6 +14,7 @@ const ALIAS: Record<string, Record<string, string>> = {
   canyon: { quiver: 'treeC', searsia: 'treeC', dryshrub: 'bush', meadow: 'grass' },
   highline: { alpine: 'flower', meadow: 'grass' },
 };
+const base = (i: ItemInfo) => i.id.replace(/_\d+$/, '');
 /**
  * Is the file really there? Only asked while things are being made. The finished game has all its files, and there a line that breaks
  * for a moment looks just like a missing file: everybody would ride as a stand-in until the page is reloaded.
@@ -62,7 +63,7 @@ export class Models {
     let t = this.tex.get(key);
     if (!t) {
       const url = this.base + path;
-      t = (path.endsWith('.ktx2') ? (this.load.ktx2.loadAsync(url) as Promise<THREE.Texture>) : new THREE.TextureLoader().loadAsync(url)).then((q) => {
+      t = (path.endsWith('.ktx2') ? (this.load.picture(this.base, path) as Promise<THREE.Texture>) : new THREE.TextureLoader().loadAsync(url)).then((q) => {
         q.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
         q.wrapS = q.wrapT = THREE.RepeatWrapping;
         q.anisotropy = 8;
@@ -73,11 +74,17 @@ export class Models {
       this.tex.set(key, t);
       // what did not arrive is asked for again next time, instead of failing until the page is reloaded
       t.catch(() => this.tex.delete(key));
-    }
+    } else void t.then((q) => this.load.want(q), () => {});
     return t;
   }
 
-  async riderSet(): Promise<{ bikes: Lods; bodies: Lods; real: { bike: boolean; rider: boolean }; meta: { back?: [number, number, number, number] } }> {
+  private set: ReturnType<Models['makeSet']> | null = null;
+  riderSet() {
+    this.set ??= this.makeSet();
+    this.set.catch(() => (this.set = null));
+    return this.set;
+  }
+  private async makeSet(): Promise<{ bikes: Lods; bodies: Lods; real: { bike: boolean; rider: boolean }; meta: { back?: [number, number, number, number] } }> {
     const get = async (names: string[], fallback: () => THREE.Object3D) => {
       const have = await Promise.all(names.map((n) => exists(this.base + n)));
       if (!have[0]) return { l: [fallback()], real: false };
@@ -101,12 +108,9 @@ export class Models {
   private meta: { back?: [number, number, number, number] } = { back: [0.4147, 0.7729, 0.5204, 0.8706] };
   private real = { bike: false, rider: false };
 
-  /** Stones, trees and plants for a world, into the foliage system. */
-  async scatter(w: World, f: Foliage, look: { moss: number; stone?: number; cliff?: number }) {
-    this.look = look;
-    const biome = w.def.biome;
+  /** What grows and lies around on one kind of mountain. */
+  private async growth(biome: string) {
     const [rocks, plants] = await Promise.all(['rocks', 'plants'].map(async (n) => ((await exists(`${this.base}assets/${n}.json`)) ? ((await fetch(`${this.base}assets/${n}.json`)).json() as Promise<ItemInfo[]>) : [])));
-    const base = (i: ItemInfo) => i.id.replace(/_\d+$/, '');
     const items = [...rocks, ...plants].filter((i) => i.biome.includes(biome) || !!ALIAS[biome]?.[base(i)]);
     if (biome === 'canyon') for (const i of items) if (base(i) === 'meadow') i.tint = 0xd8b070;
     // lists written by different tools: some paths start at public/, some at public/assets/
@@ -117,6 +121,36 @@ export class Models {
       if (i.imp) i.imp = { ...i.imp, color: full(i.imp.color), normal: full(i.imp.normal) };
       if (i.textures) for (const k in i.textures) i.textures[k] = full(i.textures[k]);
     }
+    return { items, plants };
+  }
+
+  /** Send for the pictures of a mountain while its shape is still being worked out. Nobody waits for this, and what gets lost is asked for again. */
+  async ahead(biome: string) {
+    const { items } = await (this.soon = this.growth(biome));
+    for (const i of items) {
+      const t = i.textures;
+      for (const [p, srgb] of [[i.tex?.color, true], [i.tex?.normal, false], [i.tex?.orm, false], [t?.leafColor, true], [t?.leafNormal, false], [t?.barkColor, true], [t?.barkNormal, false], [t?.barkOrm, false], [i.imp?.color, true], [i.imp?.normal, false]] as const)
+        if (p) this.texture(p, srgb).catch(() => {});
+    }
+  }
+  private soon: ReturnType<Models['growth']> | null = null;
+
+  /** The files of a kind of mountain that are not here yet, the ground first. */
+  async files(biome: string): Promise<string[]> {
+    const { items } = await this.growth(biome);
+    const pictures = items.flatMap((i) => [i.tex?.color, i.tex?.normal, i.tex?.orm, ...Object.values(i.textures ?? {}), i.imp?.color, i.imp?.normal]);
+    const need = pictures.filter((p): p is string => !!p && !this.tex.has(`${p}true`) && !this.tex.has(`${p}false`));
+    const g = `assets/ground/${biome}`;
+    return [...new Set([`${g}.json`, `${g}_a.ktx2`, `${g}_n.ktx2`, ...items.map((i) => i.file), ...need])].flatMap((p) => this.load.parts(p));
+  }
+
+  /** Stones, trees and plants for a world, into the foliage system. */
+  async scatter(w: World, f: Foliage, look: { moss: number; stone?: number; cliff?: number }) {
+    this.look = look;
+    const biome = w.def.biome;
+    const soon = this.soon;
+    this.soon = null;
+    const { items, plants } = await (soon ?? this.growth(biome)).catch(() => this.growth(biome));
     // the rim of the map dips under the land around it, and what stands there goes down with it (see Terrain)
     const dip = (q: number[] | Float32Array) => {
       for (let i = 0; i < q.length; i += 8) {
@@ -174,7 +208,11 @@ export class Models {
       this.items.set(id, (p = this.loadItem(id)));
       // asked for again next time; until then the mountain is not ready, or there would be things in the way that nobody sees
       p.catch(() => this.items.delete(id));
-    }
+    } else
+      void p.then((i) => {
+        const m = i?.material as THREE.MeshStandardMaterial | undefined;
+        this.load.want(m?.map, m?.normalMap, m?.roughnessMap);
+      }, () => {});
     return p;
   }
   private async loadItem(id: string): Promise<Item | null> {

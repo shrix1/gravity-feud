@@ -98,6 +98,18 @@
 | kloofendal_misty_morning_puresky | https://polyhaven.com/a/kloofendal_misty_morning_puresky | CC0 1.0 | sandstorm |
 | mud_road_puresky | https://polyhaven.com/a/mud_road_puresky | CC0 1.0 | snowstorm |
 
+## On the way to the player
+
+The files in `public/` are whole. When the game is built, and by the development server, every KTX2 picture whose largest size has 300 KB or
+more is cut in two (`vite.config.ts`, `tools/assets/split.mjs`): `x.ktx2` holds all sizes but the largest, a quarter of the bytes, and
+`x.top.ktx2` the largest alone. Not a bit is changed. New or changed pictures need no extra step.
+
+- The title waits for the first parts only: 30 MB instead of 53, 18 s instead of 43 at 16 Mbit/s on a busy Mac. Sounds come during the first
+  picture, the second parts and the songs of the races while the title is on show.
+- A race never starts without the second parts (`Loaders.sharp`, "Polishing the rocks" on the loading bar). One that gets lost twice stays
+  soft until the next race; it does not stop anybody from riding.
+- In a room the files of the next mountain are fetched into the browser's store while people are in the lobby (`Game.ahead`).
+
 ## Made for this game
 
 | File | How |

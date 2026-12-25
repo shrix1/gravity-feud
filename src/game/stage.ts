@@ -2,6 +2,7 @@
 import * as THREE from 'three/webgpu';
 import type { GroundMaps } from '../../shared/maps.ts';
 import { Ground } from '../../shared/ground.ts';
+import { TRACKS } from '../../shared/tracks/index.ts';
 import type { Daylight } from '../../shared/types.ts';
 import type { World } from '../../shared/world.ts';
 import { Airflow } from '../render/air.ts';
@@ -40,10 +41,16 @@ export class Stage {
 
   static async load(gfx: Gfx, load: Loaders, models: Models, base: string, id: string, level: Level, progress: (p: number, what: string) => void, light: Daylight = 'day'): Promise<Stage> {
     progress(0.02, 'Shaping the mountain');
-    const { world, maps } = await loadWorld(id);
+    const { biome } = TRACKS.find((t) => t.id === id)!;
+    const look = lookOf(biome, light);
+    // its script goes first; after that the line has nothing else to do while the mountain is being worked out
+    const shape = loadWorld(id);
+    const files = Promise.all([load.ground(base, biome), Sky.load({ ...look.sky, weather: look.weather, image: base + look.sky.image })]);
+    files.catch(() => {});
+    models.ahead(biome).catch(() => {});
+    const { world, maps } = await shape;
     progress(0.35, 'Packing the dirt');
-    const look = lookOf(world.def.biome, light);
-    const [layers, sky] = await Promise.all([load.ground(base, world.def.biome), Sky.load({ ...look.sky, weather: look.weather, image: base + look.sky.image })]);
+    const [layers, sky] = await files;
     progress(0.6, 'Planting trees');
     const st = new Stage(gfx, world, maps, look, sky, new Terrain(world, maps, layers, look.ground, look.snow, look.far, look.weather), level);
     try {

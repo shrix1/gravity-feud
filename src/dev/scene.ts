@@ -24,6 +24,7 @@ const biome = world.def.biome;
 const look = LOOKS[biome];
 const load = new Loaders(gfx, '/');
 const [layers, sky] = await Promise.all([load.ground('/', biome), Sky.load({ ...look.sky, image: `/${look.sky.image}`, ...(q.get('sky') ? { image: `/assets/sky/${q.get('sky')}.webp` } : {}) })]);
+await load.sharp();
 sky.setLevel(level);
 sky.bake(gfx);
 lap('textures');

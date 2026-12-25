@@ -129,7 +129,7 @@ export class Game implements GameApi {
   }
   private arrived() {
     // never as far as the next step
-    if (this.bar) this.ui.loading(this.bar.p + 0.17 * (1 - 0.975 ** ++this.bar.n), this.bar.label);
+    if (this.bar) this.ui.loading(this.bar.p + 0.14 * (1 - 0.975 ** ++this.bar.n), this.bar.label);
   }
 
   // ------------------------------------------------------------------ start-up
@@ -170,15 +170,19 @@ export class Game implements GameApi {
       }, 1500);
     };
     this.audio.setScreenSides?.([0, 0]);
-    const sounds = this.audio.preload(`${this.base}assets/audio/`).catch(() => {});
     this.applyAudio();
     addEventListener('resize', () => this.resize());
     document.addEventListener('visibilitychange', () => {
       if (document.hidden && this.phase === 'race' && !this.cfg?.online) this.setPaused(true, this.input.lastDevice);
     });
     this.input.onChange(() => this.padCheck());
+    let sounds: Promise<void> | null = null;
     const up = async () => {
-      await this.useStage(this.profile.track, this.profile.light, (p, l) => this.step(p, l));
+      const mountain = this.useStage(this.profile.track, this.profile.light, (p, l) => this.step(p, l));
+      this.dresser.ahead();
+      await mountain;
+      // nothing is heard before the title: they come over the line while the first picture is being drawn
+      sounds ??= this.audio.preload(`${this.base}assets/audio/`).catch(() => {});
       await this.demo();
     };
     await up().catch((e: unknown) => this.breathe(e).then(up));
@@ -191,8 +195,8 @@ export class Game implements GameApi {
     this.ui.title();
     if (renewed()) this.ui.notice('The game has been updated. This is the new version.', 'info');
     this.audio.music('menu');
-    // the songs of the races can take their time
-    void sounds.then(() => this.audio.more());
+    // what the title can do without: the largest sizes of the pictures, then the songs of the races
+    void Promise.all([sounds, this.load.sharp(true)]).then(() => this.audio.more());
     this.gfx.renderer.setAnimationLoop((t: number) => this.frame(t));
     // reloaded in the middle of an online race: go back to it
     const open = this.net.unfinished;
@@ -289,6 +293,7 @@ export class Game implements GameApi {
     this.stage = null;
     this.stageId = '';
     old?.dispose();
+    this.load.fresh();
     this.stage = await Stage.load(this.gfx, this.load, this.models, this.base, track, this.level, (p, l) => progress(p * 0.9, l), light);
     this.stageId = id;
     this.dresser.uDirt.value.set(this.stage.look.dirt);
@@ -555,7 +560,11 @@ export class Game implements GameApi {
       this.stepDown = false;
       this.relevel();
     }
-    await this.useStage(cfg.track, cfg.light ?? 'day', (p, l) => this.step(p, l));
+    await this.useStage(cfg.track, cfg.light ?? 'day', (p, l) => this.step(p * 0.8, l));
+    if (this.load.blunt) {
+      this.step(0.76, 'Polishing the rocks');
+      await this.load.sharp();
+    }
     this.dropRace();
     let kinds: ('human' | 'bot' | 'remote')[];
     let looks: RiderLook[];
@@ -795,8 +804,37 @@ export class Game implements GameApi {
   }
 
   // ------------------------------------------------------------------ online
+  private next = '';
+  /**
+   * In a room everybody waits for the slowest line. So the next mountain comes over it while people are still talking, a few files at a
+   * time, into the browser's own store: the race then only asks whether they are still good. It stops when a race is being loaded.
+   */
+  private async ahead(track: string) {
+    if (track === this.next) return;
+    this.next = track;
+    const on = () => this.next === track && this.phase !== 'loading' && this.phase !== 'race';
+    try {
+      // whoever opened the room may still be leafing through the courses
+      await new Promise((r) => setTimeout(r, 1200));
+      const biome = TRACKS.find((t) => t.id === track)?.biome;
+      if (!on() || !biome || biome === this.stage?.world.def.biome) return;
+      const files = await this.models.files(biome);
+      const lane = async () => {
+        while (files.length && on()) await (await fetch(this.base + files.shift()!, { priority: 'low' })).arrayBuffer();
+      };
+      await Promise.all([lane(), lane(), lane()]);
+    } catch {
+      // the race asks for it again
+    } finally {
+      // broken off: start over with whatever is missing when the room is back in the lobby
+      if (!on() && this.next === track) this.next = '';
+    }
+  }
   private wireNet() {
     const net = this.net;
+    net.onChange((room) => {
+      if (room?.phase === 'lobby' || room?.phase === 'results') void this.ahead(room.track);
+    });
     net.onRace((start) => {
       const me = this.profile.look;
       const cfg: RaceConfig = {

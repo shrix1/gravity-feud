@@ -84,6 +84,10 @@ export const kitOf = (l: RiderLook): Kit => ({
   soak: 0,
 });
 
+/** the pictures of a bike and of a rider, and whether they are colours */
+const BIKE: [string, boolean][] = [['bike_surface.webp', false], ['bike_mask.png', false], ['tyre_normal.png', false], ['tyre_surface.png', false], ['bike_chain.png', true]].map(([f, c]) => [`assets/bike/${f}`, c as boolean]);
+const BODY: [string, boolean][] = [['rider_base.webp', true], ['rider_normal.webp', false], ['rider_orm.webp', false], ['rider_mask.webp', false]].map(([f, c]) => [`assets/rider/${f}`, c as boolean]);
+
 const colour = (k: keyof Kit) => T.uniform(new THREE.Color(1, 1, 1)).onObjectUpdate(({ object }: { object: THREE.Object3D }, self: { value: THREE.Color }) => self.value.copy(((object.userData.kit as Kit | undefined)?.[k] as THREE.Color | undefined) ?? WHITE));
 const value = (k: keyof Kit, d: number) => T.uniform(d).onObjectUpdate(({ object }: { object: THREE.Object3D }) => ((object.userData.kit as Kit | undefined)?.[k] as number | undefined) ?? d);
 const WHITE = new THREE.Color(0.8, 0.8, 0.8);
@@ -262,18 +266,17 @@ export class Dresser {
     }
   }
 
+  /** Send for everything a rider and a bike need, so that it travels while the mountain is being built. */
+  ahead() {
+    this.models.riderSet().catch(() => {});
+    for (const [f, srgb] of [...BIKE, ...BODY]) this.models.texture(f, srgb).catch(() => {});
+  }
+
   /** One material for a whole bike; the vertex attribute `part` says what each piece is made of. */
   async bikeMaterials(): Promise<Record<string, THREE.Material>> {
     if (this.bike) return this.bike;
-    const p = 'assets/bike/';
-    const [surface, mask, tyreN, tyreS, chain] = await Promise.all([
-      this.models.texture(`${p}bike_surface.webp`, false),
-      this.models.texture(`${p}bike_mask.png`, false),
-      this.models.texture(`${p}tyre_normal.png`, false),
-      this.models.texture(`${p}tyre_surface.png`, false),
-      this.models.texture(`${p}bike_chain.png`, true),
-    ]);
-    this.rig = await fetch(`${this.base}${p}bike_rig.json`).then((r) => r.json());
+    const [surface, mask, tyreN, tyreS, chain] = await Promise.all(BIKE.map(([f, srgb]) => this.models.texture(f, srgb)));
+    this.rig = await fetch(`${this.base}assets/bike/bike_rig.json`).then((r) => r.json());
     //                 colour     rough metal coat
     const LOOK: Record<(typeof PARTS)[number], [number, number, number, number]> = {
       paint: [0xffffff, 0.34, 0.15, 1],
@@ -386,13 +389,7 @@ export class Dresser {
   /** Cloth, helmet, leather and lens in one material; `part` says which is which. */
   async bodyMaterials(meta: { back?: [number, number, number, number] }): Promise<Record<string, THREE.Material>> {
     if (this.body) return this.body;
-    const p = 'assets/rider/';
-    const [base, normal, orm, mask] = await Promise.all([
-      this.models.texture(`${p}rider_base.webp`, true),
-      this.models.texture(`${p}rider_normal.webp`, false),
-      this.models.texture(`${p}rider_orm.webp`, false),
-      this.models.texture(`${p}rider_mask.webp`, false),
-    ]);
+    const [base, normal, orm, mask] = await Promise.all(BODY.map(([f, srgb]) => this.models.texture(f, srgb)));
     //        main colour: 0 jersey, 1 helmet, 2 second colour, 3 accent; clearcoat; sheen; how fast mud builds up
     const LOOK: Record<(typeof CLOTHES)[number], [number, number, number, number]> = {
       jersey: [0, 0, 0.3, 0.8],

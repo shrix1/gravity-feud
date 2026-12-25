@@ -25,6 +25,7 @@ const models = new Models(load, '/');
 const stage = await Stage.load(gfx, load, models, '/', q.get('track') ?? 'blackpine', level, (p, l) => lap(`${Math.round(p * 100)}% ${l}`), (q.get('light') ?? (q.has('evening') ? 'evening' : 'day')) as never);
 const bots = Number(q.get('bots') ?? 7);
 const looks: RiderLook[] = Array.from({ length: bots + 1 }, (_, i) => ROSTER[(i + Number(q.get('look') ?? 1)) % ROSTER.length]);
+await load.sharp();
 const sets = await Race3D.sets(models, new Dresser(models, '/'), looks);
 const race = new Race3D(stage, { mode: 'race', track: q.get('track') ?? 'blackpine', players: [], bots, difficulty: 2, fighting: true }, looks, ['human', ...Array(bots).fill('bot')], Number(q.get('seed') ?? 1), sets);
 race.autopilot(0);
