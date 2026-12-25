@@ -7,6 +7,7 @@ import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { cascadedShafts, cascadesOfSun } from './lib/shafts.js';
 import type { Gfx, Level } from './gfx.ts';
 import type { Sky } from './sky.ts';
+import { Rush, smear } from './motion.ts';
 import { falloff, type N, rgb, T } from './tsl.ts';
 
 export interface Grade {
@@ -20,49 +21,16 @@ export interface Grade {
   grain: number;
 }
 
-/**
- * Motion blur that knows what moves. Every pixel looks along its own path over the last frame, with a jittered start so that few
- * samples do not turn into stripes, and leaves out samples that belong to something which moves differently: the rider in front
- * stays sharp and does not bleed into the ground rushing past.
- */
-function smear(tex: N, vel: N, depth: N, shutter: N, taps: number): N {
-  return T.Fn(() => {
-    const uv = T.uv().toVar();
-    const path = (at: N) => vel.sample(at).xy.mul(T.vec2(0.5, -0.5)).mul(shutter);
-    const raw = path(uv).toVar();
-    const len = raw.length().toVar();
-    // a wheel spinning past the lens must not wipe out the picture
-    const v = raw.mul(T.min(len, 0.045).div(len.max(1e-6))).toVar();
-    const mid = tex.sample(uv).toVar();
-    const sum = mid.rgb.toVar();
-    const w = T.float(1).toVar();
-    T.If(len.greaterThan(0.0006), () => {
-      const z0 = depth.sample(uv).r.toVar();
-      const j = T.interleavedGradientNoise(T.screenCoordinate.xy.add(T.frameId.mod(16).mul(3.777))).toVar();
-      for (let i = 0; i < taps; i++) {
-        const at = uv.add(v.mul(T.float(i).add(j).div(taps).sub(0.5))).clamp(0.001, 0.999).toVar();
-        const o = path(at).toVar();
-        // same movement, or lying behind: belongs into the trail of this pixel
-        const alike = T.float(1).sub(T.smoothstep(0.25, 0.8, o.sub(raw).length().div(len.max(1e-5))));
-        const behind = T.smoothstep(-0.00002, 0.00002, depth.sample(at).r.sub(z0)).mul(0.35);
-        const k = alike.max(behind);
-        sum.addAssign(tex.sample(at).rgb.mul(k));
-        w.addAssign(k);
-      }
-    });
-    return T.vec4(sum.div(w), mid.a);
-  })();
-}
-
 let shared: N | null = null;
 /**
- * What the scene is drawn into: colour and movement. One description for all views, or every player's view would build every shader again.
+ * What the scene is drawn into: colour and movement, and with the movement the distance to the camera. One description for all views, or
+ * every player's view would build every shader again.
  * Dust and snowflakes are see-through, and so is the movement they write down: otherwise whatever is behind the empty corners of a flake
  * would be smeared along with it. That needs an alpha channel.
  */
 function targets(): N {
   if (shared) return shared;
-  shared = T.mrt({ output: T.output, velocity: T.vec4(T.velocity.xy, 0, T.output.a) });
+  shared = T.mrt({ output: T.output, velocity: T.vec4(T.velocity.xy, T.positionView.z.negate(), T.output.a) });
   shared.setBlendMode('velocity', new (THREE as unknown as { BlendMode: new (b: number) => unknown }).BlendMode((THREE as unknown as { MaterialBlending: number }).MaterialBlending));
   return shared;
 }
@@ -74,6 +42,7 @@ export class View {
   private pipeline!: THREE.RenderPipeline;
   /** everything of the present chain that owns memory on the graphics card */
   private owned: N[] = [];
+  private rush: Rush | null = null;
   private readonly gfx: Gfx;
   readonly u = {
     shutter: T.uniform(0.5),
@@ -105,7 +74,13 @@ export class View {
     this.target.setSize(w, h, false);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+    this.tile();
   }
+  private tile() {
+    const s = this.target.getDrawingBufferSize(this.pixels);
+    this.rush?.size(s.x, s.y);
+  }
+  private readonly pixels = new THREE.Vector2();
 
   /** Build the effect chain. Run once per scene and quality level, behind the loading screen. */
   async build(scene: THREE.Scene, sky: Sky, l: Level, shafts = 1) {
@@ -162,13 +137,19 @@ export class View {
       c = c.mul(T.mix(T.float(1), s.node.g, 0.22)).toVar();
       c = c.sub(tint.mul(s.dark).mul(0.7).min(c.mul(0.35))).add(tint.mul(s.light));
     }
-    let out: N = T.vec4(c, 1);
+    let out: N = own(T.convertToTexture(T.vec4(c, 1)));
+    out.name = 'compose';
     if (l.aa) {
       const aa = own(traa(out, depth, vel, cam) as N);
-      out = own(sharpen(aa.getTextureNode(), 0.75 as never) as N);
+      out = own(sharpen(aa.getTextureNode(), 0.75 as never) as N).getTextureNode();
     }
-    if (l.blurTaps > 0) out = smear(own(T.convertToTexture(out)), vel, depth, u.shutter, l.blurTaps);
+    if (l.blurTaps > 0) {
+      this.rush = own(new Rush(vel, u.shutter));
+      this.tile();
+      out = smear(own(T.convertToTexture(out)), vel, this.rush, u.shutter, l.blurTaps, (q) => q.rgb);
+    }
     const hdr = own(T.convertToTexture(out));
+    hdr.name = 'smear';
     const glow = own(bloom(hdr, 0.16 as never, 0.62 as never, 1.6 as never) as N);
 
     const grade = T.Fn(() => {
@@ -213,6 +194,7 @@ export class View {
     }
     this.owned.length = 0;
     this.shafts = null;
+    this.rush = null;
     if (this.pipeline) {
       this.pipeline.dispose();
       this.pipeline.outputNode = null as never;

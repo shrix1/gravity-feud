@@ -16,7 +16,7 @@ const ctx = await chromium.launchPersistentContext(dir, {
 try {
   const p = ctx.pages()[0] ?? (await ctx.newPage());
   p.on('pageerror', (e) => console.log('PAGE ERROR', String(e).slice(0, 300)));
-  await p.goto(`http://127.0.0.1:5199/ride.html?${query}`, { waitUntil: 'domcontentloaded' });
+  await p.goto(`http://127.0.0.1:${process.env.PORT ?? 5199}/ride.html?${query}`, { waitUntil: 'domcontentloaded' });
   await p.waitForFunction('window.__ready', null, { timeout: 50000 });
   if (process.env.PARTS) {
     // what does each part of the scene cost? hide one at a time
