@@ -68,7 +68,7 @@ function digitSheet() {
   g.textAlign = 'center';
   g.textBaseline = 'alphabetic';
   g.lineJoin = 'round';
-  g.font = '900 296px "Barlow Condensed","Avenir Next Condensed","Arial Narrow",Impact,sans-serif';
+  g.font = '800 296px "Barlow Condensed","Avenir Next Condensed","Arial Narrow",Impact,sans-serif';
   const m = g.measureText('8');
   // whichever of the fonts it is: figures of the same height, in the middle of their field
   const k = 208 / Math.max(1, m.actualBoundingBoxAscent + m.actualBoundingBoxDescent);
@@ -76,7 +76,7 @@ function digitSheet() {
   for (let i = 0; i < 10; i++) {
     g.setTransform(wide, 0, 0, k, i * 192 + 96, 128 + (k * (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent)) / 2);
     g.strokeStyle = g.fillStyle = '#0f0';
-    g.lineWidth = 28 / k;
+    g.lineWidth = 20 / k;
     g.strokeText(String(i), 0, 0);
     g.fillStyle = '#ff0';
     g.fillText(String(i), 0, 0);
@@ -338,16 +338,16 @@ export class Dresser {
       c.assign(T.mix(c, G.mul(0.9), T.select(is('gloves'), T.float(0.85), T.float(0))));
       if (meta.back) {
         const [u0, v0, u1] = meta.back;
-        // the field is a quarter of a metre wide, and nearly as high is a single digit
-        const n = T.select(is('jersey'), numberMask(T.uv().sub(T.vec2((u0 + u1) / 2, v0)).div((u1 - u0) * 0.92), value('number', 7)), T.vec2(0)).toVar();
-        // a number has to be readable on any jersey: light on dark, dark on light, with an edge between the two
+        // the field is a quarter of a metre wide. A single digit is 14 cm high: any longer and its foot is lost in the folds at the waist
+        const n = T.select(is('jersey'), numberMask(T.uv().sub(T.vec2((u0 + u1) / 2, T.float(v0).sub((u1 - u0) * 0.012))).div((u1 - u0) * 0.7), value('number', 7)), T.vec2(0)).toVar();
+        // a number has to be readable on any jersey: black on a pale one, white with a dark edge on all others
         const pale = T.step(0.32, main.dot(T.vec3(0.3, 0.6, 0.1)));
-        c.assign(T.mix(c, T.mix(T.vec3(0.012), S.mul(0.8), pale), n.y));
+        c.assign(T.mix(c, T.vec3(0.012), n.y.mul(pale.oneMinus())));
         c.assign(T.mix(c, T.mix(T.vec3(0.7), T.vec3(0.012), pale), n.x));
       }
       // no cloth throws back more light than this, or the sun wipes out every fold; and what is steep in a fold catches less of it
       c.divAssign(c.r.max(c.g).max(c.b).div(0.74).max(1));
-      c.mulAssign(T.select(L.x.equal(1), T.float(1), T.mix(0.62, 1, T.smoothstep(0.8, 0.99, bump.b))));
+      c.mulAssign(T.select(L.x.equal(1), T.float(1), T.mix(0.72, 1, T.smoothstep(0.8, 0.99, bump.b))));
       const view = T.normalView.dot(T.positionViewDirection).abs().oneMinus();
       c.assign(T.select(lens, T.mix(T.mix(rgb(0x18306a), C, 0.5), rgb(0xff9a3c), view.mul(1.4).clamp(0, 1)), c));
       return T.mix(c, this.uDirt, d);

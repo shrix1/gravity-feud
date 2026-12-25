@@ -31,7 +31,11 @@ Print inside this UV rectangle (glTF convention, origin at the top left of the i
 `u 0.4147 to 0.5204`, `v 0.7729 (top) to 0.8706 (bottom)`: 0.25 m wide and 0.231 m high on the cloth, upright, reads
 correctly from behind, 216 x 200 texels. Stretch inside it: median 1.03 across, 0.98 along, worst 1.10 / 0.93. It is a plain primary-colour area.
 Draw the text into a separate canvas or SDF texture mapped to this rectangle, so that it stays sharper than the atlas. In the riding crouch the
-fold at the waist starts right below the rectangle.
+fold at the waist starts right below the rectangle. Bent over the bars, the cloth already folds in its lower third: the game keeps the number in the
+upper 15 cm (`src/render/dress.ts`), anything longer loses its foot.
+
+The game paints the sleeves itself: everything of the jersey more than 0.17 m down the arm of the standing figure gets the second colour, whatever the
+mask says, and the gloves get the main colour (the accent when that is nearly black).
 
 ## Skeleton
 
@@ -65,6 +69,17 @@ Best elbow pole in the attack position: `(+-1, 0.3, -0.35)`; knee pole `(+-0.3, 
 
 `rider_info.json > poses` holds `attack`, `crouch`, `stand`, `superman`, `punch`, `tumble` as local quaternions (x, y, z, w) for every bone plus the local position of `hips`
 (the root stays at the origin). All of them except `tumble` fit the shipped bike (grips at +-0.3325, 1.044, 0.253, level cranks, left foot forward).
+
+## On the bike
+
+`src/render/riderview.ts` poses the figure every frame from the state of the race alone, so races, replays, ghosts and riders from the network all look the same.
+
+- Corners: `tilt` is the lean of the bike against the ground, without the part a berm takes over. Hips, chest and elbows stay above the bike in proportion to it;
+  `weight` says which foot stands at the bottom. The cranks you see (`turn`) are not the ones of the race: legs rest in corners and above about 70 km/h.
+- `sprint` 0 to 1: out of the saddle, the bike swings away from the foot that pushes. `fold` -1 to 1: long in take-off and landing, bike pulled up in between.
+- `HABITS`: eight characters by rider number, also for waiting on the grid; `ready` is set when the lights start to count.
+- Blows: `aim()` before every update of a swing, `hit()` when somebody is struck. The clock of a swing is `SWING` in `shared/race.ts`; the arm is long when it counts.
+- Hands never leave the bar unless they are told to (`LOOSE`): where an arm would be too short or too crowded, hips and chest give way.
 
 ## How it is made
 
