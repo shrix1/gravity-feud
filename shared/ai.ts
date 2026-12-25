@@ -50,7 +50,8 @@ export function newBrain(id: number, difficulty: Difficulty, seed: number): Brai
     skill: l.skill + (rnd() - 0.5) * 0.11,
     // no two riders are the same: the field spreads out by a few percent
     pace: l.pace * (1 + (rnd() - 0.5) * 0.05),
-    wind: l.wind * (1 + (rnd() - 0.5) * 0.2),
+    // (three percent more than they were set by: that is what the slipstream saves them in a race, and they are to stay as fast as they were)
+    wind: 1.03 * l.wind * (1 + (rnd() - 0.5) * 0.2),
     legs: l.legs,
     aggression: clamp01(l.aggr + (rnd() - 0.5) * 0.4),
     lane: (rnd() - 0.5) * 1.1,

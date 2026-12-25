@@ -92,6 +92,9 @@ const say = (who: string, make: (seed: number) => Ride, race: boolean) => {
   pays(true);
   // (a fall more or less is chance and costs more than all of this gives: the middle one of all rides says more than the average)
   const T = (l: Sum[]) => l.map((q) => q.time).sort((x, y) => x - y)[l.length >> 1];
+  // the same ride with and without, both without a fall: that is what it is worth
+  const same = a.map((q, i) => (q.falls + b[i].falls ? NaN : q.time - b[i].time)).filter((q) => q === q);
+  if (same.length) console.log(`${id.padEnd(9)} ${race ? 'race ' : 'alone'} ${who.padEnd(20)} worth ${avg(same).toFixed(1)} s (${same.map((q) => q.toFixed(1)).join(' ')})`);
   console.log(`${id.padEnd(9)} ${race ? 'race ' : 'alone'} ${who.padEnd(20)} ${T(a).toFixed(1)} s, without ${T(b).toFixed(1)} (${(T(a) - T(b)).toFixed(1)}) best ${Math.min(...a.map((q) => q.time)).toFixed(1)}/${Math.min(...b.map((q) => q.time)).toFixed(1)}  falls ${avg(a.map((q) => q.falls)).toFixed(1)}/${avg(b.map((q) => q.falls)).toFixed(1)}  ${KINDS.map((k) => `${k} ${avg(a.map((q) => q.n[k] ?? 0)).toFixed(1)}`).join(', ')}, lee ${avg(a.map((q) => q.lee)).toFixed(0)} s, on one wheel ${avg(a.map((q) => q.man)).toFixed(0)} s, points ${avg(a.map((q) => q.pts)).toFixed(0)}, tricks ${avg(a.map((q) => q.tricks)).toFixed(0)}, longest chain ${Math.max(...a.map((q) => q.chain))}`);
 };
 console.log(`${id}: ${w.lines.map((L, i) => `line ${i}: ${new Sim(w, { mode: 'trial', difficulty: 1, fighting: false, seed: 1, riders: ['human'] }).ground.bends[i].map((b) => `${b.s0.toFixed(0)}-${b.s1.toFixed(0)}`).join(' ')}`).join(' | ')}`);
