@@ -30,7 +30,7 @@ try {
     bad++;
     console.log('PAGE ERROR', String(e.stack ?? e).slice(0, 900));
   });
-  await p.goto(`http://127.0.0.1:5199/${process.env.PAGE ?? 'dev.html'}?${query}`, { waitUntil: 'domcontentloaded' });
+  await p.goto(`http://127.0.0.1:${process.env.PORT ?? 5199}/${process.env.PAGE ?? 'dev.html'}?${query}`, { waitUntil: 'domcontentloaded' });
   await p.waitForFunction('window.__ready', null, { timeout: 50000 });
   let i = 0;
   for (const s of JSON.parse(shots)) {
