@@ -92,7 +92,8 @@ function farLand(w: World): GroundMaps['far'] {
   const z0 = Math.floor((cz - R - 1200) / cell) * cell;
   const h = new Float32Array(nx * nz);
   const seed = w.def.seed + 900;
-  const floor = Math.min(hf.h(hf.x0, hf.z1), hf.h(hf.x1, hf.z1)) - 60;
+  // the course runs out onto the valley floor; it does not end on a table above it
+  const floor = Math.min(hf.h(hf.x0, hf.z1), hf.h(hf.x1, hf.z1), hf.h(cx, hf.z1)) - 5;
   const biome = w.def.biome;
   for (let j = 0; j < nz; j++)
     for (let i = 0; i < nx; i++) {
@@ -112,8 +113,13 @@ function farLand(w: World): GroundMaps['far'] {
       const up = dz < 0 ? smoothstep(0, 900, -dz) : 0;
       const slope = edge - d * (0.2 + 0.06 * noise2(x / 700, z / 700, seed)) * (1 - up) + up * 340 * ridged2(x / 1500, z / 1500, 4, seed + 3);
       const rough = 26 * fbm2(x / 260, z / 260, 4, seed + 1) * smoothstep(0, 220, d);
-      const valley = floor + 18 * fbm2(x / 500, z / 500, 3, seed + 2);
-      const near = Math.max(valley, slope + rough);
+      const roll = fbm2(x / 500, z / 500, 3, seed + 2);
+      const valley = floor + 18 * roll * smoothstep(60, 700, d);
+      // rounded where the slope meets the floor
+      const a = slope + rough;
+      const k = 26;
+      const mixv = clamp(0.5 + (0.5 * (a - valley)) / k, 0, 1);
+      const near = valley + (a - valley) * mixv + k * mixv * (1 - mixv);
       const m = smoothstep(1300, 4200, d + 500 * noise2(x / 1800, z / 1800, seed + 7));
       const peaks = biome === 'canyon'
         ? 190 * smoothstep(0.42, 0.55, ridged2(x / 1700, z / 1700, 3, seed + 5)) + 90 * smoothstep(0.55, 0.62, ridged2(x / 900, z / 900, 3, seed + 6))

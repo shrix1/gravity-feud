@@ -72,17 +72,22 @@ export class Props {
     for (let i = 0; i < n; i++) {
       const t = tex[i % 2];
       const img = t.image as { width: number; height: number };
-      const w = 2 * R * Math.tan(Math.PI / n) * 1.24;
+      const w = 2 * R * Math.tan(Math.PI / n) * 1.42;
       const h = (w * img.height) / img.width;
       const a = (i / n) * Math.PI * 2 + 0.3;
       const m = new THREE.MeshBasicNodeMaterial({ transparent: false, side: THREE.DoubleSide, fog: false });
       const flip = i % 4 > 1;
       const uv = T.uv();
       const q = T.texture(t, T.vec2(flip ? uv.x.oneMinus() : uv.x, uv.y.oneMinus()));
+      // Towards its ends the skyline runs down in a broken slope, so that no mountain ever stops at a vertical edge. Only the
+      // outline is cut; the rock inside keeps its straight layers.
+      const inwards = T.smoothstep(0.0, 0.22, uv.x).mul(falloff(0.78, 1, uv.x));
+      const crumble = T.mx_fractal_noise_float(T.vec2(uv.x.mul(34).add(i * 7.7), uv.y.mul(5)), 3);
+      const top = inwards.mul(0.78).add(0.24).add(crumble.mul(0.055).mul(falloff(0.75, 1, inwards)));
       // sink into the same haze as everything else, more so near the valley and at the seams
       const haze = sky.fogNode.rgb;
       const depth = T.mix(T.float(0.92), T.float(0.34), T.smoothstep(0.05, 0.75, uv.y));
-      const seam = T.smoothstep(0, 0.13, uv.x).mul(falloff(0.87, 1, uv.x));
+      const seam = T.smoothstep(0, 0.02, uv.x).mul(falloff(0.98, 1, uv.x)).mul(falloff(-0.004, 0.004, uv.y.sub(top)));
       m.colorNode = T.vec4(T.mix(q.rgb.mul(1.25), haze, depth), q.a.mul(seam));
       m.alphaTest = 0.5;
       m.maskNode = q.a.mul(seam).greaterThan(T.interleavedGradientNoise(T.screenCoordinate.xy.add(T.frameId.mod(32).mul(5.588))).mul(0.9).add(0.05));

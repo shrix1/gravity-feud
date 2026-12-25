@@ -166,7 +166,7 @@ export class Models {
     const fit = ({ rockL: 1.55, rockM: 0.62, rockS: 0.17, pebble: 0.17 } as Record<string, number>)[kind];
     const grow = fit ? fit / k.radius : 1;
     const lods: SpeciesLod[] = [];
-    const far = kind === 'pebble' ? [2.6, 7, 24] :  k.switch ?? (kind === 'cliff' ? [38, 110, 500] : kind === 'rockL' ? [30, 90, 420] : kind === 'rockM' ? [16, 48, 150] : kind === 'rockS' ? [7, 20, 48] : [14, 40, 90]);
+    const far = kind === 'pebble' ? [2.6, 7, 24] : k.switch && (kind === 'grass' || kind === 'flower') ? [k.switch[0], k.switch[1], 54] : k.switch ?? (kind === 'cliff' ? [38, 110, 500] : kind === 'rockL' ? [30, 90, 420] : kind === 'rockM' ? [16, 48, 150] : kind === 'rockS' ? [7, 20, 48] : [14, 40, 90]);
     const own: Record<string, PartMaterial> = {};
     if (k.tex) {
       const [map, normalMap, orm] = await Promise.all([this.texture(k.tex.color, true), k.tex.normal ? this.texture(k.tex.normal, false) : null, k.tex.orm ? this.texture(k.tex.orm, false) : null]);

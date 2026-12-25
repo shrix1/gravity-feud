@@ -41,13 +41,15 @@ export class Terrain {
   private readonly w: World;
   private readonly tints: GroundTint[];
   private readonly snow: boolean;
+  private readonly farLook?: FarLook;
   private readonly frustum = new THREE.Frustum();
   private readonly pv = new THREE.Matrix4();
   private readonly box = new THREE.Box3();
   count = 0;
 
-  constructor(w: World, maps: GroundMaps, layers: GroundLayers, tints: GroundTint[], snow = false) {
+  constructor(w: World, maps: GroundMaps, layers: GroundLayers, tints: GroundTint[], snow = false, far?: FarLook) {
     this.w = w;
+    this.farLook = far;
     this.tints = tints;
     this.snow = snow;
     const { hf } = w;
@@ -259,6 +261,10 @@ export class Terrain {
       // large soft variation in brightness and hue, so that no texture ever looks tiled
       const big = n0.mul(0.55).add(T.mx_noise_float(xz.mul(0.011)).mul(0.6)).toVar();
       col.mulAssign(T.vec3(1).add(T.vec3(0.16, 0.13, 0.07).mul(big)));
+      // beyond the last real blades, grass is a field of tufts: light tops, dark gaps
+      const field = off.mul(grass).mul(rock.oneMinus()).mul(T.smoothstep(12, 38, dist)).toVar();
+      const tuft = T.mx_noise_float(xz.mul(3.4)).mul(falloff(60, 170, dist)).mul(0.62).add(n2.mul(0.5)).add(n1.mul(0.35)).toVar();
+      col.mulAssign(T.float(1).add(tuft.mul(field).mul(0.75)));
       // damp ground: darker and shinier in the shade, in hollows and near water
       const damp = canopy.mul(0.45).add(wet.mul(0.9)).add(shape.a.sub(0.5).mul(1.6)).add(n1.mul(0.12)).clamp(0, 1).toVar();
       col.mulAssign(damp.mul(0.38).oneMinus());
@@ -318,7 +324,7 @@ export class Terrain {
         rut.addAssign(e);
         rutD.addAssign(e.mul(q));
       }
-      const rutK = trail.mul(rock.oneMinus()).mul(falloff(14, 42, dist)).mul(T.smoothstep(-0.45, 0.35, n0.add(n1.mul(0.5)).add(0.2))).mul(T.smoothstep(0.05, 0.3, tr.g)).toVar();
+      const rutK = trail.mul(T.smoothstep(0.035, 0.09, sl)).mul(rock.oneMinus()).mul(falloff(14, 42, dist)).mul(T.smoothstep(-0.45, 0.35, n0.add(n1.mul(0.5)).add(0.2))).mul(T.smoothstep(0.05, 0.3, tr.g)).toVar();
       col.mulAssign(T.float(1).sub(rut.mul(rutK).mul(0.3)));
       rough.mulAssign(T.float(1).sub(rut.mul(rutK).mul(0.12)));
       const rutN = side.div(sl).mul(rutD.mul(rutK).mul(0.42)).toVar();
@@ -340,6 +346,15 @@ export class Terrain {
         const spark = T.smoothstep(0.93, 0.99, T.mx_cell_noise_float(xz.mul(95))).mul(falloff(3, 14, dist)).mul(sn);
         rough.subAssign(spark.mul(0.4));
       }
+      if (this.farLook) {
+        // seen from the summit, the lower course has to belong to the same valley as everything around it
+        const k = T.smoothstep(320, 1100, dist).mul(trail.mul(0.7).oneMinus()).mul(0.9).toVar();
+        T.If(k.greaterThan(0.01), () => {
+          const q = farColour(L, this.farLook!, p, nor);
+          col.assign(T.mix(col, q.colour, k));
+          rough.assign(T.mix(rough, 0.95, k));
+        });
+      }
       gNormal.assign(T.vec3(nor.x.add(t.x.mul(bump)), nor.y, nor.z.sub(t.y.mul(bump))).normalize());
       gRough.assign(rough.clamp(0.05, 1));
       gAo.assign(ra.y.mul(T.mix(T.float(0.34), T.float(1), shape.b)).mul(T.mix(1, 0.34, canopy)));
@@ -354,7 +369,7 @@ export class Terrain {
   }
 
   /** Valley and mountains around the course, one coarse mesh. */
-  addFar(maps: GroundMaps, L: GroundLayers, look: { low: number; mid: number; rock: number; snow: number; snowLine: number; treeLine: number }) {
+  addFar(maps: GroundMaps, L: GroundLayers, look: FarLook) {
     const f = maps.far;
     const pos = new Float32Array(f.nx * f.nz * 3);
     for (let j = 0; j < f.nz; j++) for (let i = 0; i < f.nx; i++) pos.set([f.x0 + i * f.cell, f.h[j * f.nx + i], f.z0 + j * f.cell], (j * f.nx + i) * 3);
@@ -385,20 +400,9 @@ export class Terrain {
     m.colorNode = T.Fn(() => {
       const p = T.positionWorld.toVar();
       const n = T.normalWorldGeometry.normalize().toVar();
-      const a = T.mx_fractal_noise_float(p.xz.mul(0.0045), 4).toVar();
-      const b = T.mx_fractal_noise_float(p.xz.mul(0.045), 3).toVar();
-      const rockTex = T.texture(L.albedo, p.xz.mul(0.011)).depth(T.int(ROCK)).rgb.dot(T.vec3(0.33)).mul(2.2);
-      const h = p.y.add(a.mul(120)).toVar();
-      const steep = T.smoothstep(0.2, 0.42, T.float(1).sub(n.y).add(b.mul(0.06))).toVar();
-      // forest from afar: dark, with a grain of single crowns
-      const crowns = T.mx_worley_noise_float(p.xz.mul(0.085)).toVar();
-      const wood = T.mix(rgb(look.low), rgb(look.mid), a.mul(0.5).add(0.5)).mul(T.float(1.35).sub(crowns.mul(0.95)));
-      const c = T.mix(wood, rgb(look.rock).mul(rockTex), T.smoothstep(look.treeLine - 90, look.treeLine + 90, h).max(steep.mul(0.85))).toVar();
-      const snow = T.smoothstep(look.snowLine - 60, look.snowLine + 120, h.add(b.mul(90))).mul(falloff(0.28, 0.5, T.float(1).sub(n.y))).toVar();
-      c.assign(T.mix(c, rgb(look.snow), snow));
-      const rough = T.vec3(b, 0, T.mx_fractal_noise_float(p.xz.mul(0.045).add(31), 3)).mul(T.mix(0.55, 0.22, snow));
-      gN.assign(n.add(rough).normalize());
-      return c;
+      const q = farColour(L, look, p, n);
+      gN.assign(q.normal);
+      return q.colour;
     })();
     m.normalNode = T.cameraViewMatrix.transformDirection(gN);
     const V = new THREE.Vector3();
@@ -533,4 +537,35 @@ export class Terrain {
     a[o + 2] = size;
     a[o + 3] = l;
   }
+}
+
+export type FarLook = { low: number; mid: number; rock: number; snow: number; snowLine: number; treeLine: number; /** strength of small bumps */ relief?: number; /** colour of scattered bushes on open ground */ scrub?: number };
+/** What a hillside looks like from a kilometre away: woods, clearings, rock and snow. */
+function farColour(L: GroundLayers, look: FarLook, p: N, n: N): { colour: N; normal: N } {
+  const dist = p.sub(T.cameraPosition).length().toVar();
+  const a = T.mx_fractal_noise_float(p.xz.mul(0.0045), 4).toVar();
+  const b = T.mx_fractal_noise_float(p.xz.mul(0.045), 3).toVar();
+  const rockTex = T.texture(L.albedo, p.xz.mul(0.011)).depth(T.int(ROCK)).rgb.dot(T.vec3(0.33)).mul(2.2);
+  const h = p.y.add(a.mul(120)).toVar();
+  const lean = T.float(1).sub(n.y).toVar();
+  const steep = T.smoothstep(0.2, 0.42, lean.add(b.mul(0.06))).toVar();
+  // forest from afar: dark, with a grain of single crowns
+  const crowns = T.mx_worley_noise_float(p.xz.mul(0.085)).toVar();
+  const wood = T.mix(rgb(look.low), rgb(look.mid), a.mul(0.5).add(0.5)).mul(T.float(1.35).sub(crowns.mul(0.95)));
+  // clearings and pastures on gentle ground
+  const open = T.smoothstep(0.08, 0.2, T.mx_fractal_noise_float(p.xz.mul(0.0031).add(17), 3).add(b.mul(0.05))).mul(falloff(0.035, 0.1, lean));
+  const green = T.mix(wood, rgb(look.mid).mul(1.75).add(T.vec3(0.02, 0.016, 0)).mul(b.mul(0.18).add(1)), open);
+  const c = T.mix(green, rgb(look.rock).mul(rockTex), T.smoothstep(look.treeLine - 90, look.treeLine + 90, h).max(steep.mul(0.85))).toVar();
+  const snow = T.smoothstep(look.snowLine - 60, look.snowLine + 120, h.add(b.mul(90))).mul(falloff(0.28, 0.5, lean)).toVar();
+  c.assign(T.mix(c, rgb(look.snow), snow));
+  if (look.scrub !== undefined) {
+    // single bushes, thick in the washes and thin on the flats
+    const dot = T.mx_worley_noise_float(p.xz.mul(0.115)).toVar();
+    const some = T.smoothstep(-0.25, 0.35, a.add(T.mx_noise_float(p.xz.mul(0.012)).mul(0.6)));
+    c.assign(T.mix(c, rgb(look.scrub), falloff(0.2, 0.32, dot).mul(some).mul(falloff(0.12, 0.3, lean)).mul(falloff(1400, 4200, dist)).mul(0.8)));
+    c.mulAssign(T.mx_noise_float(p.xz.mul(0.0022)).mul(0.22).add(1));
+  }
+  // relief too fine for the distance only turns into a carpet pattern
+  const rough = T.vec3(b, 0, T.mx_fractal_noise_float(p.xz.mul(0.045).add(31), 3)).mul(T.mix(0.42, 0.18, snow).mul(look.relief ?? 1)).mul(falloff(500, 2600, dist).mul(0.85).add(0.15));
+  return { colour: c, normal: n.add(rough).normalize() };
 }

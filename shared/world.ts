@@ -345,7 +345,8 @@ function carve(
         let wetV = 0;
         let rockV = 0;
         let lowest = 1e9;
-        for (const L of lines) if (L.id !== 0 && best[L.id].i >= 0 && best[L.id].d2 < 2600) lowest = Math.min(lowest, L.h[best[L.id].i]);
+        // only where the other line really runs alongside, not beyond its ends
+        for (const L of lines) if (L.id !== 0 && best[L.id].i > 20 && best[L.id].i < L.n - 20 && best[L.id].d2 < 2600) lowest = Math.min(lowest, L.h[best[L.id].i]);
         for (const L of lines) {
           const b = best[L.id];
           if (b.i < 0) continue;
@@ -803,7 +804,7 @@ function scatterAll(w: World) {
     for (const z of Object.values(dens)) max = Math.max(max, z[kind] ?? 0);
     if (max <= 0) continue;
     const big = kind === 'treeA' || kind === 'treeB' || kind === 'treeC' || kind === 'snag';
-    const range = big ? 400 : kind === 'grass' || kind === 'flower' || kind === 'debris' ? 26 : kind === 'fern' || kind === 'rockS' ? 46 : 110;
+    const range = big ? 400 : kind === 'grass' || kind === 'flower' ? 46 : kind === 'debris' ? 26 : kind === 'fern' || kind === 'rockS' ? 46 : 110;
     const cell = Math.sqrt(1 / max) * 0.92;
     const out: number[] = [];
     const nCx = Math.floor((nx1 - 1) / cell);

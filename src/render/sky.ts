@@ -17,6 +17,9 @@ export interface SkyLook {
   azimuth: number;
   /** degrees above the horizon, if it should differ a little from the picture */
   elevation?: number;
+  /** how much colour the sky keeps, and a filter in front of it */
+  skySat?: number;
+  skyTint?: number;
   sunColour: number;
   sunPower: number;
   /** colour the ground throws back up */
@@ -118,7 +121,7 @@ export class Sky {
   private shown(c: N): N {
     const l = c.dot(T.vec3(0.2126, 0.7152, 0.0722));
     // the film look takes colour out of bright things; put some blue back in first
-    const v = T.mix(T.vec3(l), c, 1.3).max(0).toVar();
+    const v = T.mix(T.vec3(l), c, this.look.skySat ?? 1.3).max(0).mul(rgb(this.look.skyTint ?? 0xffffff)).toVar();
     const m = T.max(v.r, T.max(v.g, v.b));
     return v.mul(T.float(0.78).div(m.mul(0.42).add(1)));
   }
