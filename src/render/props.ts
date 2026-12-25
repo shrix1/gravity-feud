@@ -3,7 +3,7 @@ import * as THREE from 'three/webgpu';
 import { DS } from '../../shared/line.ts';
 import { clamp, hash2, lerp, mulberry32 } from '../../shared/math.ts';
 import type { PickupKind } from '../../shared/types.ts';
-import type { World } from '../../shared/world.ts';
+import { HUT_LEN, type World } from '../../shared/world.ts';
 import type { Ground } from '../../shared/ground.ts';
 import type { Models } from './models.ts';
 import type { Sky } from './sky.ts';
@@ -100,6 +100,64 @@ export class Props {
     }
   }
 
+  /** A log hut under the last metres of a deck: its roof is the ramp you jump from. */
+  private hut(d: World['decks'][number], logs: THREE.Matrix4[]) {
+    const b = d.pts[d.pts.length - 1];
+    const c = d.pts[d.pts.length - 2];
+    const yaw = Math.atan2(b.x - c.x, b.z - c.z);
+    const f = { x: Math.sin(yaw), z: Math.cos(yaw) };
+    const r = { x: Math.cos(yaw), z: -Math.sin(yaw) };
+    const at = (along: number, left: number) => ({ x: b.x + f.x * along + r.x * left, z: b.z + f.z * along + r.z * left });
+    const ground = Math.min(...[[0, 1], [0, -1], [-HUT_LEN, 1], [-HUT_LEN, -1]].map(([a, sd]) => {
+      const q = at(a, sd * d.hw);
+      return this.w.hf.h(q.x, q.z);
+    }));
+    const top = (along: number) => {
+      const q = d.pts.reduce((m, p) => (Math.abs((p.x - b.x) * f.x + (p.z - b.z) * f.z - along) < Math.abs((m.x - b.x) * f.x + (m.z - b.z) * f.z - along) ? p : m));
+      return q.y - 0.17;
+    };
+    const H = 0.25;
+    const put = (along: number, left: number, y: number, len: number, across: boolean, thick = 0.24) => {
+      const q = at(along, left);
+      E.set(0, yaw + (across ? 0 : Math.PI / 2) + (this.rnd() - 0.5) * 0.008, (this.rnd() - 0.5) * 0.03);
+      logs.push(new THREE.Matrix4().compose(P.set(q.x, y, q.z), Qa.setFromEuler(E), S.set(len, H * 0.96, thick)).clone());
+    };
+    const w = d.hw - 0.12;
+    for (let k = 0, y = ground - 0.3; y < b.y; k++, y += H) {
+      // corners cross: every other row of logs reaches past the wall it meets
+      const past = k % 2 ? 0.28 : 0;
+      for (const sd of [-1, 1]) {
+        // side walls end where the roof comes down to them
+        let from = -HUT_LEN;
+        while (from < -0.4 && top(from) < y + H * 0.5) from += 0.3;
+        if (from < -0.6) put((from + past) / 2, sd * w, y, -from + past, false);
+      }
+      if (y + H * 0.5 < top(0)) {
+        // front wall with a doorway and a window
+        const door = y < ground + 2.0;
+        const window = y > ground + 0.95 && y < ground + 1.65;
+        const spans: [number, number][] = door ? [[-w - past, 0.35], [1.35, w + past]] : [[-w - past, w + past]];
+        for (const [a, e] of spans) {
+          if (window && a < 0) {
+            put(-0.05, (a - 1.5) / 2, y, -1.5 - a, true);
+            put(-0.05, (-0.7 + e) / 2, y, e + 0.7, true);
+          } else put(-0.05, (a + e) / 2, y, e - a, true);
+        }
+      }
+    }
+    // darkness inside, a lintel, and posts at the door
+    const dark = new THREE.Mesh(new THREE.BoxGeometry(d.hw * 2 - 0.5, 2.4, 0.05), new THREE.MeshStandardNodeMaterial({ color: 0x0b0907, roughness: 1 }));
+    const q = at(-0.7, 0);
+    dark.position.set(q.x, ground + 1.1, q.z);
+    dark.rotation.y = yaw;
+    dark.name = 'hut_inside';
+    this.group.add(dark);
+    for (const l of [0.3, 1.4]) {
+      const p = at(0.06, l);
+      logs.push(new THREE.Matrix4().compose(P.set(p.x, ground + 1, p.z), Qa.setFromEuler(E.set(0, yaw, 0)), S.set(0.12, 2.1, 0.12)).clone());
+    }
+  }
+
   // ------------------------------------------------------------ boardwalks
   private decks() {
     const planks: THREE.Matrix4[] = [];
@@ -134,6 +192,7 @@ export class Props {
         }
       }
     }
+    for (const d of this.w.decks) if (d.open) this.hut(d, posts);
     const wood = new THREE.MeshStandardNodeMaterial({ roughness: 0.86 });
     // weathered softwood: long grain, darker ends, every board a little different
     const p = T.positionGeometry;

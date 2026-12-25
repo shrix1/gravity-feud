@@ -45,7 +45,8 @@ export const highline: TrackDef = {
     { name: 'the hut', len: 128, g: 23, w: 14, zone: 'meadow', f: [
       { k: 'pickup', at: 10, kind: 'energy', off: -4.5 },
       { k: 'deck', at: 34, len: 17, rise: 2.7, w: 5, off: 2.2, ramp: 13, open: true },
-      { k: 'block', at: 28, id: 'crate_b', off: -5.6, r: 0.5, h: 0.8 },
+      { k: 'block', at: 45, id: 'barrel_wood', off: -1.2, r: 0.38, h: 0.95 },
+      { k: 'block', at: 53.4, id: 'picnic_table', off: 6.6, r: 0.8, h: 0.9, len: 1.8 }, { k: 'block', at: 50, id: 'crate_a', off: -1.3, r: 0.45, h: 0.6 },
     ] },
     // 5 flower meadows
     { turn: 78, r: 34, g: 13, w: 11, zone: 'meadow', f: [{ k: 'arch', at: 30, label: 'check' }] },

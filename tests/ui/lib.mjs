@@ -163,6 +163,13 @@ export const overflow = (page, allowEllipsis = false) =>
       const [a, b] = [lab[i][1], lab[k][1]];
       if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 2 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > a.height * 0.45) bad.push(`labels overlap "${lab[i][0]}" and "${lab[k][0]}"`);
     }
+    // boards on the left stay clear of the slanted panel on the right
+    const slab = document.querySelector('.screen:last-child .slab.right');
+    if (slab) for (const e of document.querySelectorAll('.course, .picks, .leg, .venue, .riders, .code')) {
+      const r = e.getBoundingClientRect(), rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+      const edge = innerWidth - slab.offsetWidth - 1.05 * rem + (innerHeight - r.bottom) * Math.tan(Math.PI / 36);
+      if (r.width && r.right > edge) bad.push(`${e.className} runs ${Math.round(r.right - edge)} px into the panel`);
+    }
     const bar = document.querySelector('.prompts')?.getBoundingClientRect();
     if (bar?.width) for (const e of document.querySelectorAll('.screen:last-child [data-i], .screen:last-child .foot, .screen:last-child .status:not(:empty)')) {
       const r = e.getBoundingClientRect();

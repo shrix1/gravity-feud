@@ -269,10 +269,11 @@ const dev = {
   board: (q.get('board') ?? 'ok') as 'ok' | 'slow' | 'empty' | 'none' | 'long',
   boardDelay: {} as Record<string, number>,
   /** the result page of cup race 1..3 */
-  cupResults(round: number, players = 1, more: Partial<RaceConfig> = {}) {
+  cupResults(round: number, players = 1, more: Partial<RaceConfig> = {}, lost = false) {
     const cfg = dev.cfg(players, more);
     startHud(cfg);
-    const cup = cupTable(cfg, round);
+    // lost: the first rider trades places with the fifth
+    const cup = cupTable(cfg, round, lost ? PLACES.map((r) => [r[4], ...r.slice(1, 4), r[0], ...r.slice(5)]) : PLACES);
     const f = { ...cfg, track: cup.tracks[round - 1] };
     running = null;
     last = f;

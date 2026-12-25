@@ -337,11 +337,14 @@ const cup = (kind) => async () => {
   await d.press('ok');
   await d.expect('cup', 'new cup');
   assert((await calls(page, 'quitToMenu')).length === 1 && (await page.evaluate(() => window.dev.game.cup)) === null, `${kind}: the old cup is over`);
+  await page.evaluate(() => (window.dev.cupResults(3, 1, {}, true), window.dev.click('standings')));
+  const lost = await page.evaluate(() => [document.querySelector('.pleft h1').textContent, document.querySelector('.yours b').textContent, document.querySelectorAll('.step.me').length].join());
+  assert(lost === 'Dunmore wins the cup,5th,0', `${kind}: somebody else wins: ${lost}`);
   await page.evaluate(() => window.dev.cupResults(2));
   await d.frames();
   await d.press('ok', 'back');
   await d.expect('confirm');
-  await d.press(pad ? 'right' : 'right', 'ok');
+  await d.press('right', 'ok');
   await d.expect('menu', 'left the cup');
   assert(!d.silent.length, `${kind}: presses without a sound: ${d.silent.join(', ')}`);
   assert(!page.errors.length, `${kind}: page errors ${page.errors.join(' | ')}`);
@@ -456,6 +459,7 @@ const four = async () => {
   };
   const slots = () => page.evaluate(() => [...document.querySelectorAll('.slot')].map((s) => ({ in: s.classList.contains('in'), ready: s.classList.contains('ready'), glyphs: [...s.querySelectorAll('[data-g]')].map((g) => g.dataset.g), num: s.querySelector('.num')?.textContent })));
   await tap(0, 0);
+  await tap(0, 13);
   await tap(0, 13);
   await tap(0, 0);
   let s = await slots();

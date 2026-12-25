@@ -470,9 +470,9 @@ export function buildAlt(id: number, a: AltLine, M: Line, from: number, to: numb
 /** lateral mask of features that do not span the trail; d is + to the left */
 function sideMask(side: FeatureSide, d: number, hw: number): number {
   if (side === 'all') return 1;
-  if (side === 'l') return smoothstep(-0.4, 0.7, d);
-  if (side === 'r') return smoothstep(-0.4, 0.7, -d);
-  return 1 - smoothstep(hw * 0.42, hw * 0.42 + 1, Math.abs(d));
+  if (side === 'l') return smoothstep(-0.8, 0.9, d);
+  if (side === 'r') return smoothstep(-0.8, 0.9, -d);
+  return 1 - smoothstep(hw * 0.42 - 0.3, hw * 0.42 + 1.5, Math.abs(d));
 }
 
 export function shapeHeight(q: Shape, s: number, d: number, hw: number): number {
@@ -493,7 +493,8 @@ export function shapeHeight(q: Shape, s: number, d: number, hw: number): number 
     if (q.k === 'gap') {
       const t = (u - q.up) / q.top;
       const hole = smoothstep(0, 0.12, t) * (1 - smoothstep(0.62, 0.98, t));
-      y = q.h - (q.h + q.depth) * hole;
+      // only a gap across the whole trail is dug out; a pit in one lane would just be a trench
+      y = q.h - (q.h + (q.side === 'all' ? q.depth : 0)) * hole;
     }
   } else {
     const t = (u - q.up - q.top) / q.down;

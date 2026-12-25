@@ -47,6 +47,27 @@ but never touches tyres or suspension. In split screen the first rider brings th
 With one course the course row and the tabs are gone. With more, all names stand under the card, the chosen one in white, locked ones
 marked. The map keeps the true proportions of `TrackInfo.path`.
 
+## Cup
+
+`setup page -> startCup() -> results() -> Cup standings -> nextCupRace() -> ... -> results() -> Final standings (podium)`.
+
+- The UI treats a race as a cup race when `game.cup` is set and `cfg.online` is not. It copies `game.cup` inside `results()`, so the
+  table must already contain the race just finished (`round` = that race) and may change freely afterwards.
+- The next mountain is `cup.tracks[cup.round]`. The set-up page shows the first three of `game.tracks`: `startCup` must ride them in that
+  order.
+- `startCup()` and `nextCupRace()` may reject: the UI goes back to the set-up page or to the standings and shows the message. After a
+  rejected `nextCupRace()` it can be called again, so `round` must not have moved.
+- Leaving asks first, then calls `quitToMenu()`. "New cup" is also `quitToMenu()`; the UI opens the cup page by itself afterwards.
+- The row "Players" opens the split-screen joining page; those players then ride all races.
+- `CupRow.gained` is needed for the old order: rows start at (points - gained) and slide to their place.
+
+## Time trial
+
+The set-up page and the result call `board(track)`: 160 ms after the last change of course, answers for another course are ignored, a
+rejection counts as `null`. The slip has ten lines; if my own line is lower down it takes the tenth. `HudFrame.delta` is written at most
+every 0.2 s, negative and zero in green, positive in red, and hidden at once on `null`.
+Options has a page "Time trial" with `ghost` and `shareTimes`.
+
 ## Files
 
 | File | What |
@@ -57,6 +78,8 @@ marked. The map keeps the true proportions of `TrackInfo.path`.
 | `online.ts` | online desk, join by code, room |
 | `options.ts`, `padart.ts` | options, how to ride, rebinding, drawn pads and keyboard |
 | `raceui.ts` | loading, pause, results |
+| `cup.ts` | cup set-up, standings, podium, the question before leaving |
+| `board.ts` | public best times |
 | `hud.ts` | instruments |
 | `glyphs.ts` | button and key glyphs, attack drawings |
 | `entry.ts` | letter wheel for name and code |
@@ -97,8 +120,9 @@ Source: github.com/google/fonts. Cut with fontTools (`varLib.instancer`, `pyftsu
 
 ## Harness and tests
 
-`npx vite`, then `/ui-dev.html` (`?bg=forest|snow|dark|white`, `?pads=xbox,ps4`, `?room=ABCD`, `?pics`, `?tracks=1`); everything hangs on `window.dev`.
+`npx vite` (one at a time, port 5199), then `/ui-dev.html` (`?bg=forest|snow|dark|white`, `?pads=xbox,ps4`, `?room=ABCD`, `?pics`, `?tracks=1`,
+`?go=cup|cupresults|standings|cupover|podium|trial|trialresults`, `?players=1..4`, `?board=ok|slow|empty|none|long`); everything hangs on `window.dev`.
 
-- `node tests/ui/run.mjs [filter]`: headless Chrome, about 40-70 s. Every menu with only an Xbox pad, only a PS4 pad, only the keyboard;
+- `node tests/ui/run.mjs [filter]`: headless Chrome against the running dev server (`GF_URL` for another address), about a minute. Every menu with only an Xbox pad, only a PS4 pad, only the keyboard;
   four devices in split screen; unplugging; deep link; mouse; one and three courses with and without pictures; overflow at 1280x720, 1512x982 and 1920x1080; HUD cost.
 - `npx vitest run tests/ui`: words, glyphs, drawings.

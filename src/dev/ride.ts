@@ -78,6 +78,30 @@ W.__shoot = async (o: Record<string, number | string>) => {
   const s = race.shown[0];
   return { ms: +ms.toFixed(2), ...info, kmh: Math.round(s.speed * 3.6), at: Math.round(s.progress), mode: s.mode, place: race.sim.place(0), stats, png: canvas.toDataURL('image/png') };
 };
+/** Look at any place: camera s metres down the course, d to the left, h above the ground; target ts, td, th. `t` rides on first. */
+W.__view = async (o: Record<string, number>) => {
+  while (o.t && race.sim.time < o.t) race.update(1 / 30);
+  const at = (s: number, d: number, h: number) => {
+    const p = stage.ground.point(0, s, d, { x: 0, y: 0, z: 0, yaw: 0 });
+    return [p.x, p.y + h, p.z] as const;
+  };
+  const c = view.camera;
+  view.u.shutter.value = 0;
+  for (let i = 0; i < (o.n ?? 26); i++) {
+    race.update(1 / 60);
+    c.fov = o.fov ?? 55;
+    c.updateProjectionMatrix();
+    c.position.set(...at(o.s, o.d ?? 0, o.h ?? 2));
+    c.lookAt(...at(o.ts ?? o.s + 20, o.td ?? 0, o.th ?? 1));
+    stage.particles.update(1 / 60, race.shown);
+    stage.hazards.update(race.sim.hazards, race.sim.smashed, race.sim.time, [c.position]);
+    stage.aim(c);
+    R.updateFrame(1 / 60);
+    view.render();
+    if (i % 3 === 2) await R.backend.device?.queue.onSubmittedWorkDone();
+  }
+  return { png: canvas.toDataURL('image/png') };
+};
 /** Freeze one rider in a pose and look at it: {trick, t, attack, side, weapon, crouch, steer, roll, view} */
 W.__pose = async (o: Record<string, number>) => {
   const s = race.shown[0];

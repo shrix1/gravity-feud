@@ -34,7 +34,7 @@ try {
   await p.waitForFunction('window.__ready', null, { timeout: 50000 });
   let i = 0;
   for (const s of JSON.parse(shots)) {
-    const r = await p.evaluate((q) => (q.pose ? window.__pose(q) : window.__shoot(q)), s);
+    const r = await p.evaluate((q) => (q.pose ? window.__pose(q) : q.view === 'free' ? window.__view(q) : window.__shoot(q)), s);
     const f = `${out}_${i++}.png`;
     writeFileSync(f, Buffer.from(r.png.split(',')[1], 'base64'));
     delete r.png;

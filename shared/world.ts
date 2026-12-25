@@ -32,10 +32,14 @@ export interface Solid {
   mat: 'wood' | 'rock' | 'metal';
 }
 /** Wooden riding surface along a list of points. */
+/** metres of an open deck that stand on the hut */
+export const HUT_LEN = 5.4;
 export interface Deck {
   pts: { x: number; y: number; z: number }[];
   hw: number;
   rails: boolean;
+  /** ends in mid-air: the roof of a hut */
+  open: boolean;
 }
 export interface Pickup {
   x: number;
@@ -556,7 +560,14 @@ function placeFeatures(w: World) {
             const y = Math.max(q.y + 0.12, chord + up + 0.05);
             pts.push({ x: q.x, y, z: q.z });
           }
-          w.decks.push({ pts, hw: f.w / 2, rails: !!f.rails });
+          w.decks.push({ pts, hw: f.w / 2, rails: !!f.rails, open: !!f.open });
+          if (f.open)
+            // the walls below a roof are as hard as they look
+            for (let u = f.len - HUT_LEN; u <= f.len; u += 0.7)
+              for (const sd of [-1, 1]) {
+                const q = at(p.s + u, off + sd * (f.w / 2 - 0.1));
+                w.solids.push({ kind: 'cyl', x: q.x, y: w.hf.h(q.x, q.z), z: q.z, r: 0.3, h: 2.1, mat: 'wood' });
+              }
           break;
         }
         case 'creek': {
