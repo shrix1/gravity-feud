@@ -60,3 +60,14 @@ window.bakeImpostor = async function ( url, lod, W = 256, H = 512, SS = 4, pad =
 	R.setRenderTarget( null ); R.toneMapping = tm; R.setClearColor( cc, ca ); rt.dispose(); let s = ''; const b = new Uint8Array( out.buffer ), C = 0x8000; for ( let i = 0; i < b.length; i += C ) s += String.fromCharCode.apply( null, b.subarray( i, i + C ) );
 	return { w, h, ss: SS * SS, data: btoa( s ) };
 };
+// ---- contract check of every manifest entry
+window.checkAll = async function ( man ) {
+	const out = []; for ( const e of man ) { const bad = [], md = await model( '/assets/' + e.file ), row = { id: e.id, tris: [], mats: new Set() }, box = new THREE.Box3();
+		for ( let l = 0; l < 3; l ++ ) { const ps = md[ 'LOD' + l ]; if ( ! ps ) { bad.push( 'no LOD' + l ); continue; } let t = 0; for ( const p of ps ) { t += p.geo.index.count / 3; row.mats.add( p.name ); row.layout = JSON.stringify( p.type );
+			const c = p.geo.attributes.color; if ( ! c ) bad.push( 'no color' ); else { let lo = 1, hi = 0, w = 0; for ( let i = 0; i < c.count; i ++ ) { lo = Math.min( lo, c.getZ( i ) ); hi = Math.max( hi, c.getZ( i ) ); w = Math.max( w, c.getX( i ) ); } if ( hi - lo < .05 && c.count > 40 ) bad.push( `flat AO L${ l } ${ p.name }` ); if ( p.name === 'leaf' && ( w < .4 && ! /debris|snag/.test( e.id ) ) ) bad.push( `weak wind ${ w.toFixed( 2 ) }` ); }
+			if ( p.name === 'leaf' && ( Math.abs( p.alphaTest - .4 ) > .01 || p.side !== THREE.DoubleSide ) ) bad.push( 'leaf flags' ); if ( ! p.matrix.equals( new THREE.Matrix4() ) ) bad.push( 'node transform' );
+			const n = p.geo.attributes.normal; for ( let i = 0; i < n.count; i += 7 ) { const q = Math.hypot( n.getX( i ), n.getY( i ), n.getZ( i ) ); if ( ! ( q > .9 && q < 1.1 ) ) { bad.push( 'normal length ' + q ); break; } }
+			if ( l === 0 ) { p.geo.computeBoundingBox(); box.union( p.geo.boundingBox ); } } row.tris.push( t ); if ( t !== e.lods[ l ] ) bad.push( `tris ${ t } != ${ e.lods[ l ] }` ); }
+		row.y = [ + box.min.y.toFixed( 2 ), + box.max.y.toFixed( 2 ) ]; if ( Math.abs( box.max.y - e.height ) > .02 ) bad.push( 'height' ); row.mats = [ ...row.mats ].join( '+' ); row.tex = Object.values( TEX ).length; row.bad = bad; out.push( row ); }
+	const tx = {}; for ( const [ u, p ] of Object.entries( TEX ) ) { const t = await p; tx[ u.split( '/' ).pop() ] = `${ t.image.width }x${ t.image.height } mips ${ t.mipmaps?.length } fmt ${ t.format } ${ t.colorSpace || 'linear' }`; } return { out, tx };
+};

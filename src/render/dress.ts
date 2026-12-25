@@ -4,6 +4,7 @@
  */
 import * as THREE from 'three/webgpu';
 import type { RiderLook } from '../../shared/types.ts';
+import { PARTS } from './fuse.ts';
 import type { Models } from './models.ts';
 import { type N, rgb, T } from './tsl.ts';
 
@@ -14,6 +15,7 @@ export interface Kit {
   bikeA: THREE.Color;
   bikeB: THREE.Color;
   helmet: THREE.Color;
+  rims: THREE.Color;
   number: number;
   /** 0 clean … 1 caked */
   dirt: number;
@@ -25,6 +27,7 @@ export const kitOf = (l: RiderLook): Kit => ({
   bikeA: new THREE.Color(l.bikeA),
   bikeB: new THREE.Color(l.bikeB),
   helmet: new THREE.Color(l.helmet),
+  rims: new THREE.Color(l.rims ?? l.accent),
   number: l.number,
   dirt: 0.18,
 });
@@ -85,7 +88,8 @@ export class Dresser {
     this.base = base;
   }
 
-  async bikeMaterials() {
+  /** One material for a whole bike; the vertex attribute `part` says what each piece is made of. */
+  async bikeMaterials(): Promise<Record<string, THREE.Material>> {
     if (this.bike) return this.bike;
     const p = 'assets/bike/';
     const [surface, mask, tyreN, tyreS, chain] = await Promise.all([
@@ -96,57 +100,70 @@ export class Dresser {
       this.models.texture(`${p}bike_chain.png`, true),
     ]);
     this.rig = await fetch(`${this.base}${p}bike_rig.json`).then((r) => r.json()).catch(() => null);
-    const s = T.texture(surface).toVar();
-    const dirt = value('dirt', 0.2);
-    const mk = (base: N, rough: number, metal: number, o: { coat?: number; surf?: N; bump?: N } = {}) => {
-      const m = o.coat ? new THREE.MeshPhysicalNodeMaterial() : new THREE.MeshStandardNodeMaterial();
-      const q = o.surf ?? s;
-      // dust settles first where the texture says so, then everywhere low down
-      const d = q.g.mul(dirt.mul(1.25)).add(dirt.sub(0.35).max(0).mul(0.55).mul(T.mx_noise_float(T.positionGeometry.mul(23)).mul(0.5).add(0.5))).clamp(0, 0.96).toVar();
-      m.colorNode = T.mix(base, this.uDirt, d);
-      m.roughnessNode = T.mix(T.float(rough), T.float(0.94), d);
-      m.metalnessNode = T.float(metal).mul(d.oneMinus());
-      m.aoNode = q.r;
-      if (o.coat) {
-        (m as THREE.MeshPhysicalNodeMaterial).clearcoatNode = T.float(o.coat).mul(d.oneMinus());
-        (m as THREE.MeshPhysicalNodeMaterial).clearcoatRoughnessNode = T.float(0.08);
-      }
-      if (o.bump) m.normalNode = o.bump;
-      return m;
+    //                 colour     rough metal coat
+    const LOOK: Record<(typeof PARTS)[number], [number, number, number, number]> = {
+      paint: [0xffffff, 0.34, 0.15, 1],
+      rim: [0x161616, 0.42, 0.35, 0],
+      carbon: [0x121314, 0.36, 0.1, 0.7],
+      metal_dark: [0x1c1d20, 0.42, 0.75, 0],
+      metal_light: [0xa9abae, 0.34, 0.95, 0],
+      stanchion: [0xb98443, 0.16, 1, 0.3],
+      rubber: [0x1b1a19, 0.86, 0, 0],
+      disc: [0xb4b6b8, 0.28, 1, 0],
+      plastic: [0x1a1b1d, 0.6, 0, 0],
+      grip: [0x161617, 0.9, 0, 0],
+      saddle: [0x1a1a1b, 0.72, 0, 0],
+      cable: [0x0f0f10, 0.55, 0, 0],
+      chain: [0xa9a49a, 0.42, 0.9, 0],
+      plate: [0xf0ede4, 0.45, 0, 0],
     };
+    const c1 = T.uniformArray(PARTS.map((k) => { const c = new THREE.Color(LOOK[k][0]); return new THREE.Vector4(c.r, c.g, c.b, LOOK[k][1]); }), 'vec4');
+    const c2 = T.uniformArray(PARTS.map((k) => new THREE.Vector4(LOOK[k][2], LOOK[k][3], 0, 0)), 'vec4');
+    const id = T.varying(T.attribute('part', 'float')).add(0.5).floor().toInt().toVar();
+    const is = (k: (typeof PARTS)[number]) => id.equal(T.int(PARTS.indexOf(k)));
+    const uv = T.uv();
+    const a1 = c1.element(id).toVar();
+    const a2 = c2.element(id).toVar();
+    const surf = T.select(is('rubber'), T.texture(tyreS), T.texture(surface)).toVar();
     const mk3 = T.texture(mask).toVar();
+    const link = T.texture(chain).toVar();
+    const dirt = value('dirt', 0.2);
     const A = colour('bikeA');
     const B = colour('bikeB');
     const C = colour('accent');
-    const ts = T.texture(tyreS).toVar();
-    const tn = T.normalMap(T.texture(tyreN), T.vec2(1, -1));
-    const plate = new THREE.MeshStandardNodeMaterial({ roughness: 0.45 });
-    {
-      const uv = T.uv();
-      const n = numberMask(uv.sub(T.vec2(0.13, 0.2)).div(T.vec2(0.74, 0.62)), value('number', 7));
-      const band = T.step(uv.y, 0.13).max(T.step(0.9, uv.y));
-      const c = T.mix(T.mix(rgb(0xf0ede4), A, band), rgb(0x0c0c0c), n);
-      const d = dirt.mul(T.smoothstep(0.2, 0.9, T.mx_noise_float(T.vec3(uv.mul(7), 1)).mul(0.5).add(uv.y.mul(0.5)))).mul(0.75);
-      plate.colorNode = T.mix(c, this.uDirt, d);
-    }
-    const links = new THREE.MeshStandardNodeMaterial({ roughness: 0.42, metalness: 0.9, alphaTest: 0.5 });
-    links.colorNode = T.vec4(T.texture(chain).rgb.mul(rgb(0xa9a49a)), T.texture(chain).a);
-    this.bike = {
-      paint: mk(T.mix(T.mix(A, B, mk3.g), C, mk3.b), 0.34, 0.15, { coat: 1 }),
-      rim: mk(T.mix(rgb(0x161616), C, mk3.b), 0.42, 0.35),
-      carbon: mk(rgb(0x121314), 0.36, 0.1, { coat: 0.7 }),
-      metal_dark: mk(rgb(0x1c1d20), 0.42, 0.75),
-      metal_light: mk(rgb(0xa9abae), 0.34, 0.95),
-      stanchion: mk(rgb(0xb98443), 0.16, 1),
-      rubber: mk(rgb(0x1b1a19), 0.86, 0, { surf: ts, bump: tn }),
-      disc: mk(rgb(0xb4b6b8), 0.28, 1),
-      plastic: mk(rgb(0x1a1b1d), 0.6, 0),
-      grip: mk(rgb(0x161617), 0.9, 0),
-      saddle: mk(rgb(0x1a1a1b), 0.72, 0),
-      cable: mk(rgb(0x0f0f10), 0.55, 0),
-      chain: links,
-      plate,
-    };
+    const R = colour('rims');
+    const m = new THREE.MeshPhysicalNodeMaterial();
+    // dust settles first where the texture says so, then everywhere low down
+    const patchy = T.mx_noise_float(T.positionGeometry.mul(23)).mul(0.5).add(0.5);
+    const own = T.select(is('chain').or(is('plate')), T.float(0.25), surf.g);
+    const d = own.mul(dirt.mul(1.25)).add(dirt.sub(0.35).max(0).mul(0.55).mul(patchy)).clamp(0, 0.96).toVar();
+    m.colorNode = T.Fn(() => {
+      const c = a1.rgb.toVar();
+      T.If(is('paint'), () => {
+        c.assign(T.mix(T.mix(A, B, mk3.g), C, mk3.b));
+      })
+        .ElseIf(is('rim'), () => {
+          c.assign(T.mix(c, R, mk3.b));
+        })
+        .ElseIf(is('chain'), () => {
+          c.assign(c.mul(link.rgb));
+        })
+        .ElseIf(is('plate'), () => {
+          const n = numberMask(uv.sub(T.vec2(0.13, 0.2)).div(T.vec2(0.74, 0.62)), value('number', 7));
+          const band = T.step(uv.y, 0.13).max(T.step(0.9, uv.y));
+          c.assign(T.mix(T.mix(c, A, band), rgb(0x0c0c0c), n));
+        });
+      return T.mix(c, this.uDirt, d);
+    })();
+    m.maskNode = is('chain').not().or(link.a.greaterThan(0.5));
+    (m as unknown as { maskShadowNode: N }).maskShadowNode = T.bool(true);
+    m.roughnessNode = T.mix(a1.w, T.float(0.94), d);
+    m.metalnessNode = a2.x.mul(d.oneMinus());
+    m.aoNode = T.select(is('chain').or(is('plate')), T.float(1), surf.r);
+    m.clearcoatNode = a2.y.mul(d.oneMinus());
+    m.clearcoatRoughnessNode = T.float(0.08);
+    m.normalNode = T.select(is('rubber'), T.normalMap(T.texture(tyreN), T.vec2(1, -1)), T.normalView);
+    this.bike = { '*': m };
     return this.bike;
   }
 
@@ -222,7 +239,7 @@ export class Dresser {
       if (!m.isMesh) return;
       const name = (m.material as THREE.Material).name || (m.userData.part as string) || '';
       if (!m.userData.part) m.userData.part = name;
-      const mat = set[m.userData.part as string] ?? set[name];
+      const mat = set['*'] ?? set[m.userData.part as string] ?? set[name];
       if (mat) m.material = mat;
       m.userData.kit = kit;
       m.castShadow = true;

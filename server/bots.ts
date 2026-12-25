@@ -21,6 +21,6 @@ export function botLooks(seed: number, n: number): RiderLook[] {
   const paint = [...PAINT];
   return Array.from({ length: n }, () => {
     const [a, b, c] = pick(paint);
-    return { name: pick(names), number: 10 + Math.floor(rnd() * 90), primary: a, secondary: b, accent: c, bikeA: a, bikeB: b, helmet: c };
+    return { name: pick(names), number: 10 + Math.floor(rnd() * 90), primary: a, secondary: b, accent: c, bikeA: a, bikeB: b, helmet: c, rims: c, tyres: 1, suspension: 1 };
   });
 }

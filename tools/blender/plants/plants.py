@@ -25,7 +25,7 @@ col = lambda ph: (lambda p: np.c_[np.zeros(len(p)), np.full(len(p), ph), np.ones
 def fern(at, seed, H=.72, R=.62, n=20):
     r = np.random.default_rng(seed); fr = []
     for i in range(n):
-        inner = i >= n - 5; az = i * 2.39996 + r.normal(0, .22); fr.append(dict(az=az, e0=math.radians(r.uniform(80, 87) if inner else r.uniform(70, 86)), e1=math.radians(r.uniform(10, 35) if inner else r.uniform(-62, -18)), L=(.72 if inner else .84) * r.uniform(.82, 1.12), nm='frond2' if inner else ['frond0', 'frond1', 'frond3'][r.integers(0, 3)], ph=r.random(), roll=r.normal(0, .18), sw=r.normal(0, .22), fold=r.uniform(.18, .42), m=r.random() < .5, k=r.uniform(1.4, 2.1)))
+        inner = i >= n - 5; az = i * 2.39996 + r.normal(0, .22); fr.append(dict(az=az, e0=math.radians(r.uniform(80, 87) if inner else r.uniform(75, 88)), e1=math.radians(r.uniform(10, 35) if inner else r.uniform(-62, -18)), L=(.72 if inner else .84) * r.uniform(.82, 1.12), nm='frond2' if inner else ['frond0', 'frond1', 'frond3'][r.integers(0, 3)], ph=r.random(), roll=r.normal(0, .18), sw=r.normal(0, .22), fold=r.uniform(.18, .42), m=r.random() < .5, k=r.uniform(1.6, 2.4)))
 
     def curve(f, L):
         s = np.linspace(0, L, 40); th = f['e0'] + (f['e1'] - f['e0']) * (s / L) ** f['k']; az = f['az'] + f['sw'] * (s / L) ** 1.5; ds = L / 39
@@ -57,11 +57,11 @@ def grass(at, seed, H, R, names, n0):
     return out
 
 
-def bush(at, seed, H=1.25, R=.95):
+def bush(at, seed, H=1.25, R=.95, names=('shrub0', 'shrub1'), spread=1.):
     r = np.random.default_rng(seed); cards = []; nf = soft(.55, .75, .2, .3)
     for i in range(24):
-        ring = 0 if i < 8 else 1; az = i * 2.39996 + r.normal(0, .2); nm = f'shrub{i % 2}'; c = at.cells[nm]; h = (1. if ring == 0 else .82) * H * r.uniform(.78, 1.05)
-        cards.append(dict(p=D(az) * (.05 if ring == 0 else r.uniform(.14, .34)), az=az, w=az + math.pi / 2 + r.normal(0, .35), lean=r.uniform(.0, .25) if ring == 0 else r.uniform(.45, .85), nm=nm, s=h / (c['by'] * c['mpp']), ph=r.random(), m=r.random() < .5))
+        ring = 0 if i < 8 else 1; az = i * 2.39996 + r.normal(0, .2); nm = names[i % len(names)]; c = at.cells[nm]; h = (1. if ring == 0 else .82) * H * r.uniform(.78, 1.05)
+        cards.append(dict(p=D(az) * (.05 if ring == 0 else r.uniform(.14, .34)), az=az, w=az + math.pi / 2 + r.normal(0, .35), lean=spread * (r.uniform(.0, .25) if ring == 0 else r.uniform(.45, .85)), nm=nm, s=h / (c['by'] * c['mpp']), ph=r.random(), m=r.random() < .5))
     out = []
     for lod, (cnt, seg, w, cols) in enumerate(((24, 4, .95, 2), (15, 2, 1.12, 2), (8, 1, 1.45, 1))):
         b = Buf(); use = [cards[int(i * 23.99 / cnt)] for i in range(cnt)]
@@ -83,13 +83,23 @@ def flower(at, v, seed):
                 roof(b, at, 'sorrel_top', cv, nrm(UP + D(i) * .12), seg, k, .16, 1., col((i * .37) % 1), nf)
             for i in range(side):
                 a = i * 2.4 + .6; cs = at.cells['sorrel_side']; standing(b, at, 'sorrel_side', lambda y: D(a) * (.08 + .035 * i) + UP * (y - .012) + D(a) * .3 * y, D(a + 1.57 + r.normal(0, .3)), 1, 1.1 * r.uniform(.85, 1.2), 1.1, 1, 0, col((i * .21) % 1), nf)
-            shade(b, .13, .4, .4, 1.6); out.append(b)
+            shade(b, .13, .4, .4, .75); out.append(b)
     else:
         n = 9; cards = [dict(p=D(i * 2.4) * .055 * math.sqrt(i) * 1.5, az=i * 2.4, w=i * 1.17, lean=.12 + .035 * i, nm=f'peri{i % 2}', s=r.uniform(.72, 1.1), ph=r.random(), m=i % 3 == 0) for i in range(n)]
         for lod, (cnt, seg, w) in enumerate(((n, 3, 1.), (6, 2, 1.2), (3, 1, 1.7))):
             b = Buf()
             for c in cards[:cnt]: standing(b, at, c['nm'], lambda y: c['p'] + UP * (y - .015) + D(c['az']) * c['lean'] * y * (y / .35), D(c['w']), seg, c['s'], w, 2 if lod == 0 else 1, .3, col(c['ph']), nf, c['m'])
             shade(b, .4, .3, .35); out.append(b)
+    return out
+
+
+def posy(at, nm, seed):
+    """low rosette with flower heads: one domed picture from above, the rest standing around it"""
+    r = np.random.default_rng(seed); out = []; nf = soft(1., .3, .2, .1); c = at.cells[nm + '_top']
+    for lod, (seg, n, cols, w) in enumerate(((3, 7, 2, 1.), (2, 4, 1, 1.15), (1, 2, 1, 1.4))):
+        b = Buf(); L = (c['w'] - 16) * c['mpp'] * 1.1; h = .035; xm = c['bx'] * c['mpp'] * 1.1; cv = lambda x: np.array([x, h - .10 * (x / L * 2) ** 2 * .3, 0]); roof(b, at, nm + '_top', cv, UP, seg, 1.1, .12, 1., col(.5), nf)
+        for i in range(n): a = i * 2.39996; k = r.uniform(.8, 1.2); standing(b, at, nm + '0', lambda y: D(a) * .03 * i ** .5 + UP * (y - .01) + D(a) * .2 * y, D(a * 1.3 + .5), max(1, seg - 1), k, w, cols, .25, col((i * .31) % 1), nf, i % 2 == 0)
+        shade(b, .18, .3, .4, .9); out.append(b)
     return out
 
 
@@ -128,7 +138,7 @@ def sapling(at, seed, H, W):
     lods = []
 
     def make(lod, n, wsc):
-        bark, leaf = Buf(), Buf(); hs = [0, .3, .65, .97] if lod == 0 else [0, .5, .95] if lod == 1 else [0, .9]; tube(bark, [ax(q * H) - UP * (.05 if q == 0 else 0) for q in hs], [H * .0165 * (1 - .85 * q) + .003 for q in hs], [7, 4, 3][lod], .5, bc, urep=1)
+        bark, leaf = Buf(), Buf(); hs = [0, .3, .65, .97] if lod == 0 else [0, .5, .95] if lod == 1 else [0, .9]; tube(bark, [ax(q * H) - UP * (.05 if q == 0 else 0) for q in hs], [H * .0115 * (1 - .85 * q) + .003 for q in hs], [7, 4, 3][lod], .5, bc, urep=1)
         step = max(1., len(B) / n)
         for i in range(min(n, len(B))):
             g = B[int(i * step):max(int((i + 1) * step), int(i * step) + 1)]; b = max(g, key=lambda q: q['L']); d = D(b['az']); s = np.cross(d, UP); o = ax(b['h']); L = b['L'] * (1 if lod < 2 else 1.05); l0 = at.length(b['nm']); up = nrm(UP + s * b['roll'])
@@ -163,11 +173,17 @@ JOBS = {
     'grass_1': ('under', lambda a: grass(a, 1, .42, .26, ['grass0', 'grass2', 'grass0'], 13)), 'grass_2': ('under', lambda a: grass(a, 2, .45, .28, ['grass1', 'grass2', 'grass0'], 13)), 'grass_3': ('under', lambda a: grass(a, 3, .27, .28, ['grass2'], 12)),
     'bush_1': ('under', lambda a: bush(a, 5)), 'flower_1': ('under', lambda a: flower(a, 1, 3)), 'flower_2': ('under', lambda a: flower(a, 2, 4)), 'debris_1': ('under', lambda a: debris(a, 2)),
     'sapling_1': ('fir', lambda a: sapling(a, 11, 2.7, .95)), 'sapling_2': ('fir', lambda a: sapling(a, 23, 1.7, .72)),
+    # later mountains
+    'meadow_1': ('meadow', lambda a: grass(a, 21, .5, .3, ['grass0', 'dry0', 'grass1'], 13)), 'meadow_2': ('meadow', lambda a: grass(a, 22, .42, .3, ['dry0', 'grass1'], 13)),
+    'alpine_1': ('meadow', lambda a: posy(a, 'dand', 31)), 'alpine_2': ('meadow', lambda a: posy(a, 'ursi', 32)), 'alpine_3': ('meadow', lambda a: grass(a, 33, .42, .24, ['shr3'], 9)),
+    'dryshrub_1': ('desert', lambda a: bush(a, 41, .95, .8, ('shrub0',))), 'dryshrub_2': ('desert', lambda a: grass(a, 42, .5, .32, ['dry0'], 13)),
+    'searsia_1': ('desert', lambda a: bush(a, 43, 3.1, 2.1, ('sear0', 'sear1'), .75)), 'searsia_2': ('desert', lambda a: bush(a, 47, 2.3, 1.7, ('sear1', 'sear0'), .9)),
 }
 TEXT = lambda fam: dict(family=fam, color=f'plants/{fam}_leaf_color.ktx2', normal=f'plants/{fam}_leaf_normal.ktx2')
+at_ready = lambda f: os.path.exists(f'{WORK}/{f}_atlas.json')
 if __name__ == '__main__':
     os.makedirs(f'{WORK}/glb', exist_ok=True); jp = f'{WORK}/plants.json'; J = json.load(open(jp)) if os.path.exists(jp) else {}; at = {}
-    for i in sys.argv[1:] or JOBS:
+    for i in sys.argv[1:] or [k for k in JOBS if at_ready(JOBS[k][0])]:
         fam, fn = JOBS[i]; at.setdefault(fam, Atlas(fam)); L = fn(at[fam]); L = [x if isinstance(x, dict) else {'leaf': x} for x in L]
         mats = dict(bark=dict(rough=.9, extras=dict(family='fir', color='plants/fir_bark_color.ktx2', normal='plants/fir_bark_normal.ktx2', orm='plants/fir_bark_orm.ktx2')), leaf=dict(leaf=1, rough=.75, extras=TEXT(fam)))
         write_glb(f'{WORK}/glb/{i}.glb', L, {k: v for k, v in mats.items() if k in L[0]})

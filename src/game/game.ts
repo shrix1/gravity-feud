@@ -265,7 +265,10 @@ export class Game implements GameApi {
     this.race = race;
     if (net) net.slots.forEach((s, i) => (race.sim.remote[i] = !s.mine));
     race.sim.riders.forEach((r, i) => {
-      if (kinds[i] === 'human') r.assist = this.settings.assist;
+      if (kinds[i] !== 'human') return;
+      r.assist = this.settings.assist;
+      r.tyres = looks[i].tyres ?? 1;
+      r.suspension = looks[i].suspension ?? 1;
     });
     race.cams.forEach((c, i) => {
       c.shakeAmount = this.settings.reducedMotion ? 0.25 : this.settings.graphics.shake;

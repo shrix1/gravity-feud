@@ -145,7 +145,7 @@ def build(id_, S, at):
         for a, isleaf in ((ba, 0), (la, 1)):
             v = crown.sky(a[0]); v = np.clip((v - .12) / .72, 0, 1) if isleaf else np.clip((v - .10) / .75, 0, 1) * .75 + .25
             if not isleaf: v *= .55 + .45 * np.clip(a[0][:, 1] / .5, 0, 1)   # contact shade at the foot
-            a[3][:, 2] = (.18 + .82 * v) if isleaf else v
+            a[3][:, 2] = (.28 + .72 * v) if isleaf else v
             if not isleaf: a[3][:, 3] = np.clip(1.1 - a[0][:, 1] / 2.2, 0, 1) * (.6 + .4 * a[1][:, 2])  # moss, optional
         res.append({'bark': ba, 'leaf': la})
     return res, dict(tris=[len(x['bark'][4]) + len(x['leaf'][4]) for x in res], boughs=len(boughs), fit=rep, axis=[axis(0).tolist(), axis(H).tolist()])

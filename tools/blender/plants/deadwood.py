@@ -47,13 +47,13 @@ if __name__ == '__main__':
         r = np.random.default_rng(seed); ph = r.uniform(0, 6.28, 6); ax = lambda h: np.array([lean * (h / H) ** 1.6, h, .12 * math.sin(h * .7 + ph[0]) - .12 * math.sin(ph[0])]); R = .20
         rad0 = lambda h: R * (1.04 - .42 * h / H) * (1 + .55 * math.exp(-max(h, 0) / .3)); stubs = [(H * r.uniform(.22, .95), r.uniform(0, 6.28), r.uniform(.12, .6) if r.random() < .6 else r.uniform(.6, 1.3), r.uniform(-20, 25)) for _ in range(20)]
         col = lambda p: np.c_[np.zeros(len(p)), np.zeros(len(p)), np.clip(.35 + p[:, 1] / .8, .35, 1), np.clip(1.15 - p[:, 1] / 2.6, 0, 1)]; lods = []; tris = []
-        spike = lambda th: .55 * np.abs(np.sin(1.5 * th + ph[1])) ** 1.5 * (.6 + .4 * np.sin(5 * th + ph[2])) + .16 * np.sin(9 * th + ph[3]) ** 2 + .5 * np.clip(np.cos(th - ph[4]), 0, 1) ** 2
+        spike = lambda th: .40 * np.abs(np.sin(1.5 * th + ph[1])) ** 1.2 * (.6 + .4 * np.sin(5 * th + ph[2])) + .16 * np.sin(9 * th + ph[3]) ** 2 + .5 * np.clip(np.cos(th - ph[4]), 0, 1) ** 2
         for l, (sd, hs, ns) in enumerate(((22, [0, .12, .3, .6, 1.1, 1.9, 2.9, 4, 5.2, 6.5, 7.6], 20), (12, [0, .3, 1.1, 2.9, 5.2], 10), (6, [0, .8], 3))):
             b, lf = Buf(), Buf(); hs = [h for h in hs if h < H - .7] + [H - .55]; lob = lambda th, h: 1 + .10 * np.sin(3 * th + ph[1] + h * .3) * math.exp(-h / 1.5) + .035 * np.sin(5 * th + h) + .02 * np.sin(2 * th - h * 1.7)
             tube(b, [ax(h) - UP * (.3 if h == 0 else 0) for h in hs], lambda q, th: rad0(hs[q]) * lob(th, hs[q]), sd, TILE, col, twist=.17)
             # splintered crown: outer wall runs up into spikes, an inner wall closes the hollow
             th = np.linspace(0, 2 * math.pi, sd + 1); h0 = H - .55; k0 = rad0(h0) * lob(th, h0); d = np.c_[np.cos(th), th * 0, np.sin(th)]; T = nrm(ax(h0 + .05) - ax(h0)); base = b.p[0].reshape(-1, sd + 1, 3)[-1]; cc = base[:-1].mean(0); out = base - cc; up = spike(th); up[-1] = up[0]
-            jag = np.where(np.arange(sd + 1) % 2 == 0, 1., .45) if l < 2 else np.ones(sd + 1); jag[-1] = jag[0]; top = cc + out * .86 + T * (.08 + up * jag)[:, None]; inn = cc + out * .45 + T * (.02 + up * .25)[:, None]; n1 = nrm(out + T * .15); uv0 = b.uv[0].reshape(-1, sd + 1, 2)[-1]
+            jag = np.where(np.arange(sd + 1) % 2 == 0, 1., .62) if l < 2 else np.ones(sd + 1); jag[-1] = jag[0]; top = cc + out * .86 + T * (.08 + up * jag)[:, None]; inn = cc + out * .45 + T * (.02 + up * .25)[:, None]; n1 = nrm(nrm(out) + T * .06); uv0 = b.uv[0].reshape(-1, sd + 1, 2)[-1]
             V = np.concatenate([base, top, top, inn, np.tile(cc - T * .12, (sd + 1, 1))]); N = np.concatenate([n1, n1, nrm(T * .5 - out / k0.mean() * .6), nrm(T * .7 - out / k0.mean() * .5), np.tile(T, (sd + 1, 1))]); uu = uv0[:, 0]; vv = uv0[:, 1]
             uv = np.concatenate([uv0, np.c_[uu, vv - (up * jag) / TILE], np.c_[uu * .6 + .37, vv - .3], np.c_[uu * .6 + .37, vv - .1], np.c_[uu * .6 + .37, vv]]); F = []; m = sd + 1
             for a in (0, 2, 3):

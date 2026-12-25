@@ -1,6 +1,6 @@
 /** People drop out, come back, reload the page and look at other tabs in the middle of a race. */
 import { afterAll, afterEach, beforeAll, expect, test, vi } from 'vitest';
-import { botsOf, Player, racing, slotOf, until, wait } from './player.ts';
+import { botsOf, look, Player, racing, slotOf, until, wait } from './player.ts';
 import { startServer, type TestServer } from './server.ts';
 
 // several builders share this machine
@@ -23,6 +23,9 @@ test('the host rides the bots and everybody sees them', async () => {
   const [a, b] = await race(['Asha', 'Ben'], 3);
   const bots = botsOf(a);
   expect(bots.length).toBe(3);
+  // looks arrive whole, bike set-up included
+  expect(b.start!.slots[slotOf(a)].look).toEqual(look('Asha'));
+  expect(b.start!.slots[bots[0]].look).toMatchObject({ tyres: 1, suspension: 1, rims: expect.stringMatching(/^#[0-9a-f]{6}$/) });
   for (const i of bots) {
     expect(a.net.owns(i)).toBe(true);
     expect(b.net.owns(i)).toBe(false);

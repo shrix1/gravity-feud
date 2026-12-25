@@ -22,8 +22,13 @@ function thin<T>(a: T[], n: number): T[] {
 
 /** `progress` 0..1 draws only that much of the route (loading screen); omit it for the whole route. */
 export function courseMap(t: TrackInfo, w: number, h: number, progress?: number): string {
-  const px = w * 0.16, py = h * 0.09;
-  const pts = thin(t.path, 80).map(([x, y]): [number, number] => [px + x * (w - 2 * px), py + y * (h - 2 * py)]);
+  const px = w * 0.12, py = h * 0.08;
+  // both directions share one scale, so the bends keep their shape; the route sits in the middle of the sheet
+  const p = thin(t.path, 80);
+  const xs = p.map((q) => q[0]), ys = p.map((q) => q[1]);
+  const x0 = Math.min(...xs), y0 = Math.min(...ys), bw = Math.max(...xs) - x0, bh = Math.max(...ys) - y0;
+  const k = Math.min((w - 2 * px) / Math.max(bw, 1e-3), (h - 2 * py) / Math.max(bh, 1e-3));
+  const pts = p.map(([x, y]): [number, number] => [w / 2 + (x - x0 - bw / 2) * k, h / 2 + (y - y0 - bh / 2) * k]);
   const d = smooth(pts);
   // height lines: bands across the slope that bulge where the route bends
   let lines = '';
@@ -52,3 +57,20 @@ export function courseProfile(t: TrackInfo, w: number, h: number): string {
   const d = pts.map((p, i) => `${i ? 'L' : 'M'}${f(p[0])} ${f(p[1])}`).join('');
   return `<svg class="cprof" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true"><path class="fill" d="${d}L${w} ${h}L0 ${h}Z"/><path class="top" d="${d}"/></svg>`;
 }
+
+/** The picture of a course; it takes itself away when the file is missing. */
+export function coursePicture(t: TrackInfo, gone: () => void): HTMLElement | null {
+  if (!t.image || broken.has(t.image)) return null;
+  const el = document.createElement('img');
+  const src = t.image;
+  el.className = 'photo';
+  el.alt = '';
+  el.draggable = false;
+  el.addEventListener('error', () => {
+    broken.add(src);
+    gone();
+  });
+  el.src = src;
+  return el;
+}
+const broken = new Set<string>();

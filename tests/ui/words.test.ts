@@ -5,6 +5,8 @@ import { padGlyph } from '../../src/ui/glyphs.ts';
 import { ACTIONS, KEY_PRESETS, PAD_PRESETS } from '../../src/input/input.ts';
 import { keyDrawing, padDrawing } from '../../src/ui/padart.ts';
 import { defaultControls } from '../../src/input/input.ts';
+import { KITS, PARTS } from '../../src/ui/data.ts';
+import { SUSPENSION, TYRES } from '../../shared/types.ts';
 
 describe('interface words and drawings', () => {
   it('writes times', () => {
@@ -33,6 +35,17 @@ describe('interface words and drawings', () => {
     const keys = keyDrawing(defaultControls());
     expect(ACTIONS.every((a) => KEY_PRESETS.kb1[a].length > 0)).toBe(true);
     expect(keys.match(/class="key k1"/g)!.length).toBe(15);
+  });
+  it('paints every part in every kit, and says what each set-up does', () => {
+    for (const k of KITS) for (const p of PARTS) expect(k[p.key], `${k.name} ${p.key}`).toMatch(/^#[0-9a-f]{6}$/);
+    expect(new Set(KITS.map((k) => k.primary)).size).toBe(KITS.length);
+    expect([TYRES, SUSPENSION].every((a) => a.length === 3 && a.every((o) => o.note.length > 0 && o.note.length < 60))).toBe(true);
+  });
+  it('keeps the bends of a narrow course in proportion and centred', () => {
+    const t = { id: 'n', name: '', place: '', blurb: '', lengthM: 1, dropM: 1, path: [[0, 0], [0.2, 0.5], [0, 1]] as [number, number][], profile: [1, 0] };
+    const [, x, y] = /class="rt" pathLength="1" d="M([\d.]+) ([\d.]+)/.exec(courseMap(t, 200, 200))!.map(Number);
+    // 168 px high, so 0.2 of it wide: from 83.2 to 116.8
+    expect([Math.round(x), Math.round(y)]).toEqual([83, 16]);
   });
   it('survives odd tracks', () => {
     const t = { id: 'x', name: '', place: '', blurb: '', lengthM: 0, dropM: 0, path: [[0.5, 0]] as [number, number][], profile: [1, 0] };

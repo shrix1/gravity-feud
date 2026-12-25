@@ -44,7 +44,7 @@ export const ASSETS = {
     rock('boulder_moss_b', 'rockL', E, 'rock_moss_set_01', { pick: m1(4), scale: 1.45 }),
     rock('boulder_moss_c', 'rockL', E, 'rock_moss_set_01', { pick: m1(1), scale: 1.3 }),
     rock('cliff_face_a', 'cliff', EH, 'rock_face_01', { scale: 1.7, sink: 0.06 }),
-    rock('cliff_face_b', 'cliff', EH, 'rock_face_02', { scale: 2.0, sink: 0.06 }),
+    rock('cliff_face_b', 'cliff', E, 'rock_face_02', { scale: 2.0, sink: 0.06 }),
     rock('stone_med_a', 'rockM', EH, 'rock_moss_set_02', { pick: m2('13'), scale: 0.7 }),
     rock('stone_med_b', 'rockM', EH, 'rock_moss_set_02', { pick: m2('11'), scale: 0.65 }),
     rock('stone_med_c', 'rockM', EH, 'rock_moss_set_02', { pick: m2('12'), scale: 0.75 }),
@@ -81,14 +81,14 @@ export const ASSETS = {
     rock('canyon_cliff_b', 'cliff', C, 'namaqualand_cliff_02', { scale: 0.85, lods: [7000, 1400, 260], reproject: [1, 2] }),
     rock('canyon_med_a', 'rockM', C, 'namaqualand_boulder_03', { scale: 0.45, rot: ['y', 140] }),
     rock('canyon_med_b', 'rockM', C, 'namaqualand_boulder_04', { scale: 0.5, rot: ['y', 200] }),
-    rock('canyon_med_c', 'rockM', C, 'namaqualand_boulder_03', { scale: 0.36, rot: ['x', 90] }),
+    rock('canyon_med_c', 'rockM', C, 'namaqualand_boulder_03', { scale: 0.36, rot: ['x', 90], sink: 0.2 }),
     rock('canyon_med_d', 'rockM', C, 'namaqualand_boulder_04', { scale: 0.34, rot: ['x', 90] }),
     rock('canyon_small_a', 'rockS', C, 'namaqualand_rocks_01', { pick: /_a$/, scale: 1.8, set: 'namaqualand_rocks', size: 512 }),
     rock('canyon_small_b', 'rockS', C, 'namaqualand_rocks_01', { pick: /_b$/, scale: 2.0, set: 'namaqualand_rocks', size: 512 }),
     rock('canyon_small_c', 'rockS', C, 'namaqualand_rocks_01', { pick: /_c$/, scale: 2.1, set: 'namaqualand_rocks', size: 512 }),
     rock('canyon_small_d', 'rockS', C, 'namaqualand_rocks_01', { pick: /_d$/, scale: 1.9, set: 'namaqualand_rocks', size: 512 }),
   ],
-  // also highline (listed under evergreen): cliff_face_a, cliff_face_b, stone_med_a..c, stone_small_a..d
+  // also highline (listed under evergreen): cliff_face_a, stone_med_a..c, stone_small_a..d
   highline: [
     rock('highline_boulder_a', 'rockL', H, 'namaqualand_boulder_05', { scale: 2.5, reproject: [2] }),
     rock('highline_boulder_b', 'rockL', H, 'rock_moss_set_02', { pick: m2('13'), scale: 1.7 }),

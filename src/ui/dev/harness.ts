@@ -1,6 +1,6 @@
 /**
  * Runs the whole interface without the game: a fake GameApi, a fake room server, fake riders and, when asked, fake gamepads.
- * Open /ui-dev.html. Options: ?bg=forest|snow|dark  ?room=ABCD  ?pads=xbox,ps4,...  ?go=<screen>
+ * Open /ui-dev.html. Options: ?bg=forest|snow|dark|white  ?room=ABCD  ?pads=xbox,ps4,...  ?go=<screen>
  * Everything is on window.dev so that tests can drive it.
  */
 import { defaultControls, InputManager } from '../../input/input.ts';
@@ -14,7 +14,7 @@ import snow from './bg-snow.jpg';
 const q = new URLSearchParams(location.search);
 const scene = document.getElementById('scene')!;
 const setBg = (b: string) => {
-  const paint = b === 'snow' ? `url(${snow})` : `url(${forest})`;
+  const paint = b === 'white' ? 'linear-gradient(#fff, #f4f8fb 60%, #dfe6ea)' : b === 'snow' ? `url(${snow})` : `url(${forest})`;
   scene.querySelectorAll('i').forEach((i) => ((i.style.backgroundImage = paint), (i.style.filter = b === 'dark' ? 'brightness(.35)' : b === 'snow' ? 'brightness(1.35)' : '')));
 };
 
@@ -24,14 +24,16 @@ const wiggle = (seed: number, n = 160): [number, number][] =>
     return [0.5 + 0.34 * Math.sin(t * 9 + seed) * (0.5 + 0.5 * Math.sin(t * 4 + seed * 2)) + 0.12 * Math.sin(t * 23 + seed), t];
   });
 const falls = (seed: number, n = 200) => Array.from({ length: n }, (_, i) => Math.max(0, Math.min(1, 1 - i / (n - 1) + 0.035 * Math.sin(i * 0.21 + seed) * Math.sin((i / n) * Math.PI))));
+/** ?pics gives every course a picture, ?tracks=1 leaves only the first course */
+const pic = (i: number) => (q.has('pics') ? [forest, snow, forest][i] : undefined);
 const tracks: TrackInfo[] = [
-  { id: 'blackpine', name: 'Blackpine Drop', place: 'Evergreen coast', blurb: 'Wet roots, old trees and one very long gap. Stay off the inside line until you know why.', lengthM: 2740, dropM: 512, path: wiggle(1), profile: falls(1), bestTime: 163.42 },
-  { id: 'redwall', name: 'Redwall Canyon', place: 'High desert', blurb: 'Sandstone fins with air on both sides. The wind has opinions.', lengthM: 3120, dropM: 640, path: wiggle(3.3), profile: falls(2) },
-  { id: 'highline', name: 'Highline', place: 'Alpine ridge, 2 900 m', blurb: 'Snow at the top, village at the bottom.', lengthM: 3860, dropM: 905, path: wiggle(5.1), profile: falls(4), locked: true },
-];
+  { id: 'blackpine', name: 'Blackpine Drop', place: 'Evergreen coast', blurb: 'Wet roots, old trees and one very long gap. Stay off the inside line until you know why.', lengthM: 2740, dropM: 512, path: wiggle(1), profile: falls(1), bestTime: 163.42, image: pic(0) },
+  { id: 'redwall', name: 'Redwall Canyon', place: 'High desert', blurb: 'Sandstone fins with air on both sides. The wind has opinions.', lengthM: 3120, dropM: 640, path: wiggle(3.3), profile: falls(2), image: pic(1) },
+  { id: 'highline', name: 'Highline', place: 'Alpine ridge, 2 900 m', blurb: 'Snow at the top, village at the bottom.', lengthM: 3860, dropM: 905, path: wiggle(5.1), profile: falls(4), locked: true, image: pic(2) },
+].slice(0, Number(q.get('tracks') ?? 3));
 const look = (i: number, name: string, number: number): RiderLook => {
   const { name: _n, ...k } = KITS[i];
-  return { name, number, ...k };
+  return { name, number, tyres: 1, suspension: 1, ...k };
 };
 
 const calls: [string, unknown?][] = [];

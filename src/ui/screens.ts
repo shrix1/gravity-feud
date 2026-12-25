@@ -1,11 +1,11 @@
 /** Title, main menu, race setup, split-screen joining, rider, credits. */
 import type { MenuPress } from '../input/input.ts';
 import type { DeviceId, Difficulty, RaceConfig, RiderLook } from '../../shared/types.ts';
-import { MAX_RIDERS } from '../../shared/types.ts';
+import { MAX_RIDERS, SUSPENSION, TYRES } from '../../shared/types.ts';
 import { button, choice, plate, sign, slam, slider, ties, toggle, type Item, type Make, type Row } from './core.ts';
-import { courseMap, courseProfile } from './course.ts';
+import { courseMap, coursePicture, courseProfile } from './course.ts';
 import type { Ctx, SetupMode } from './ctx.ts';
-import { CREDITS, DIFFICULTY, DIFFICULTY_NOTE, KITS, PAINT, PARTS } from './data.ts';
+import { CREDITS, DIFFICULTY, DIFFICULTY_NOTE, KITS, PAINT, PARTS, type PaintKey } from './data.ts';
 import { clamp, clock, h, inkOn, listed, raw, thousands, wrap } from './dom.ts';
 import { letterEntry } from './entry.ts';
 import { keyGlyph, menuGlyph } from './glyphs.ts';
@@ -119,35 +119,42 @@ export const setup = (c: Ctx): Make => () => {
   p.bots = Math.min(p.bots, maxBots);
 
   const face = h('div.course');
+  const many = game.tracks.length > 1;
   const draw = () => {
     const t = c.track();
-    const pic = t.image ? h('div.pic', { style: `background-image:url("${t.image.replace(/["\\]/g, '')}")` }) : null;
+    const photo = coursePicture(t, () => draw());
     face.replaceChildren(
       ties(),
-      h('div.sheet', null, raw(courseMap(t, 330, 440)), pic),
+      h('div.sheet', null, raw(courseMap(t, 330, photo ? 640 : 440))),
       h(
         'div.facts',
         null,
+        photo,
         h('h2', null, t.name),
         h('p.place', null, t.place),
         h('p.blurb', null, t.locked ? 'Locked. Finish the course before this one on the podium to open it.' : t.blurb),
         h('dl', null, h('div', null, h('dt', null, 'Length'), h('dd', null, thousands(t.lengthM), h('small', null, 'm'))), h('div', null, h('dt', null, 'Drop'), h('dd', null, thousands(t.dropM), h('small', null, 'm'))), h('div.best', null, h('dt', null, 'Your best'), h('dd', null, t.bestTime ? clock(t.bestTime) : 'None yet'))),
         h('div.prof', null, raw(courseProfile(t, 300, 60)), h('span', null, 'Start'), h('span', null, 'Finish')),
       ),
+      many ? h('div.picks', null, ...game.tracks.map((q) => h('span' + (q.id === t.id ? '.at' : '') + (q.locked ? '.shut' : ''), { onclick: () => q.id !== t.id && show(q.id) }, q.name, q.locked ? h('small', null, 'Locked') : null))) : '',
     );
     face.classList.toggle('locked', !!t.locked);
+    face.classList.toggle('pictured', !!photo);
   };
   draw();
-  const turn = (d: number) => {
-    const n = game.tracks.length;
-    if (n < 2) return game.sound('error');
-    const k = game.tracks.findIndex((t) => t.id === c.track().id);
-    p.track = game.tracks[wrap(k + d, n)].id;
+  const show = (id: string, d = 1) => {
+    p.track = id;
     c.save();
     draw();
     slam(face, d);
     game.sound('tick');
     trackRow.sync();
+  };
+  const turn = (d: number) => {
+    const n = game.tracks.length;
+    if (n < 2) return game.sound('error');
+    const k = game.tracks.findIndex((t) => t.id === c.track().id);
+    show(game.tracks[wrap(k + d, n)].id, d);
   };
   const go = () => {
     if (c.track().locked) {
@@ -164,7 +171,8 @@ export const setup = (c: Ctx): Make => () => {
   const saved = <T>(fn: (v: T) => void) => (v: T) => (fn(v), c.save());
   const diff = choice<Difficulty>(s, 'difficulty', 'Rivals ride like', DIFFICULTY.map((d, i) => [i as Difficulty, d]), () => p.difficulty, saved((v) => ((p.difficulty = v), (dn.textContent = DIFFICULTY_NOTE[v]))), { note: DIFFICULTY_NOTE[p.difficulty], ends: true });
   const dn = diff.el.querySelector('small')!;
-  const rows: Item[] = [trackRow];
+  // a single course is no choice: the card already names it
+  const rows: Item[] = many ? [trackRow] : [];
   if (!trial)
     rows.push(
       diff,
@@ -180,7 +188,7 @@ export const setup = (c: Ctx): Make => () => {
     el,
     items,
     start: 'start',
-    prompts: () => [{ key: 'ok', label: 'Choose' }, { key: 'leftright', label: 'Change' }, ...(game.tracks.length > 1 ? [{ key: 'tabs' as const, label: 'Course' }] : []), { key: 'start', label: 'Start', run: go, padOnly: true }, { key: 'back', label: 'Back' }],
+    prompts: () => [{ key: 'ok', label: 'Choose' }, { key: 'leftright', label: 'Change' }, ...(many ? [{ key: 'tabs' as const, label: 'Course' }] : []), { key: 'start', label: 'Start', run: go, padOnly: true }, { key: 'back', label: 'Back' }],
     press: (q) => {
       if (q.key !== 'tabL' && q.key !== 'tabR') return false;
       turn(q.key === 'tabL' ? -1 : 1);
@@ -260,8 +268,9 @@ export const split = (c: Ctx): Make => () => {
   const join = (d: DeviceId) => {
     const i = c.slots.findIndex((q) => !q);
     if (i < 0) return game.sound('error');
-    const base: RiderLook = i === 0 ? game.profile.look : (game.profile.others[i - 1] ?? { ...KITS[i], name: `Player ${i + 1}`, number: 10 * i + i });
-    const look = { ...base };
+    const base: RiderLook = i === 0 ? game.profile.look : (game.profile.others[i - 1] ?? { ...KITS[i], tyres: 1, suspension: 1, name: `Player ${i + 1}`, number: 10 * i + i });
+    // guests ride a kit on a standard bike; the first rider brings their own
+    const look: RiderLook = i === 0 ? { ...base } : { ...base, tyres: 1, suspension: 1 };
     if (joined().some((q) => q.look.primary === look.primary)) Object.assign(look, paint(KITS.findIndex((_, k) => !usedKit(k, null))));
     c.slots[i] = { device: d, look, row: 0, ready: false, hold: 0 };
     game.sound('ok');
@@ -392,8 +401,9 @@ export const rider = (c: Ctx): Make => () => {
     game.preview(look);
     c.save();
   };
-  const rows: Row[] = [];
-  const all = () => (rows.forEach((r) => r.sync()), show());
+  type Page = 'kit' | 'bike';
+  const pages: Record<Page, Row[]> = { kit: [], bike: [] };
+  const all = () => ([...pages.kit, ...pages.bike].forEach((r) => r.sync()), show());
 
   const wear = (i: number) => {
     for (const p of PARTS) look[p.key] = KITS[i][p.key];
@@ -421,7 +431,7 @@ export const rider = (c: Ctx): Make => () => {
       game.sound('tick');
     } else adj(d, r);
   };
-  rows.push(name, number, kit);
+  pages.kit.push(name, number, kit);
   for (const p of PARTS) {
     const chips = PAINT.map((x, k) => h('i', { 'data-k': k, style: `background:${x}` }));
     const own = h('i.own', { 'data-k': PAINT.length }, '+');
@@ -450,8 +460,20 @@ export const rider = (c: Ctx): Make => () => {
       },
     };
     row.sync();
-    rows.push(row);
+    pages[p.page].push(row);
   }
+  /** a setting with three positions and what it does, written underneath */
+  const tune = (id: 'tyres' | 'suspension', label: string, opts: readonly { name: string; note: string }[]): Row => {
+    const row = choice<number>(s, id, label, opts.map((o, i) => [i, o.name]), () => look[id], (v) => ((look[id] = v as 0 | 1 | 2), all()), { ends: true });
+    const note = h('small.does');
+    row.el.classList.add('tune');
+    row.el.append(note);
+    const sync = row.sync;
+    row.sync = () => (sync(), (note.textContent = opts[look[id]].note));
+    row.sync();
+    return row;
+  };
+  pages.bike.push(tune('tyres', 'Tyres', TYRES), tune('suspension', 'Suspension', SUSPENSION));
   const shuffle = () => {
     const pick = () => PAINT[Math.floor(Math.random() * PAINT.length)];
     wear(Math.floor(Math.random() * KITS.length));
@@ -460,19 +482,48 @@ export const rider = (c: Ctx): Make => () => {
     all();
   };
   const mix = button('shuffle', 'Surprise me', shuffle, 'small');
+  let page: Page = 'kit';
+  const items = (): Item[] => [...pages[page], mix];
+  const tabs = (['kit', 'bike'] as const).map((k) => h('span.tab', { 'data-tab': k, onclick: () => turn(k) }, k === 'kit' ? 'Kit' : 'Bike'));
+  const body = h('div.rows');
+  const fill = () => {
+    tabs.forEach((t) => t.classList.toggle('on', t.dataset.tab === page));
+    body.replaceChildren(...pages[page].map((r) => r.el));
+  };
+  const turn = (k: Page) => {
+    if (k === page) return;
+    page = k;
+    game.sound('move');
+    fill();
+    s.setItems(items(), pages[k][0].id);
+    s.drawPrompts();
+  };
+  fill();
   pl.style.setProperty('--paint', look.primary);
   game.preview(look);
+  const painted = () => PARTS.some((p) => p.key === s.cur?.id);
   return {
     name: 'rider',
-    el: h('section.rider', null, h('div.slab', null, sign('Rider'), h('div.rows', null, ...rows.map((r) => r.el)), mix.el), pl),
-    items: [...rows, mix],
-    prompts: () => [{ key: 'leftright', label: 'Change' }, { key: 'ok', label: s.cur?.id === 'name' ? 'Edit' : 'Mix your own' }, { key: 'alt', label: 'Surprise me', run: shuffle, padOnly: true }, { key: 'back', label: 'Done' }],
+    el: h('section.rider', null, h('div.slab', null, h('div.top', null, sign('Rider'), h('div.tabs', null, ...tabs)), body, mix.el), pl),
+    items: items(),
+    prompts: () => [
+      ...(s.cur?.id === 'name' || s.cur?.id === 'shuffle' ? [] : [{ key: 'leftright' as const, label: 'Change' }]),
+      ...(s.cur?.id === 'name' ? [{ key: 'ok' as const, label: 'Edit' }] : painted() ? [{ key: 'ok' as const, label: 'Mix your own' }] : s.cur?.id === 'shuffle' ? [{ key: 'ok' as const, label: 'Choose' }] : []),
+      { key: 'tabs', label: 'Kit, bike' },
+      { key: 'alt', label: 'Surprise me', run: shuffle, padOnly: true },
+      { key: 'back', label: 'Done' },
+    ],
+    press: (q) => {
+      if (q.key !== 'tabL' && q.key !== 'tabR') return false;
+      turn(page === 'kit' ? 'bike' : 'kit');
+      return true;
+    },
     close: () => game.preview(null),
   };
 };
 
 /** Any colour at all, with three sliders that a stick can handle. */
-const mixer = (c: Ctx, key: (typeof PARTS)[number]['key'], label: string, after: () => void): Make => () => {
+const mixer = (c: Ctx, key: PaintKey, label: string, after: () => void): Make => () => {
   const { s, game } = c;
   const look = game.profile.look;
   const old = look[key];
@@ -507,7 +558,7 @@ const mixer = (c: Ctx, key: (typeof PARTS)[number]['key'], label: string, after:
     s.pop();
     after();
   };
-  return { name: 'mixer', el: h('section.dialog.aside', null, h('div.board', null, h('h2', null, `${label} colour`), chip, h('div.rows', null, ...rows.map((r) => r.el)))), items: rows, back, prompts: () => [{ key: 'leftright', label: 'Change' }, { key: 'ok', label: 'Use it' }, { key: 'back', label: 'Keep the old one' }] };
+  return { name: 'mixer', el: h('section.dialog.aside', null, h('div.board', null, h('h2', null, label), chip, h('div.rows', null, ...rows.map((r) => r.el)))), items: rows, back, prompts: () => [{ key: 'leftright', label: 'Change' }, { key: 'ok', label: 'Use it' }, { key: 'back', label: 'Keep the old one' }] };
 };
 function toHsl(hex: string): [number, number, number] {
   const n = parseInt(hex.slice(1), 16);

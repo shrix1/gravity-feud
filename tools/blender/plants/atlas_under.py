@@ -8,6 +8,7 @@ FROND = {'frond0': (150, 500), 'frond1': (350, 400), 'frond2': (540, 300), 'fron
 SETS = {   # cell -> (source, scale)
     'under': dict(size=(2048, 2048), fronds=dict(frond0=.52, frond1=.52, frond2=.52, frond3=.52, frond4=.52), cells=dict(grass0=1., grass1=1., grass2=.9, shrub0=1., shrub1=1., peri0=.9, peri1=.9, sorrel_top=.9, sorrel_side=.8, litter=1., twig0=1., twig1=1.)),
     'meadow': dict(size=(2048, 1024), fronds={}, cells=dict(dand0=1., dand_top=1., ursi0=.95, ursi_top=.95, dry0=1., shr3=1., grass0=.8, grass1=.8)),
+    'desert': dict(size=(2048, 1024), fronds={}, cells=dict(sear0=1., sear1=1., shrub0=.8, dry0=.9)),
 }
 
 
@@ -36,7 +37,9 @@ if __name__ == '__main__':
         for n, (a, c, k) in raw.items():
             k2 = k * g * .5; p = np.dstack([a[..., :3] * a[..., 3:4], a[..., 3:4], a[..., 4:] * a[..., 3:4]]); nh, nw = int(p.shape[0] * k2), int(p.shape[1] * k2)
             p = np.dstack([np.asarray(Image.fromarray(p[..., j]).resize((nw, nh), Image.BOX)) for j in range(8)]); q = np.maximum(p[..., 3:4], 1e-3); a2 = np.dstack([p[..., :3] / q, p[..., 3:4], p[..., 4:] / q]); a2[..., 7] = np.clip(a2[..., 7], .35, 1.3)
-            if n.startswith('shrub'): a2[..., :3] = np.clip(a2[..., :3] * (.80, .92, .62), 0, 1)   # grey willow -> fresh wet green
+            if n.startswith('shrub') and fam == 'desert':   # leached, half dead
+                l = a2[..., :3].mean(-1, keepdims=True); a2[..., :3] = np.clip(a2[..., :3] * .35 + l * np.array([1.25, 1.02, .66]) * .75, 0, 1)
+            elif n.startswith('shrub'): a2[..., :3] = np.clip(a2[..., :3] * (.80, .92, .62), 0, 1)   # grey willow -> fresh wet green
             if n.startswith(('sorrel', 'peri')):   # garden pink -> the pale flowers of the forest floor, yellow leaves -> green
                 R, G, B = a2[..., 0], a2[..., 1], a2[..., 2]; pk = np.clip((np.minimum(R, B) - G) * 6, 0, 1)[..., None]; l = a2[..., :3].max(-1, keepdims=True); a2[..., :3] = a2[..., :3] * (1 - .72 * pk) + l * np.array([.93, .90, .96]) * .72 * pk
                 yl = np.clip((np.minimum(R, G * 1.2) - B * 2.2) * 5, 0, 1)[..., None] * (R > .5)[..., None]; a2[..., :3] = a2[..., :3] * (1 - .8 * yl) + a2[..., 1:2] * np.array([.42, .62, .14]) * .8 * yl

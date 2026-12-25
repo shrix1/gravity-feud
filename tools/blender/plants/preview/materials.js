@@ -17,9 +17,12 @@ const glow = ( rgb, c ) => vec3( new THREE.Color( c ) ).mul( rgb.dot( vec3( .25,
 // lit side; when we look towards the sun we see its back, which passes less light and a yellower one.
 export const sunView = uniform( new THREE.Vector3( 0, 1, 0 ) );
 const seenFromBehind = c => c.mul( mix( vec3( .58, .66, .30 ), vec3( 1 ), smoothstep( - .75, .25, positionViewDirection.dot( sunView ) ) ) );
+// a card seen edge-on turns into streaks: let it dissolve instead
+const facing = () => smoothstep( .05, .22, positionView.dFdx().cross( positionView.dFdy() ).normalize().dot( positionViewDirection ).abs() );
 export function leafMaterial( T, translucency, { normalScale = .55, alphaTest = .4 } = {} ) {
 	const m = new THREE.MeshSSSNodeMaterial( { side: THREE.DoubleSide, roughness: .8, metalness: 0 } ), t = texture( T.color, uv() );
-	m.colorNode = vec4( seenFromBehind( t.rgb ), t.a ); m.alphaTest = alphaTest;   // alpha must come through colorNode: the shadow pass ignores opacityNode
+	m.colorNode = vec4( seenFromBehind( t.rgb ), t.a );   // alpha must come through colorNode: the shadow pass ignores opacityNode
+	m.alphaTest = alphaTest; m.opacityNode = facing();   // camera pass only
 	m.normalNode = bentNormal( texture( T.normal, uv() ), normalScale ); m.aoNode = data.b; m.specularIntensityNode = smoothstep( - .1, .6, positionViewDirection.dot( sunView ) ).mul( .4 );   // no sheen on leaves seen from behind
 	// light through the needles: the sun is already shadowed, so this only glows where light really arrives
 	m.thicknessColorNode = glow( t.rgb, translucency ).mul( data.b );

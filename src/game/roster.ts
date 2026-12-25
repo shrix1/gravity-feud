@@ -1,7 +1,7 @@
 /** The regulars: names and kits of the computer riders. All invented. */
 import type { RiderLook } from '../../shared/types.ts';
 
-const R = (name: string, number: number, primary: string, secondary: string, accent: string, bikeA: string, bikeB: string, helmet: string): RiderLook => ({ name, number, primary, secondary, accent, bikeA, bikeB, helmet });
+const R = (name: string, number: number, primary: string, secondary: string, accent: string, bikeA: string, bikeB: string, helmet: string): RiderLook => ({ name, number, primary, secondary, accent, bikeA, bikeB, helmet, rims: accent, tyres: 1, suspension: 1 });
 export const ROSTER: RiderLook[] = [
   R('Mako Reyes', 17, '#0f5fd6', '#0a1530', '#ffd21a', '#ffd21a', '#111418', '#0f5fd6'),
   R('Juno Falk', 8, '#f2f0ea', '#e8431a', '#151515', '#e8431a', '#f2f0ea', '#f2f0ea'),

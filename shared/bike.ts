@@ -88,7 +88,22 @@ export interface Rider {
   stats: { crashes: number; knockdowns: number; topSpeed: number; bigAir: number; bestTrick: string; bestPts: number };
   /** multiplies pedal and boost, for computer riders and catch-up */
   power: number;
+  /** bike set-up, see TYRES and SUSPENSION */
+  tyres: 0 | 1 | 2;
+  suspension: 0 | 1 | 2;
 }
+/** how each tyre changes the grip and drag of soft (loam, grass, mud, snow, sand) and firm ground */
+const TYRE = [
+  { soft: 1.09, firm: 0.985, roll: 1.14 },
+  { soft: 1, firm: 1, roll: 1 },
+  { soft: 0.91, firm: 1.0, roll: 0.82 },
+];
+const SPRING = [
+  { land: 1.12, hop: 0.92, k: 0.86 },
+  { land: 1, hop: 1, k: 1 },
+  { land: 0.9, hop: 1.1, k: 1.18 },
+];
+const isSoft = (s: number) => s === Surf.LOAM || s === Surf.GRASS || s === Surf.MUD || s === Surf.SAND || s === Surf.SNOW || s === Surf.GRAVEL;
 
 export function newRider(id: number, g: Ground): Rider {
   return {
@@ -113,6 +128,8 @@ export function newRider(id: number, g: Ground): Rider {
     air: [], poseHold: 0, poseDone: false, used: {}, combo: 0, comboT: 0,
     stats: { crashes: 0, knockdowns: 0, topSpeed: 0, bigAir: 0, bestTrick: '', bestPts: 0 },
     power: 1,
+    tyres: 1,
+    suspension: 1,
   };
 }
 
@@ -336,7 +353,7 @@ export function stepRider(r: Rider, g: Ground, dt: number, emit: Emit) {
       const vay = s.vy + s.pitchRate * (a * uy - b * fy);
       const vaz = s.vz + s.pitchRate * (a * uz - b * fz);
       const rate = -(vax * wx + vay * wy + vaz * wz) / un;
-      let F = T.k * c + (rate > 0 ? T.cComp : T.cReb) * rate;
+      let F = T.k * SPRING[r.suspension].k * c + (rate > 0 ? T.cComp : T.cReb) * rate;
       if (c > TRAVEL) F += T.kStop * (c - TRAVEL) + (rate > 0 ? 1500 * rate : 0);
       F = clamp(F, 0, 16000);
       Fx += wx * F;
@@ -406,7 +423,8 @@ export function stepRider(r: Rider, g: Ground, dt: number, emit: Emit) {
   s.lateral = r.t.d;
   s.line = r.t.line;
   if (ground) s.surface = W.hit[1] === 3 || W.hit[0] === 3 ? Surf.WOOD : g.surface(s.x, s.z, r.t);
-  const grip = SURF_GRIP[s.surface];
+  const ty = TYRE[r.tyres];
+  const grip = SURF_GRIP[s.surface] * (isSoft(s.surface) ? ty.soft : ty.firm);
 
   // ---- frame in the ground plane
   let ftx = sy, fty = 0, ftz = cy;
@@ -444,7 +462,7 @@ export function stepRider(r: Rider, g: Ground, dt: number, emit: Emit) {
       if (s.boosting) drive += T.boostForce * (1 - smoothstep(T.boostFadeFrom, T.boostFadeTo, vf));
       drive *= r.power;
     }
-    const roll = SURF_ROLL[s.surface] * load;
+    const roll = SURF_ROLL[s.surface] * load * ty.roll;
     const brakeMax = Math.min(T.brake * T.mass, grip * 0.82 * load);
     const resist = roll + brake * brakeMax + drift * Math.min(2.6 * T.mass, 0.3 * load) * (vf > 2 ? 1 : 0.3);
     drive -= clamp((vf / dt) * T.mass, -resist, resist);
@@ -556,7 +574,7 @@ export function stepRider(r: Rider, g: Ground, dt: number, emit: Emit) {
       const ramp = clamp01((groundPitch - 0.08) / 0.3) * clamp01(vf / 14);
       const pw = lerp(lerp(T.hopMin, T.hopMax, r.pre), HOP_AT_LIP * r.pre, ramp);
       s.vx += nx * pw * 0.25;
-      s.vy += pw;
+      s.vy += pw * SPRING[r.suspension].hop;
       s.vz += nz * pw * 0.25;
       s.pitchRate += 0.35 + 0.35 * r.pre;
       emit({ t: 'hop', id: s.id, power: r.pre });
@@ -828,6 +846,7 @@ function land(r: Rider, nx: number, ny: number, nz: number, groundPitch: number,
   const eYaw = Math.abs(wrapAngle(s.yaw - velYaw));
   s.pitch = wrapAngle(s.pitch);
   const forgive = 0.75 + 0.5 * r.assist;
+  const soak = SPRING[r.suspension].land;
   void slopeL;
   let q: LandQuality;
   let cause: CrashCause = 'landing';
@@ -835,9 +854,9 @@ function land(r: Rider, nx: number, ny: number, nz: number, groundPitch: number,
     q = 'crash';
     cause = 'trick';
     emit({ t: 'trickFail', id: s.id });
-  } else if (ePitch < -0.74 * forgive || ePitch > 1.02 * forgive || (eYaw > 1.0 * forgive && Math.hypot(s.vx, s.vz) > 5) || vn > 17.5 * (0.8 + 0.35 * r.assist)) q = 'crash';
-  else if (vn < 7.6 && ePitch > -0.14 && ePitch < 0.3 && eYaw < 0.22) q = 'perfect';
-  else if (vn < 12.2 && ePitch > -0.36 && ePitch < 0.52 && eYaw < 0.45) q = 'good';
+  } else if (ePitch < -0.74 * forgive || ePitch > 1.02 * forgive || (eYaw > 1.0 * forgive && Math.hypot(s.vx, s.vz) > 5) || vn > 17.5 * soak * (0.8 + 0.35 * r.assist)) q = 'crash';
+  else if (vn < 7.6 * soak && ePitch > -0.14 && ePitch < 0.3 && eYaw < 0.22) q = 'perfect';
+  else if (vn < 12.2 * soak && ePitch > -0.36 && ePitch < 0.52 && eYaw < 0.45) q = 'good';
   else q = 'sketchy';
   s.trick = 0;
   s.trickT = 0;

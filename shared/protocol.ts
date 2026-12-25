@@ -378,17 +378,23 @@ export function cleanText(v: unknown, max: number): string {
 export const cleanName = (v: unknown) => cleanText(v, 16) || 'Rider';
 
 const colour = (v: unknown, d: string) => (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : d);
+const part = (v: unknown): 0 | 1 | 2 => (v === 0 || v === 2 ? v : 1);
+/** Fields an older client does not know get their defaults. */
 export function cleanLook(v: unknown): RiderLook {
   const o = isObj(v) ? v : {};
+  const accent = colour(o.accent, '#f2f2f0');
   return {
     name: cleanName(o.name),
     number: isInt(o.number, 0, 999) ? o.number : 1,
     primary: colour(o.primary, '#d8432b'),
     secondary: colour(o.secondary, '#1d1f24'),
-    accent: colour(o.accent, '#f2f2f0'),
+    accent,
     bikeA: colour(o.bikeA, '#d8432b'),
     bikeB: colour(o.bikeB, '#1d1f24'),
     helmet: colour(o.helmet, '#f2f2f0'),
+    rims: colour(o.rims, accent),
+    tyres: part(o.tyres),
+    suspension: part(o.suspension),
   };
 }
 

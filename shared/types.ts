@@ -240,7 +240,25 @@ export interface RiderLook {
   bikeA: string;
   bikeB: string;
   helmet: string;
+  /** wheels and small parts */
+  rims: string;
+  tyres: TyreId;
+  suspension: SuspensionId;
 }
+/** 0 mud spikes: bite in soft ground, roll slower. 1 all-round. 2 semi-slick: fast, nervous on loose ground. */
+export type TyreId = 0 | 1 | 2;
+/** 0 plush: forgives hard landings, hops less. 1 balanced. 2 firm: pops off lips, punishes flat landings. */
+export type SuspensionId = 0 | 1 | 2;
+export const TYRES = [
+  { name: 'Mud spikes', note: 'Bite in loam, mud and grass. Slower on hardpack.' },
+  { name: 'All-round', note: 'Good everywhere, best nowhere.' },
+  { name: 'Semi-slick', note: 'Fast. Nervous on anything loose.' },
+] as const;
+export const SUSPENSION = [
+  { name: 'Plush', note: 'Soaks up ugly landings. Hops less.' },
+  { name: 'Balanced', note: 'The shop setting.' },
+  { name: 'Firm', note: 'Pops off every lip. Flat landings hurt.' },
+] as const;
 
 export type Difficulty = 0 | 1 | 2 | 3;
 export type GameMode = 'race' | 'trial' | 'free';

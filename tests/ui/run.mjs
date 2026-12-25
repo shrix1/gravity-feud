@@ -66,6 +66,29 @@ const walk = (kind) => async () => {
   await d.expect('rider');
   const look = await page.evaluate(() => window.dev.game.profile.look);
   assert(look.number === 28 && !['#ff4a1c', '#d92b2b'].includes(look.primary), `${kind}: look not changed ${JSON.stringify(look)}`);
+  // the bike has its own page: paint, tyres and suspension, each with its note
+  await d.press('tabR');
+  assert((await d.state()).focus === 'bikeA', `${kind}: the bike page should start on the frame`);
+  await d.glyphs();
+  await d.to('rims');
+  await d.press('right');
+  await d.to('tyres');
+  await d.press('left');
+  const note = await page.evaluate(() => document.querySelector('[data-i=tyres] .does').textContent);
+  await d.to('suspension');
+  await d.press('right');
+  const bike = await page.evaluate(() => window.dev.game.profile.look);
+  assert(bike.tyres === 0 && bike.suspension === 2 && bike.rims !== look.rims && bike.primary === look.primary, `${kind}: bike not changed ${JSON.stringify(bike)}`);
+  assert(/loam/.test(note), `${kind}: note of the chosen tyres is "${note}"`);
+  const shown = (await calls(page, 'preview')).at(-1);
+  assert(shown.tyres === 0 && shown.suspension === 2 && shown.rims === bike.rims, `${kind}: preview must show the bike`);
+  await d.press('tabL');
+  assert((await d.state()).focus === 'name', `${kind}: back to the kit page`);
+  // a team kit repaints the bike but leaves its set-up alone
+  await d.to('kit');
+  await d.press('right');
+  const team = await page.evaluate(() => window.dev.game.profile.look);
+  assert(team.tyres === 0 && team.suspension === 2 && team.rims !== bike.rims, `${kind}: team kit ${JSON.stringify(team)}`);
   await d.press('back');
   assert((await calls(page, 'preview')).at(-1) === null, `${kind}: preview must end when leaving`);
 
@@ -298,6 +321,7 @@ const four = async () => {
   const cfg = (await calls(page, 'startRace')).at(-1);
   assert(cfg.players.map((p) => p.device).join() === 'pad:0,pad:1,kb1,kb2', `devices ${cfg.players.map((p) => p.device)}`);
   assert(new Set(cfg.players.map((p) => p.look.primary)).size === 4, 'four different colours');
+  assert(cfg.players.slice(1).every((p) => p.look.tyres === 1 && p.look.suspension === 1 && /^#/.test(p.look.rims)), 'guests ride the standard bike');
   assert(cfg.players.length + cfg.bots <= 8, 'never more than eight riders');
   assert((await page.evaluate(() => document.querySelectorAll('.vp').length)) === 4, 'four viewports');
   // pull a plug
@@ -362,9 +386,54 @@ const odds = async () => {
   report.push('deep link, room round trip, mouse, changing devices, less motion');
 };
 
+// ------------------------------------------------------------------ one course or three, with and without pictures
+const courses = async () => {
+  const at = (page, js) => page.evaluate(js);
+  const go = async (page, ...keys) => {
+    for (const k of keys) {
+      await page.keyboard.press(k);
+      await sleep(60);
+    }
+  };
+  const one = await app.open('?tracks=1&pics');
+  await go(one, 'Enter', 'Enter');
+  assert(await at(one, () => !document.querySelector('[data-i=track]') && !document.querySelector('.picks') && !!document.querySelector('.course .photo')), 'one course: no choice offered, picture shown');
+  await go(one, 'Enter');
+  await sleep(250);
+  assert((await calls(one, 'startRace')).length === 1, 'one course: starts');
+
+  const three = await app.open('?pics');
+  await go(three, 'Enter', 'Enter', 'e');
+  assert(await at(three, () => window.dev.game.profile.track === 'redwall' && document.querySelector('.picks .at').textContent === 'Redwall Canyon' && document.querySelectorAll('.picks span').length === 3), 'three courses: the chosen one is marked');
+  await three.locator('.picks span', { hasText: 'Blackpine' }).click();
+  assert(await at(three, () => document.querySelector('.course h2').textContent === 'Blackpine Drop'), 'three courses: chosen by mouse');
+  // a missing file must not leave a hole
+  await at(three, () => (window.dev.game.tracks[1].image = '/no/such/picture.webp'));
+  await go(three, 'e');
+  await three.waitForFunction(() => !document.querySelector('.course .photo') && !document.querySelector('.course.pictured'), null, { timeout: 3000 });
+  // rider pages by mouse
+  await go(three, 'Escape');
+  await three.locator('[data-i=rider]').click();
+  await three.locator('.tab[data-tab=bike]').click();
+  await sleep(200);
+  await three.locator('[data-i=suspension] [data-adj="-1"]').click();
+  await three.locator('[data-i=rims] [data-k="5"]').click();
+  assert(await at(three, () => window.dev.game.profile.look.suspension === 0 && window.dev.game.profile.look.rims === '#ffc914'), 'bike page by mouse');
+  await go(three, 'Escape');
+  // the room shows the course it is on
+  await at(three, async () => { await window.dev.net.create({ public: false }); const d = window.dev, c = d.cfg(1, { online: { room: 'QKZD', slot: 0, host: true } }); d.startHud(c); d.ui.results(d.results(1, true), c, null); });
+  await three.locator('[data-i=room]').click();
+  assert(await at(three, () => document.querySelector('.venue h2').textContent === 'Blackpine Drop' && !!document.querySelector('.venue .photo')), 'room: picture of the course');
+  await at(three, () => window.dev.net.configure({ track: 'redwall' }));
+  assert(await at(three, () => document.querySelector('.venue h2').textContent === 'Redwall Canyon'), 'room: follows the host');
+  const real = [...one.errors, ...three.errors].filter((e) => !/404|Failed to load resource/.test(e));
+  assert(!real.length, `page errors ${real.join(' | ')}`);
+  report.push('one and three courses, pictures present and missing, bike page and room card');
+};
+
 // ------------------------------------------------------------------ nothing overflows
 const fits = (size) => async () => {
-  const page = await app.open('?pads=ps4', size);
+  const page = await app.open('?pads=ps4&pics', size);
   const bad = [];
   const look = async (what, long = false) => {
     await sleep(50);
@@ -383,7 +452,7 @@ const fits = (size) => async () => {
     await look('title' + tag, long);
     await k('Enter');
     await look('menu' + tag, long);
-    const open = { race: [], split: ['Enter', 'Space'], online: [], trial: [], rider: [], options: ['e', 'e', 'e'], credits: [] };
+    const open = { race: [], split: ['Enter', 'Space'], online: [], trial: ['e', 'e'], rider: ['e', 'ArrowUp', 'ArrowUp', 'd'], options: ['e', 'e', 'e'], credits: [] };
     for (const id in open) {
       await page.evaluate((id) => { const i = document.querySelector(`[data-i=${id}]`); i.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 })); }, id);
       await look(id + tag, long);
@@ -493,7 +562,7 @@ const cost = async () => {
   }
 };
 
-const tests = { 'xbox pad only': walk('xbox'), 'ps4 pad only': walk('ps4'), 'keyboard only': walk('keyboard'), 'four devices': four, 'links, mouse, devices': odds, 'fits 1280x720': fits([1280, 720]), 'fits 1512x982': fits([1512, 982]), 'fits 1920x1080': fits([1920, 1080]) };
+const tests = { 'xbox pad only': walk('xbox'), 'ps4 pad only': walk('ps4'), 'keyboard only': walk('keyboard'), 'four devices': four, 'links, mouse, devices': odds, 'courses, bike by mouse': courses, 'fits 1280x720': fits([1280, 720]), 'fits 1512x982': fits([1512, 982]), 'fits 1920x1080': fits([1920, 1080]) };
 const only = process.argv[2];
 const t0 = Date.now();
 let failed = 0;

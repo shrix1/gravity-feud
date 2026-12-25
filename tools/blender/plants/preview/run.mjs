@@ -20,6 +20,7 @@ export async function shoot( jobs, { w = 1400, h = 800, dsf = 2 } = {} ) {
 		await p.waitForFunction( 'window.ready', null, { timeout: 30000 } );
 		for ( const [ json, out ] of jobs ) {
 			if ( json.bake ) { const b = await p.evaluate( ( [ u, l ] ) => window.bakeImpostor( u, l ), [ json.bake, json.lod ?? 1 ] ); fs.writeFileSync( out, Buffer.from( b.data, 'base64' ) ); fs.writeFileSync( out + '.json', JSON.stringify( { w: b.w, h: b.h, ss: b.ss } ) ); console.log( 'baked', path.basename( out ), b.w.toFixed( 2 ), b.h.toFixed( 2 ) ); continue; }
+			if ( json.check ) { const r = await p.evaluate( m => window.checkAll( m ), json.check ); for ( const o of r.out ) console.log( o.bad.length ? 'FAIL' : 'ok  ', o.id.padEnd( 11 ), String( o.tris ).padEnd( 16 ), o.mats.padEnd( 10 ), 'y', o.y.join( '..' ), o.bad.join( '; ' ) ); console.log( r.out[ 0 ].layout, JSON.stringify( r.tx, null, 1 ) ); continue; }
 			const r = await p.evaluate( j => window.scene( j ), json );
 			if ( out ) { const b = await p.screenshot( { type: 'png' } ); await sharp( b ).resize( w ).png().toFile( out ); }
 			res.push( r ); if ( r && ! json.quiet ) console.log( path.basename( out || '' ), JSON.stringify( r ).slice( 0, 1500 ) );

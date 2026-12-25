@@ -3,9 +3,10 @@ import type { Difficulty } from '../../shared/types.ts';
 import { MAX_RIDERS } from '../../shared/types.ts';
 import type { NetPlayer, RoomView } from './api.ts';
 import { button, choice, plate, sign, toggle, type Item, type Make, type Row } from './core.ts';
+import { courseMap, coursePicture, courseProfile } from './course.ts';
 import type { Ctx } from './ctx.ts';
 import { DIFFICULTY } from './data.ts';
-import { h, inkOn } from './dom.ts';
+import { h, inkOn, raw, thousands } from './dom.ts';
 import { letterEntry } from './entry.ts';
 import { nameEntry } from './screens.ts';
 
@@ -151,6 +152,21 @@ export const room = (c: Ctx): Make => () => {
     toggle(s, 'fighting', 'Fighting', () => get('fighting', true), (v) => net.configure({ fighting: v })),
     choice<boolean>(s, 'public', 'Room', [[false, 'Private'], [true, 'Public']], () => get('public', false), (v) => net.configure({ public: v })),
   ];
+  // one course is no choice, but the others in the room still want to read its name
+  const free: Row[] = game.tracks.filter((t) => !t.locked).length > 1 ? rows : rows.slice(1);
+  const venue = h('div.venue');
+  let drawn = '';
+  const drawVenue = () => {
+    const t = game.tracks.find((q) => q.id === get('track', ''));
+    drawn = get('track', '');
+    if (!t) return venue.replaceChildren();
+    const photo = coursePicture(t, drawVenue);
+    venue.replaceChildren(
+      photo ?? '',
+      h('div.sheet', null, raw(courseMap(t, 150, 200))),
+      h('div.about', null, h('h2', null, t.name), h('p', null, t.place), h('p.len', null, `${thousands(t.lengthM)} m long, ${thousands(t.dropM)} m down`), photo ? null : h('div.prof', null, raw(courseProfile(t, 300, 60)))),
+    );
+  };
   const copy = button('copy', 'Copy the link', async () => {
     const url = net.shareUrl();
     try {
@@ -171,8 +187,8 @@ export const room = (c: Ctx): Make => () => {
     game.sound('start');
     net.start();
   }, 'big');
-  const items = (): Item[] => (net.room?.amHost ? [copy, ...rows, ready, start] : [copy, ready]);
-  const el = h('section.room', null, h('div.head', null, sign('Room'), code, copy.el), list, h('div.slab.right', null, h('div.rows' + (r0?.amHost ? '' : '.fixed'), null, ...rows.map((r) => r.el)), state, h('div.two', null, ready.el, r0?.amHost ? start.el : null)), count);
+  const items = (): Item[] => (net.room?.amHost ? [copy, ...free, ready, start] : [copy, ready]);
+  const el = h('section.room', null, h('div.side', null, h('div.head', null, sign('Room'), code, copy.el), venue, list), h('div.slab.right', null, h('div.rows' + (r0?.amHost ? '' : '.fixed'), null, ...rows.map((r) => r.el)), state, h('div.two', null, ready.el, r0?.amHost ? start.el : null)), count);
 
   let shown = '';
   let from = 0;
@@ -185,6 +201,7 @@ export const room = (c: Ctx): Make => () => {
       if (r.amHost) s.notice('The host left. You run the room now.');
       return s.rebuild();
     }
+    if (drawn !== r.track) drawVenue();
     if (shown !== r.code) {
       shown = r.code;
       code.replaceChildren(...[...r.code].map((ch) => plate(ch, '', 'letter')));
@@ -207,7 +224,7 @@ export const room = (c: Ctx): Make => () => {
     ready.el.querySelector('.lb')!.textContent = me()?.ready ? 'Ready, waiting' : 'Ready up';
     const slow = r.players.filter((p) => !p.ready && !p.me);
     const alone = r.players.length < 2 && r.bots === 0;
-    state.textContent = r.phase === 'racing' || r.phase === 'results' ? 'A race is on. You join the next one.' : alone ? 'Share the code, or add computer rivals' : slow.length ? `Waiting for ${slow.length === 1 ? slow[0].name : `${slow.length} riders`}` : r.amHost ? 'Everyone is ready' : 'Waiting for the host to start';
+    state.textContent = r.phase === 'racing' || r.phase === 'results' ? 'A race is on. You join the next one.' : alone ? 'Share the code, or add computer rivals' : slow.length ? `Waiting for ${slow.length === 1 ? slow[0].name : `${slow.length} riders`}` : r.amHost ? (me()?.ready ? 'Everyone is ready' : 'Everyone else is ready') : 'Waiting for the host to start';
     const starting = r.phase === 'loading' || r.phase === 'countdown';
     if (starting && !from) from = performance.now();
     if (!starting) from = 0;

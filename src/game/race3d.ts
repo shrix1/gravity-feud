@@ -251,6 +251,8 @@ export class Race3D {
     this.tvAt.y = Math.max(this.tvAt.y, this.stage.ground.height(this.tvAt.x, this.tvAt.z, s.y + 2) + 0.5);
     cam.position.copy(this.tvAt);
     cam.lookAt(D);
+    // the form covers the left half of the screen, so the rider stands in the right one
+    cam.rotateY(0.3 * Math.min(1, cam.aspect / 1.5));
     if (cam.fov !== 42) {
       cam.fov = 42;
       cam.updateProjectionMatrix();

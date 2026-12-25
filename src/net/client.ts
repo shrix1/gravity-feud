@@ -13,7 +13,7 @@
  *   net.onRace((start) => {                        // everybody gets this when a race begins; load the track, then report
  *     sim = new Sim(world, { mode: 'race', difficulty: start.difficulty, fighting: start.fighting, seed: start.seed,
  *                            riders: start.slots.map((s) => s.kind), names: start.slots.map((s) => s.name) });
- *     start.slots.forEach((s, i) => (sim.remote[i] = !s.mine));
+ *     start.slots.forEach((_, i) => (sim.remote[i] = !net.owns(i))); // ask now: riders may have moved while the track was loading
  *     net.reportLoaded({ length: world.finishS, floor: 75000 });
  *   });
  *   net.onGo(() => sim.startCountdown(-net.raceTime()));       // about 4 s before GO
@@ -169,6 +169,8 @@ export class NetClient implements NetApi {
   private riders: RemoteRider[] = [];
   private sent: (Sent | null)[] = [];
   private info = { len: 0, floor: 0 };
+  /** back in a running race after a reload: my riders are not mine until onTakeOver */
+  private waiting = false;
   private pending = new Map<number, BikeState | null>();
   private outbox: GameEvent[] = [];
   private inbox: { e: GameEvent; at: number; due: number }[] = [];
@@ -302,7 +304,7 @@ export class NetClient implements NetApi {
   }
   /** Is this rider simulated here at the moment? */
   owns(slot: number): boolean {
-    return this.seat >= 0 && this.race?.wire.riders[slot]?.owner === this.seat;
+    return this.seat >= 0 && !this.waiting && this.race?.wire.riders[slot]?.owner === this.seat;
   }
 
   /** The track is built and the game could start. `length`: metres to the finish line; `floor`: fastest believable time in ms. */
@@ -567,6 +569,7 @@ export class NetClient implements NetApi {
     this.inbox = [];
     this.unconfirmed.clear();
     this.pending.clear();
+    this.waiting = false;
     if (had && why) this.abortHook.fire(why);
   }
 
@@ -739,6 +742,7 @@ export class NetClient implements NetApi {
     this.urgent = false;
     // coming back into a running race, my riders stay with their stand-in until reportLoaded
     const waiting = resumed && w.goAt !== null;
+    this.waiting = waiting;
     const slots = w.riders.map((q, slot): RaceSlot => {
       const own = q.owner === this.seat && !waiting;
       return { slot, kind: q.player === this.seat ? 'human' : own ? 'bot' : 'remote', human: q.kind === 'human', mine: own, seat: q.player, owner: q.owner, name: q.look.name, look: q.look };
@@ -785,6 +789,7 @@ export class NetClient implements NetApi {
     if (!this.race?.loaded || !this.pending.size) return;
     const p = [...this.pending];
     this.pending.clear();
+    this.waiting = false;
     this.takeHook.fire(p.map((e) => e[0]), p.map((e) => e[1]));
   }
 

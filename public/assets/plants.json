@@ -223,8 +223,8 @@
   "imp": {
    "color": "trees/treeC_1_imp_color.ktx2",
    "normal": "trees/treeC_1_imp_normal.ktx2",
-   "w": 8.135,
-   "h": 20.021,
+   "w": 8.145,
+   "h": 20.019,
    "views": 8,
    "y0": 0
   }
@@ -269,8 +269,8 @@
   "imp": {
    "color": "trees/treeC_2_imp_color.ktx2",
    "normal": "trees/treeC_2_imp_normal.ktx2",
-   "w": 7.589,
-   "h": 17.991,
+   "w": 7.602,
+   "h": 17.989,
    "views": 8,
    "y0": 0
   }
@@ -768,7 +768,7 @@
   ],
   "family": "fir",
   "file": "plants/snag_1.glb",
-  "height": 8.699,
+  "height": 8.627,
   "radius": 1.36,
   "lods": [
    904,
@@ -784,7 +784,7 @@
   "collision": {
    "type": "cylinder",
    "r": 0.216,
-   "h": 8.7
+   "h": 8.63
   },
   "alphaTest": 0.4,
   "translucency": "#7fa016",
@@ -805,7 +805,7 @@
   ],
   "family": "fir",
   "file": "plants/snag_2.glb",
-  "height": 5.856,
+  "height": 5.747,
   "radius": 1.463,
   "lods": [
    772,
@@ -821,7 +821,7 @@
   "collision": {
    "type": "cylinder",
    "r": 0.216,
-   "h": 5.86
+   "h": 5.75
   },
   "alphaTest": 0.4,
   "translucency": "#7fa016",

@@ -41,6 +41,9 @@ A **seat** is a person's place in the room (0..7). A **slot** is a rider in the 
 
 ### Handing riders over
 
+Riders can change hands while a client is still loading. So decide who is simulated here when the `Sim` is built, with
+`sim.remote[i] = !net.owns(i)`; `RaceSlot.mine` only says how it was when the race was announced.
+
 `onTakeOver(slots, last)`: `last[k]` is null when the rider has not moved since the grid. `Sim` needs something like this (tested in
 `tests/net/sim.test.ts`):
 
@@ -93,6 +96,9 @@ Record, 48 bytes:
 | 44, 46 | progress `u16` in 0.1 m (courses up to 6.5 km), score `u16` in tens |
 
 Not sent, rebuilt by the receiver: yaw/pitch/roll and their rates, speed, air time and drop, flip and spin totals, finish time.
+
+`RiderLook` travels as JSON in `hello` and in the room and race messages. Unknown values and fields an older client does not send get
+defaults: `rims` = accent colour, `tyres` and `suspension` = 1.
 
 JSON messages: types `ClientMsg` and `ServerMsg` in `shared/protocol.ts`. `hello` must come first. The text `hb` is answered by the
 runtime without waking the room.

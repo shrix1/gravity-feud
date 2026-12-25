@@ -2,8 +2,8 @@
 import type { Action } from '../input/input.ts';
 import type { RiderLook } from '../../shared/types.ts';
 
-export type Kit = { name: string } & Pick<RiderLook, 'primary' | 'secondary' | 'accent' | 'helmet' | 'bikeA' | 'bikeB'>;
-const kit = (name: string, primary: string, secondary: string, accent: string, helmet: string, bikeA: string, bikeB: string): Kit => ({ name, primary, secondary, accent, helmet, bikeA, bikeB });
+export type Kit = { name: string } & Pick<RiderLook, 'primary' | 'secondary' | 'accent' | 'helmet' | 'bikeA' | 'bikeB' | 'rims'>;
+const kit = (name: string, primary: string, secondary: string, accent: string, helmet: string, bikeA: string, bikeB: string): Kit => ({ name, primary, secondary, accent, helmet, bikeA, bikeB, rims: accent });
 export const KITS: Kit[] = [
   kit('Marshal', '#ff4a1c', '#1b1c1e', '#eceae1', '#ff4a1c', '#1b1c1e', '#ff4a1c'),
   kit('Pine', '#1f6b43', '#14281d', '#d8f21d', '#1f6b43', '#d8f21d', '#14281d'),
@@ -18,13 +18,16 @@ export const KITS: Kit[] = [
 ];
 export const PAINT = ['#ff4a1c', '#d92b2b', '#8a1f3f', '#f2a7b5', '#ff8a1f', '#ffc914', '#d8f21d', '#1f6b43', '#7fd8be', '#2f7f79', '#3fa7d6', '#1f4fd8', '#2a4761', '#eceae1', '#66717b', '#1b1c1e'];
 
-export const PARTS: { key: Exclude<keyof RiderLook, 'name' | 'number'>; label: string }[] = [
-  { key: 'primary', label: 'Jersey' },
-  { key: 'secondary', label: 'Trousers' },
-  { key: 'accent', label: 'Trim' },
-  { key: 'helmet', label: 'Helmet' },
-  { key: 'bikeA', label: 'Frame' },
-  { key: 'bikeB', label: 'Bike parts' },
+/** everything on rider and bike that takes a colour, on the page where it is chosen */
+export type PaintKey = Exclude<keyof Kit, 'name'>;
+export const PARTS: { key: PaintKey; label: string; page: 'kit' | 'bike' }[] = [
+  { key: 'primary', label: 'Jersey', page: 'kit' },
+  { key: 'secondary', label: 'Second colour', page: 'kit' },
+  { key: 'accent', label: 'Accent', page: 'kit' },
+  { key: 'helmet', label: 'Helmet', page: 'kit' },
+  { key: 'bikeA', label: 'Frame', page: 'bike' },
+  { key: 'bikeB', label: 'Second colour', page: 'bike' },
+  { key: 'rims', label: 'Rims', page: 'bike' },
 ];
 
 export const DIFFICULTY = ['Sunday', 'Club', 'Pro', 'Grudge'];

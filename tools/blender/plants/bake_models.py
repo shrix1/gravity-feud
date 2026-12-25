@@ -63,6 +63,7 @@ CELLS = {
     'sorrel_top': (scatter('shrub_sorrel_01', SOR, 64, .15, 2.1), 'top', .0009), 'sorrel_side': (scatter('shrub_sorrel_01', SOR, 40, .13, 2.1), 'front', .0009),
     # later mountains
     'dand0': ([('dandelion_01', 'dandelion_01_a_LOD0', (0, 0, 0), .4, 1.)], 'front', .0009), 'dand_top': ([('dandelion_01', 'dandelion_01_a_LOD0', (0, 0, 0), .4, 1.)], 'top', .0009), 'ursi0': ([('flower_ursinia', 'flower_ursinia_a_LOD0', (0, 0, 0), .4, 1.)], 'front', .0010), 'ursi_top': ([('flower_ursinia', 'flower_ursinia_a_LOD0', (0, 0, 0), .4, 1.)], 'top', .0010),
+    'sear0': ([('searsia_burchellii', 'searsia_burchellii_medium_LOD0', (0, 0, 0), .3, 1.)], 'front', .0046), 'sear1': ([('searsia_burchellii', 'searsia_burchellii_small_LOD0', (0, 0, 0), 1.5, 1.)], 'front', .0036),
     'dry0': ([('grass_medium_02', 'grass_medium_02_e', (0, 0, 0), 2.4, 1.1), ('grass_medium_02', 'grass_medium_02_d', (.05, 0, 0), .4, 1.1)], 'front', .0009), 'shr3': ([('shrub_03', 'shrub_03_a', (0, 0, 0), .4, 1.), ('shrub_03', 'shrub_03_b', (.12, .03, 0), 1.4, 1.)], 'front', .0010),
 }
 sc.render.engine = 'CYCLES'; sc.cycles.device = 'CPU'; sc.cycles.transparent_max_bounces = 48; sc.cycles.max_bounces = 3; sc.render.film_transparent = True; sc.view_settings.view_transform = 'Raw'; sc.cycles.use_denoising = False; sc.cycles.pixel_filter_type = 'BOX'

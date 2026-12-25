@@ -400,7 +400,7 @@ export function button(id: string, label: string, ok: Item['ok'], cls = '', note
 export function choice<T>(s: Shell, id: string, label: string, opts: [T, string][], get: () => T, set: (v: T) => void, o: { ok?: Item['ok']; note?: string; ends?: boolean } = {}): Row {
   const val = h('span.val');
   const dots = opts.length > 2 && opts.length < 10 ? h('span.dots', null, ...opts.map(() => h('i'))) : null;
-  const el = h('div.row', null, h('span.lb', null, label, o.note ? h('small', null, o.note) : null), h('span.pick', null, ARR(-1), h('span.mid', null, val, dots), ARR(1)));
+  const el = h(`div.row${opts.length < 2 ? '.one' : ''}`, null, h('span.lb', null, label, o.note ? h('small', null, o.note) : null), h('span.pick', null, ARR(-1), h('span.mid', null, val, dots), ARR(1)));
   const at = () => Math.max(0, opts.findIndex((q) => q[0] === get()));
   const sync = () => {
     const k = at();

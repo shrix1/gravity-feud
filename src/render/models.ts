@@ -1,6 +1,7 @@
 /** Loads bikes, riders, stones and plants; falls back to stand-ins for anything that is not there yet. */
 import * as THREE from 'three/webgpu';
 import { SCATTER, type ScatterKind, type World } from '../../shared/world.ts';
+import { fuseBike, fuseBody } from './fuse.ts';
 import type { Foliage, PartMaterial, SpeciesLod } from './foliage.ts';
 import type { Loaders } from './loaders.ts';
 import { placeholderBike, placeholderRider } from './placeholder.ts';
@@ -58,8 +59,9 @@ export class Models {
         get(['assets/bike/bike.glb', 'assets/bike/bike_lod1.glb', 'assets/bike/bike_lod2.glb'], placeholderBike),
         get(['assets/rider/rider.glb', 'assets/rider/rider_lod1.glb', 'assets/rider/rider_lod2.glb'], placeholderRider),
       ]);
-      this.bikes = b.l;
-      this.riders = r.l;
+      const small = ['link', 'rocker', 'shock', 'shock_shaft', 'shock_coil', 'chain_lower'];
+      this.bikes = b.real ? b.l.map((o, i) => fuseBike(o, i === 0 ? [] : i === 1 ? small : [...small, 'pedal_l', 'pedal_r', 'fork_upper'])) : b.l;
+      this.riders = r.real ? r.l.map(fuseBody) : r.l;
       this.real = { bike: b.real, rider: r.real };
     }
     return { bikes: this.bikes, bodies: this.riders, real: this.real, meta: this.meta };

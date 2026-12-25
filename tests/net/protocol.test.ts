@@ -170,6 +170,10 @@ test('strange JSON', () => {
   expect(cleanEvent({ t: 'boost', id: 3, on: true, extra: 'x'.repeat(1000) })).toEqual({ t: 'boost', id: 3, on: true });
   expect(cleanSettings({ track: '../../x', bots: 99, difficulty: 1.5, fighting: 1 })).toEqual({});
   expect(cleanLook({ name: 'A', primary: 'red;}', number: -1 })).toMatchObject({ name: 'A', primary: '#d8432b', number: 1 });
+  // bike set-up: older clients do not send it, others may send anything
+  expect(cleanLook({ accent: '#123456' })).toMatchObject({ rims: '#123456', tyres: 1, suspension: 1 });
+  expect(cleanLook({ accent: '#123456', rims: 'url(x)', tyres: 3, suspension: '2' })).toMatchObject({ rims: '#123456', tyres: 1, suspension: 1 });
+  expect(cleanLook({ rims: '#ABCDEF', tyres: 0, suspension: 2 })).toMatchObject({ rims: '#abcdef', tyres: 0, suspension: 2 });
   expect(parseClientMsg('{"t":"ready","on":1}')).toBeNull();
   expect(parseClientMsg('[' + '1,'.repeat(5000))).toBeNull();
 });
