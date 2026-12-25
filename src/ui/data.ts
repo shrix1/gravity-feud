@@ -60,6 +60,8 @@ export const TIPS = [
   'Brake before the corner, slide through it, pedal out of it.',
   'A shove hurts little, but next to a tree it is all you need.',
   'If tape runs off into the trees, somebody has been that way before.',
+  'Sit right behind somebody fast until the wind drops. Then swing out and pass.',
+  'High on the berm and off the brakes: a corner taken like that gives you a push on the way out.',
 ];
 
 export const CREDITS: [string, string][] = [

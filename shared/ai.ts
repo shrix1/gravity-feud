@@ -21,6 +21,8 @@ export interface Brain {
   laneNow: number;
   seed: number;
   rnd: () => number;
+  /** how much they care for somebody's slipstream, 0..1 */
+  draft: number;
   /** alternative lines this rider has already decided about */
   choice: Record<number, boolean>;
   hopT: number;
@@ -54,6 +56,8 @@ export function newBrain(id: number, difficulty: Difficulty, seed: number): Brai
     lane: (rnd() - 0.5) * 1.1,
     laneNow: 0,
     seed: Math.floor(rnd() * 1e6),
+    // (some always hang on somebody's wheel, some never do)
+    draft: clamp01(0.25 + 0.4 * l.skill + 0.35 * (hash2(seed, id, 5) - 0.5)),
     rnd,
     choice: {},
     hopT: -1,
@@ -137,9 +141,11 @@ export function think(b: Brain, r: Rider, g: Ground, others: Rider[], dt: number
     }
   }
 
-  // ---- other riders: go round them, or go at them
+  // ---- other riders: sit in their lee, go round them, or go at them
   let side = 0;
   let strike = 0;
+  let tow = 0;
+  let towLane = 0;
   for (const o of others) {
     if (o === r || o.s.mode === RiderMode.CRASH) continue;
     const dx = o.s.x - s.x;
@@ -147,13 +153,23 @@ export function think(b: Brain, r: Rider, g: Ground, others: Rider[], dt: number
     if (dx * dx + dz * dz > 400) continue;
     const f = dx * Math.sin(s.yaw) + dz * Math.cos(s.yaw);
     const lat = dx * Math.cos(s.yaw) - dz * Math.sin(s.yaw);
-    if (f > 0.4 && f < 3 + (v - o.s.speed) * 1.6 + 4 && Math.abs(lat) < 1.3) side += lat > 0 ? -1 : 1;
+    // somebody as fast as oneself is worth staying behind, on straight ground; whoever is slower is in the way
+    const gain = v - o.s.speed;
+    const behind = f > 2.6 && f < 14 && Math.abs(lat) < 3 && gain < 1.6 && o.s.speed > 9 && Math.abs(k1) < 0.02 && settled === 1;
+    if (behind) {
+      const q = (1 - Math.abs(lat) / 3) * smoothstep(14, 8, f) * b.draft;
+      if (q > tow) {
+        tow = q;
+        towLane = clamp((o.t.line === r.t.line ? o.t.d : r.t.d + lat) / (hw * 0.8), -0.82, 0.82);
+      }
+    } else if (f > 0.4 && f < 3 + gain * 1.6 + 4 && Math.abs(lat) < 1.3) side += lat > 0 ? -1 : 1;
     if (fighting && Math.abs(f) < 2.4 && Math.abs(lat) < 4 && Math.abs(lat) > 0.3 && r.grace <= 0 && o.grace <= 0) {
       if (b.aggression > 0.35 && s.mode === RiderMode.RIDE) side += (lat > 0 ? 0.5 : -0.5) * b.aggression;
       if (Math.abs(f) < 1.15 && Math.abs(lat) < 1.75) strike = lat > 0 ? -1 : 1;
     }
     if (fighting && s.weapon === Weapon.BOTTLE && s.ammo > 0 && f > 5 && f < 20 && Math.abs(lat) < 2.4) strike = lat > 0 ? -1 : 1;
   }
+  lane = lerp(lane, towLane, tow);
   // moving things: where will they be when I get there?
   for (let k = 0; k < poses.length; k++) {
     const h = w.hazards[k];

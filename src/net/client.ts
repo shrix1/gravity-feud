@@ -364,7 +364,8 @@ export class NetClient implements NetApi {
 
   /** Pass on what happened to my riders, including hits they landed on others. Everything else is ignored. */
   sendEvent(e: GameEvent) {
-    if (!this.race || e.t === 'countdown' || e.t === 'go') return;
+    // (good riding is only told to whoever did it; what it gives, points, sprint and speed, is in the states)
+    if (!this.race || e.t === 'countdown' || e.t === 'go' || e.t === 'flow') return;
     if (!this.owns(e.id) && !(e.t === 'hit' && this.owns(e.by))) return;
     if (e.t === 'finish') {
       this.unconfirmed.set(e.id, { e, tries: 0, next: 0 });

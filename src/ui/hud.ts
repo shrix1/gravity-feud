@@ -5,10 +5,10 @@
  * (all transforms come from tables).
  */
 import { isClassic, type InputManager } from '../input/input.ts';
-import type { DeviceId, GameEvent, LocalPlayer, RaceConfig } from '../../shared/types.ts';
+import type { DeviceId, FlowKind, GameEvent, LocalPlayer, RaceConfig } from '../../shared/types.ts';
 import type { GameApi, HudFrame } from './api.ts';
 import { clock, h, inkOn, ordinal, raw, thousands } from './dom.ts';
-import { actionGlyph, padGlyph, stickGlyph, weaponIcon, WEAPON_NAMES } from './glyphs.ts';
+import { actionGlyph, padGlyph, stickGlyph, WAKE, weaponIcon, WEAPON_NAMES } from './glyphs.ts';
 
 const DIGIT = Array.from({ length: 11 }, (_, i) => `translateY(${-i}em)`);
 const SCALE = Array.from({ length: 101 }, (_, i) => `scaleX(${i / 100})`);
@@ -43,6 +43,9 @@ interface FeedRow {
   anim: Animation | null;
 }
 
+/** what good riding is called in the feed; a manual says how long it was */
+const FLOWS: Record<FlowKind, string> = { berm: 'Railed it', close: 'Close call', sling: 'Slingshot', manual: 'Manual' };
+
 /** the sign of the yellow pickup: what it gives is what this bar shows */
 const BOLT = '<svg viewBox="-0.2 -0.3 0.4 0.6" fill="currentColor" aria-hidden="true"><path d="M.06-.28-.17.04h.15l-.05.24L.17-.06H.02z"/></svg>';
 
@@ -71,6 +74,11 @@ class View {
   private rows: FeedRow[] = [];
   private air = h('div.air');
   private airT = [new Wheel(), new Wheel()];
+  private airName = document.createTextNode('Air');
+  private lee = h('div.lee', null, raw(WAKE), 'Slipstream');
+  private chain = h('div.chn');
+  private chainN = document.createTextNode('');
+  private chainFill = h('i');
   private call = h('div.call');
   private callTop = document.createTextNode('');
   private callName = document.createTextNode('');
@@ -98,7 +106,7 @@ class View {
   private clockEl: HTMLElement;
 
   // last values written
-  private L = { place: -1, total: -1, tenth: -1, speed: -1, boost: -1, boosting: false, weapon: -1, ammo: -1, bal: -1, balOn: false, done: -1, score: -1, air: -1, airOn: false, down: false, downF: -1, tx: -1, ty: -1, tOn: false, tLock: false, wrong: false, fin: false, fps: -1, low: false, h3: false, dOn: false, d: NaN, dAt: 0, dAhead: false };
+  private L = { place: -1, total: -1, tenth: -1, speed: -1, boost: -1, boosting: false, weapon: -1, ammo: -1, bal: -1, balOn: false, done: -1, score: -1, air: -1, airOn: 0, lee: false, chain: 0, left: -1, down: false, downF: -1, tx: -1, ty: -1, tOn: false, tLock: false, wrong: false, fin: false, fps: -1, low: false, h3: false, dOn: false, d: NaN, dAt: 0, dAhead: false };
   private downMax = 1;
   private callUntil = 0;
   private callText = '';
@@ -152,13 +160,15 @@ class View {
       this.rows.push({ el, name, pts, until: 0, anim: null });
       this.feed.append(el);
     }
-    this.air.append(h('small', null, 'Air'), this.airT[0].el, h('u', null, '.'), this.airT[1].el, h('small', null, 's'));
+    this.chain.append(h('b', null, this.chainN), h('div', null, this.chainFill));
+    this.spd.append(this.chain);
+    this.air.append(h('small', null, this.airName), this.airT[0].el, h('u', null, '.'), this.airT[1].el, h('small', null, 's'));
     this.call.append(h('span', null, this.callTop), h('b', null, this.callName));
     this.toast.append(this.toastText);
     this.down.append(h('b', null, 'Down'), h('p', null, 'Mash ', this.downGlyph, ' to get up'), h('div', null, this.downFill));
     this.fpsEl.append(this.fps, h('small', null, 'fps'));
     const tag = many ? h('div.hname', null, h('b', null, player.look.number), h('span', null, player.look.name || `Player ${index + 1}`)) : null;
-    this.el.append(this.bar, h('div.c-tl', null, this.place, tag ?? ''), h('div.c-tr', null, this.clockEl, this.dlt, trial && best ? h('div.ref', null, h('small', null, 'Best'), clock(best)) : '', this.ptsEl, this.split, this.fpsEl), h('div.c-bl', null, this.toast, this.lad), h('div.c-br', null, this.feed, this.air, this.spd), this.bal, this.tgt, this.wrong, this.call, this.count, this.tip, this.down, this.fin);
+    this.el.append(this.bar, h('div.c-tl', null, this.place, tag ?? ''), h('div.c-tr', null, this.clockEl, this.dlt, trial && best ? h('div.ref', null, h('small', null, 'Best'), clock(best)) : '', this.ptsEl, this.split, this.fpsEl), h('div.c-bl', null, this.toast, this.lad), h('div.c-br', null, this.feed, h('div.now', null, this.lee, this.air), this.spd), this.bal, this.tgt, this.wrong, this.call, this.count, this.tip, this.down, this.fin);
     for (let i = 0; i < 3; i++) this.speed[i].set(i === 2 ? 0 : BLANK);
     this.time[0].set(BLANK);
     for (let i = 1; i < 5; i++) this.time[i].set(0);
@@ -294,16 +304,38 @@ class View {
       const q = pct(f.balance * 1.7);
       if (q !== L.bal) this.balFill.style.transform = SCALE[(L.bal = q)];
     }
-    // ---- air
-    const ao = f.airTime > 0.45 && !f.down;
-    if (ao !== L.airOn) this.air.classList.toggle('on', (L.airOn = ao));
+    // ---- seconds in the air, or on the rear wheel; the wind, or the lack of it
+    const ao = f.down ? 0 : f.airTime > 0.45 ? 1 : f.manual > 0 ? 2 : 0;
+    if (ao !== L.airOn) {
+      if (ao) this.airName.data = ao === 1 ? 'Air' : 'Manual';
+      this.air.classList.toggle('on', ao > 0);
+      L.airOn = ao;
+    }
     if (ao) {
-      const a = Math.min(99, Math.floor(f.airTime * 10));
+      const a = Math.min(99, Math.floor((ao === 1 ? f.airTime : f.manual) * 10));
       if (a !== L.air) {
         L.air = a;
         this.airT[0].set(Math.floor(a / 10));
         this.airT[1].set(a % 10);
       }
+    }
+    // (comes a little late and goes a little late, so that it does not flicker behind somebody who weaves)
+    const lee = f.lee > (L.lee ? 0.2 : 0.4) && !f.down && !f.finished;
+    if (lee !== L.lee) {
+      this.lee.classList.toggle('on', (L.lee = lee));
+      if (lee && !calm()) this.lee.animate(IN_RIGHT, 150);
+    }
+    // ---- the chain, from its second link on
+    const cn = f.chain > 1 && f.chainLeft > 0 && !f.finished ? f.chain : 0;
+    if (cn !== L.chain) {
+      if (cn) this.chainN.data = `×${cn}`;
+      if (!cn !== !L.chain) this.chain.classList.toggle('on', cn > 0);
+      if (cn > L.chain && !calm()) this.chain.animate(POP, 180);
+      L.chain = cn;
+    }
+    if (cn) {
+      const q = pct(f.chainLeft);
+      if (q !== L.left) this.chainFill.style.transform = SCALE[(L.left = q)];
     }
     // ---- against the ghost: five times a second is as much as anybody can read
     const dn = typeof f.delta === 'number' && Number.isFinite(f.delta);
@@ -427,6 +459,8 @@ class View {
         return this.feedRow(e.name, `+${thousands(e.points)}${e.combo > 1 ? `  ×${e.combo}` : ''}`, 'tk');
       case 'trickFail':
         return this.feedRow('Trick lost', '', 'bad');
+      case 'flow':
+        return this.feedRow(e.kind === 'manual' ? `Manual ${e.time.toFixed(1)} s` : FLOWS[e.kind], `+${thousands(e.points)}${e.combo > 1 ? `  ×${e.combo}` : ''}`, 'fl', 1.9);
       case 'land':
         if (byMe && e.quality === 'perfect' && e.airTime > 0.8) this.feedRow('Perfect landing', '', 'perf', 1.6);
         else if (byMe && e.quality === 'sketchy' && e.airTime > 0.7) this.feedRow('Sketchy', '', 'dim', 1.1);
@@ -466,6 +500,7 @@ const UP: Keyframe[] = [{ transform: 'translateY(.5em) rotate(-5deg) scale(1.12)
 const DOWN: Keyframe[] = [{ transform: 'translateY(-.4em) rotate(4deg) scale(.94)' }, { transform: 'rotate(-3deg)' }, { transform: 'none' }];
 const IN_RIGHT: Keyframe[] = [{ transform: 'translateX(4em)', opacity: 0 }, { transform: 'none', opacity: 1 }];
 const IN_LEFT: Keyframe[] = [{ transform: 'translateX(-3em)', opacity: 0 }, { transform: 'none', opacity: 1 }];
+const POP: Keyframe[] = [{ transform: 'scale(1.45)' }, { transform: 'none' }];
 const PRINT: Keyframe[] = [{ clipPath: 'inset(0 0 100% 0)' }, { clipPath: 'inset(0)' }];
 const SLAM: Keyframe[] = [{ transform: 'translate(-50%,0) scale(1.9)', opacity: 0 }, { transform: 'translate(-50%,0) scale(.96)', opacity: 1, offset: 0.7 }, { transform: 'translate(-50%,0)' }];
 

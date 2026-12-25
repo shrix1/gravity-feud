@@ -1,4 +1,5 @@
 /** Fast questions about a World: how high is the ground here, what is it made of, what can be hit, where on the course is this. */
+import { type Bend, bendsOf } from './flow.ts';
 import { DS, sampleAt, type Line } from './line.ts';
 import { clamp, lerp } from './math.ts';
 import { Surf } from './types.ts';
@@ -78,10 +79,13 @@ export class Ground {
   private deckB: Buckets;
   /** what the last height() call landed on: 0 soil, 1 stone/root, 2 log, 3 deck */
   hit = 0;
+  /** corners with a bank, for every line */
+  readonly bends: Bend[][];
 
   constructor(w: World) {
     this.w = w;
     this.measure();
+    this.bends = w.lines.map(bendsOf);
     const { hf } = w;
     this.bumps = w.bumps;
     this.bumpB = new Buckets(

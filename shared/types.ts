@@ -151,6 +151,11 @@ export interface BikeState {
   bodyZ: number;
   crouch: number;
 
+  /** 0..1 how much of the wind somebody in front keeps off */
+  lee: number;
+  /** Seconds on the rear wheel so far, 0 = both are down */
+  manual: number;
+
   airTime: number;
   /** Highest vertical drop of the current jump, for scoring and sound. */
   airDrop: number;
@@ -202,6 +207,7 @@ export function newBikeState(id: number): BikeState {
     onF: true, onR: true,
     speed: 0, slip: 0, surface: Surf.DIRT, braking: 0,
     bodyX: 0, bodyZ: 0, crouch: 0,
+    lee: 0, manual: 0,
     airTime: 0, airDrop: 0, trick: 0, trickT: 0, flipAcc: 0, spinAcc: 0,
     boost: 0.35, boosting: false,
     weapon: Weapon.FIST, ammo: 0, attackSide: 0, attackT: -1,
@@ -219,6 +225,8 @@ export type GameEvent =
   | { t: 'land'; id: number; impact: number; quality: LandQuality; airTime: number }
   | { t: 'trick'; id: number; name: string; points: number; combo: number }
   | { t: 'trickFail'; id: number }
+  /** good riding that pays: `combo` counts on from the tricks; `side` -1 left, +1 right (of a close call), `time` seconds (of a manual) */
+  | { t: 'flow'; id: number; kind: FlowKind; points: number; combo: number; side: number; time: number }
   | { t: 'crash'; id: number; impact: number; cause: CrashCause; by: number }
   | { t: 'respawn'; id: number }
   | { t: 'swing'; id: number; side: number; weapon: Weapon }
@@ -234,6 +242,8 @@ export type GameEvent =
   /** rode through something breakable; `n` is its number in World.hazards */
   | { t: 'smash'; id: number; n: number };
 
+/** sling: past somebody out of his slipstream. berm: a banked corner taken well. manual: on the rear wheel. close: a tree or a rock missed by a hand. */
+export type FlowKind = 'sling' | 'berm' | 'manual' | 'close';
 export type LandQuality = 'perfect' | 'good' | 'sketchy' | 'crash';
 export type CrashCause = 'tree' | 'rock' | 'landing' | 'fight' | 'water' | 'trick' | 'reset';
 /** energy: full sprint meter. rush: instant launch. upgrade: one step up the attack ladder. mount: next crash is instant. points: score. */

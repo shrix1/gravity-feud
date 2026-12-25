@@ -217,7 +217,7 @@ function startHud(cfg: RaceConfig, side = false) {
   frames = cfg.players.map((_, v) => ({
     place: v + 1, total, speed: 0, boost: 0.4, boosting: false, weapon: 0 as Weapon, ammo: 0, balance: 1, time: 0, progress: 0,
     riders: Array.from({ length: total }, (_, i) => ({ p: 0, colour: i < n ? cfg.players[i].look.primary : KITS[(i + 2) % KITS.length].primary, me: i === v, name: i < n ? cfg.players[i].look.name : bots[i - n], human: i < n })),
-    airTime: 0, score: 0, down: false, downLeft: 0, target: null, wrongWay: false, finished: false, delta: null,
+    airTime: 0, lee: 0, manual: 0, chain: 0, chainLeft: 0, score: 0, down: false, downLeft: 0, target: null, wrongWay: false, finished: false, delta: null,
   }));
   ui.race(cfg.players, rects, cfg);
 }
@@ -231,6 +231,10 @@ function simulate(t: number) {
     f.progress = (t / 160) % 1;
     f.balance = 0.75 + 0.25 * Math.sin(t * 0.5 + v);
     f.airTime = Math.max(0, Math.sin(t * 0.8 + v) - 0.3) * 1.6;
+    f.manual = Math.max(0, Math.sin(t * 0.8 + v + 3) - 0.3) * 3;
+    f.lee = 0.5 + 0.5 * Math.sin(t * 0.6 + v);
+    f.chain = Math.floor(t / 3) % 7;
+    f.chainLeft = 1 - (t % 3) / 3;
     for (let i = 0; i < f.riders.length; i++) f.riders[i].p = Math.max(0, f.progress + 0.03 * Math.sin(t * 0.2 + i * 1.7));
     if (dev.over) Object.assign(f, dev.over);
     if (game.settings.graphics.showFps) f.fps = 60;

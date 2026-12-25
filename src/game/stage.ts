@@ -4,6 +4,7 @@ import type { GroundMaps } from '../../shared/maps.ts';
 import { Ground } from '../../shared/ground.ts';
 import type { Daylight } from '../../shared/types.ts';
 import type { World } from '../../shared/world.ts';
+import { Airflow } from '../render/air.ts';
 import { Foliage } from '../render/foliage.ts';
 import type { LodLayers } from '../render/fuse.ts';
 import type { Gfx, Level } from '../render/gfx.ts';
@@ -34,6 +35,7 @@ export class Stage {
   hazards!: HazardView;
   tracks!: Tracks;
   storm: Storm | null = null;
+  air!: Airflow;
   private dt = 1 / 60;
 
   static async load(gfx: Gfx, load: Loaders, models: Models, base: string, id: string, level: Level, progress: (p: number, what: string) => void, light: Daylight = 'day'): Promise<Stage> {
@@ -66,7 +68,8 @@ export class Stage {
         sky.lamps.finish();
         st.scene.add(sky.lamps.light, sky.lamps.mesh!);
       }
-      st.scene.add(st.tracks.mesh, st.tracks.spots);
+      st.air = new Airflow(0.95 * (look.dustLight ?? 1));
+      st.scene.add(st.tracks.mesh, st.tracks.spots, st.air.mesh);
       st.props.group.name = 'props';
       st.particles.group.name = 'particles';
       st.hazards.group.name = 'hazards';

@@ -8,6 +8,7 @@ import { NetClient, type RaceStart } from '../net/client.ts';
 import { attract, CAMERAS } from '../render/camera.ts';
 import { createGfx, type Gfx, type Level, LEVELS, type Quality } from '../render/gfx.ts';
 import { setQuat } from '../../shared/bike.ts';
+import { FLOW } from '../../shared/flow.ts';
 import { gustPush } from '../../shared/hazards.ts';
 import { LAST_CALL } from '../../shared/race.ts';
 import { Dresser, type Kit, kitOf } from '../render/dress.ts';
@@ -31,6 +32,7 @@ import { loadSave, writeSave } from './store.ts';
 import { trackInfos } from './trackinfo.ts';
 
 const P = new THREE.Vector3();
+const NOBODY: number[] = [];
 const CUP_POINTS = [15, 12, 10, 8, 6, 4, 2, 1];
 type Rect = { x: number; y: number; w: number; h: number };
 const LAYOUT: Rect[][] = [
@@ -959,6 +961,7 @@ export class Game implements GameApi {
       } else if (e.t === 'boost' && e.on) this.shake(victim, 0.25, 0.7, 260, 0.7);
       else if (e.t === 'hop') this.shake(victim, 0.1, 0.35, 60);
       else if (e.t === 'pickup') this.shake(victim, 0.1, 0.5, 80);
+      else if (e.t === 'flow') this.shake(victim, 0.05, 0.35, e.kind === 'close' ? 50 : 80);
     }
     if (doer >= 0 && e.t === 'hit') this.shake(doer, 0.55, 0.4, 120, 0.5);
   }
@@ -1028,6 +1031,7 @@ export class Game implements GameApi {
     // an online race goes on behind the menu, and so do its dust and its rain
     const step = this.paused && !this.cfg?.online ? 0 : dt;
     st.particles.update(step, r.shown);
+    st.air.update(step, r.shown, this.phase === 'race' && !this.opening ? r.humans() : NOBODY);
     const boom = st.weather(step, this.settings.reducedMotion);
     if (boom > 0) this.audio.thunder(boom);
     st.tracks.update(step, r.shown);
@@ -1086,7 +1090,7 @@ export class Game implements GameApi {
     }
   }
 
-  private readonly hud: HudFrame = { place: 1, total: 1, speed: 0, boost: 0, boosting: false, weapon: Weapon.FIST, ammo: 0, balance: 1, time: 0, progress: 0, riders: [], airTime: 0, score: 0, down: false, downLeft: 0, target: null, wrongWay: false, finished: false, delta: null };
+  private readonly hud: HudFrame = { place: 1, total: 1, speed: 0, boost: 0, boosting: false, weapon: Weapon.FIST, ammo: 0, balance: 1, time: 0, progress: 0, riders: [], airTime: 0, lee: 0, manual: 0, chain: 0, chainLeft: 0, score: 0, down: false, downLeft: 0, target: null, wrongWay: false, finished: false, delta: null };
   private wrongT: number[] = [];
   private instruments() {
     const r = this.race!;
@@ -1118,6 +1122,10 @@ export class Game implements GameApi {
       f.balance = s.balance;
       f.progress = clamp(s.progress / fin, 0, 1);
       f.airTime = s.mode === RiderMode.AIR ? s.airTime : 0;
+      f.lee = s.lee;
+      f.manual = s.manual;
+      f.chain = rd.combo;
+      f.chainLeft = clamp(rd.comboT / FLOW.chain, 0, 1);
       f.score = s.score;
       f.delta = s.mode === RiderMode.FINISHED ? null : r.behindGhost(id);
       f.down = s.mode === RiderMode.CRASH;

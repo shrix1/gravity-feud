@@ -106,3 +106,6 @@ const ICONS = [
   '<g transform="rotate(38 32 32)"><path d="M27 3h10v6h-10zM22 11h20q3 0 3 4v7l-3 4 3 4v24q0 6-6 6H25q-6 0-6-6V30l3-4-3-4v-7q0-4 3-4z"/><path d="M20 26h24M24 38h16M24 45h16" fill="none" stroke="var(--cut)" stroke-width="2.600" stroke-linecap="round"/></g>',
 ];
 export const weaponIcon = (w: number) => `<svg class="wp" viewBox="0 0 64 64" fill="currentColor" aria-hidden="true">${ICONS[w]}</svg>`;
+
+/** three threads of air: the slipstream */
+export const WAKE = '<svg class="wake" viewBox="0 0 26 20" fill="none" stroke="currentColor" stroke-width="2.600" stroke-linecap="round" aria-hidden="true"><path d="M2 4h15M7 10h17M2 16h12"/></svg>';

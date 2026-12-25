@@ -1,10 +1,11 @@
 /** Teaches riding by the way: one short hint at the moment it helps, and never again once the player has done it twice. */
 import type { Rider } from '../../shared/bike.ts';
+import { shelter } from '../../shared/flow.ts';
 import { sampleAt } from '../../shared/line.ts';
 import { RiderMode } from '../../shared/types.ts';
 import type { World } from '../../shared/world.ts';
 
-export type LessonId = 'pedal' | 'steer' | 'hop' | 'trick' | 'hit' | 'boost' | 'brake' | 'flip' | 'reset';
+export type LessonId = 'pedal' | 'steer' | 'hop' | 'trick' | 'hit' | 'boost' | 'brake' | 'flip' | 'reset' | 'draft';
 /** {name} becomes the button this player has for it */
 const TEXT: Record<LessonId, string> = {
   pedal: 'Hold {pedal} to pedal',
@@ -16,6 +17,7 @@ const TEXT: Record<LessonId, string> = {
   brake: 'Tight corner: {brake} to brake',
   flip: 'Big air: {flip} for a backflip',
   reset: '{respawn} puts you back on the trail',
+  draft: 'Less wind right behind others. Then swing out and pass',
 };
 const ENOUGH = 2;
 
@@ -30,6 +32,7 @@ export class Coach {
   private tricked = false;
   private wasBoost = false;
   private wasHit = false;
+  private wasLee = false;
   private readonly shown: Partial<Record<LessonId, number>> = {};
   /** how often each thing has been done, kept between races */
   readonly done: Record<string, number>;
@@ -63,6 +66,8 @@ export class Coach {
       if (!air) this.tricked = false;
       if (s.boosting && !this.wasBoost) this.did('boost');
       if (s.attackT >= 0 && !this.wasHit) this.did('hit');
+      if (s.lee > 0.8 && !this.wasLee) this.did('draft');
+      this.wasLee = s.lee > (this.wasLee ? 0.2 : 0.8);
     }
     this.wasBoost = s.boosting;
     this.wasHit = s.attackT >= 0;
@@ -120,6 +125,8 @@ export class Coach {
       const c = Math.abs(sampleAt(L, L.curv, Math.min(L.length - 1, r.t.s + v * 1.3)));
       if (c > 0.04) return 'brake';
     }
+    // for those who have the rest in their fingers already
+    if (!this.knows('draft') && (['hop', 'trick', 'brake', 'boost'] as const).every((l) => this.knows(l)) && others.some((o) => o !== r && shelter(s, o.s) > 0.5)) return 'draft';
     if (!this.knows('boost') && s.boost > 0.6 && s.speed > 6 && Math.abs(sampleAt(L, L.curv, Math.min(L.length - 1, r.t.s + v))) < 0.01) return 'boost';
     return null;
   }

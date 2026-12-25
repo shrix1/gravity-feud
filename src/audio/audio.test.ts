@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { newBikeState, RiderMode, Surf, SURF_COUNT, Weapon, type GameEvent } from '../../shared/types.ts';
 import { GameAudio, type Ear, type Surroundings } from './audio.ts';
-import { createBank, FAMILIES, HEAD, masterCore, RN, RP, TEXTURES, workletSource } from './dsp.ts';
+import { createBank, EP, FAMILIES, HEAD, masterCore, RN, RP, TEXTURES, workletSource } from './dsp.ts';
 import {
   airCut, airCutoff, ambienceLevels, bigAir, clipLayers, comboRate, crashLayers, distanceGain, fadeIn, fadeOut, hitLayers, hubTeeth, landLayers, musicCutoff, panic, panOf,
   riderSound, screenSide, SURFACES, tickRate, windLevel, withSide, type Motion,
@@ -189,6 +189,38 @@ describe('the generator', () => {
       s.update(1 / 60, r, ears, env);
     });
     expect(rms(out[0])).toBeGreaterThan(rms(out[1]) * 3);
+  });
+
+  it('takes the wind out of the ears behind somebody else', () => {
+    const wind = (lee: number) => {
+      const s = new Scene(() => {});
+      s.update(1 / 60, [Object.assign(newBikeState(0), { mode: RiderMode.RIDE, vz: 24, speed: 24, lee })], [{ ...ears[0], rider: 0 }], env);
+      const at = HEAD + RN;
+      return { low: s.frame[at + EP.low], mid: s.frame[at + EP.mid], high: s.frame[at + EP.high], pitch: s.frame[at + EP.midFreq] };
+    };
+    const [out, half, deep] = [wind(0), wind(0.5), wind(1)];
+    expect(deep.low).toBeCloseTo(out.low * 0.42, 3);
+    expect(deep.mid).toBeLessThan(half.mid);
+    expect(half.mid).toBeLessThan(out.mid);
+    // the shrill part goes first
+    expect(deep.high / out.high).toBeLessThan(deep.low / out.low);
+    expect(deep.pitch).toBeLessThan(out.pitch);
+  });
+
+  it('answers good riding with the next note of the chain, for whoever did it and nobody else', () => {
+    const shots: { fam: number; left: number; right: number; rate: number }[] = [];
+    const s = new Scene((q) => shots.push({ fam: q[1], left: q[3], right: q[4], rate: q[5] }));
+    const riders = [0, 1].map((i) => Object.assign(newBikeState(i), { mode: RiderMode.RIDE }));
+    const flow = (id: number, combo: number, side = 0) => s.event({ t: 'flow', id, kind: 'close', points: 100, combo, side, time: 0 }, riders, [{ ...ears[0], rider: 0 }]);
+    flow(1, 1);
+    expect(shots).toHaveLength(0);
+    flow(0, 1, 1);
+    flow(0, 3, -1);
+    const notes = shots.filter((q) => q.fam === FAMILIES.indexOf('trick'));
+    const air = shots.filter((q) => q.fam === FAMILIES.indexOf('whoosh'));
+    expect(notes[1].rate).toBeGreaterThan(notes[0].rate);
+    expect(air[0].right).toBeGreaterThan(air[0].left * 1.5);
+    expect(air[1].left).toBeGreaterThan(air[1].right * 1.5);
   });
 
   it('falls silent when the game stops calling', async () => {

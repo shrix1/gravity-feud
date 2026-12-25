@@ -5,7 +5,7 @@ import { button, choice, sign, slider, toggle, type Item, type Make, type Row, t
 import type { Ctx } from './ctx.ts';
 import { ACTION_LABEL } from './data.ts';
 import { h, raw } from './dom.ts';
-import { actionGlyph, keyGlyph, padGlyph, stickGlyph, weaponIcon, WEAPON_NAMES } from './glyphs.ts';
+import { actionGlyph, keyGlyph, padGlyph, stickGlyph, WAKE, weaponIcon, WEAPON_NAMES } from './glyphs.ts';
 import { keyDrawing, padDrawing } from './padart.ts';
 import { ghostRow } from './screens.ts';
 
@@ -158,6 +158,8 @@ export const options = (c: Ctx, page?: number): Make => () => {
         card('Tricks', pose, pad ? (classic ? 'In the air, hold shoulders alone or in pairs. Let go before you land.' : 'In the air, push the right stick any way. Let go before you land.') : 'In the air, hold it with a direction. Let go before you land.'),
         card('Sprint', g('boost'), 'Burns the yellow meter. Landed tricks and hits fill it.'),
         card('Slide', g('slide'), 'Kicks the rear wheel out to get round tight corners.'),
+        card('Slipstream', WAKE, 'Sit close behind somebody fast: less wind, more sprint. Then swing out and pass.'),
+        card('Flow', pad ? stickGlyph(kind, 'L', 'd') : g('pose'), 'Hold it on a straight for a manual on the rear wheel. Rail a berm, shave past a tree: it all joins the trick chain.'),
         card('Hit left, hit right', g('attackL') + g('attackR'), 'Get alongside first. Keep your balance bar up, or one more hit puts you down.'),
         card('Down?', g('hop'), 'Mash it to get back on sooner.'),
         card('Stuck?', g('respawn'), 'Puts you back on the trail.'),

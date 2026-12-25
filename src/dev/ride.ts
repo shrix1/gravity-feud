@@ -49,7 +49,9 @@ gfx.renderer.setAnimationLoop(null);
 R.frameAutoUpdate = false;
 /** {a, h, dist, who, fov}: the camera stands beside a rider (a: 0 in front, 1.57 left, 3.14 behind) to look at a posture in the middle of a race */
 let beside: Record<string, number> | null = null;
+let lee: number | null = null;
 const stand = (o: Record<string, number | string>) => {
+  lee = o.lee === undefined ? null : Number(o.lee);
   beside = o.a === undefined ? null : (o as Record<string, number>);
 };
 const lookOn = (o: Record<string, number>) => {
@@ -74,6 +76,9 @@ const frame = (dt: number) => {
     }
   }
   stage.particles.update(dt, race.shown);
+  // {lee: 0..1}: as if somebody rode in front
+  if (lee !== null) race.shown[0].lee = lee;
+  stage.air.update(dt, race.shown, [0]);
   stage.weather(dt);
   stage.tracks.update(dt, race.shown);
   race.frame([view], dt);

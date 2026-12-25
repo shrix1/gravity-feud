@@ -1,6 +1,7 @@
 /** One race: who is where, who hit whom, who won. Runs the same in the browser and in headless tests. */
 import { newBrain, think, type Brain } from './ai.ts';
 import { climb, crash, DT, newRider, placeRider, stepRider, TUNE, type Rider } from './bike.ts';
+import { passThing, stepLee, THING } from './flow.ts';
 import { Ground } from './ground.ts';
 import { gustPush, hazardPose, newPose, type HazardPose } from './hazards.ts';
 import { clamp, clamp01, lerp, wrapAngle } from './math.ts';
@@ -97,7 +98,7 @@ export class Sim {
       placeRider(r, this.ground, q.x, q.z, q.yaw);
       r.s.mode = RiderMode.WAIT;
       if (kind === 'bot') r.assist = 0.85;
-      r.helped = kind === 'human';
+      r.helped = r.flow.pays = kind === 'human';
       this.riders.push(r);
       const brain = kind === 'bot' ? newBrain(i, opts.difficulty, opts.seed) : null;
       // two aces somewhere in the field
@@ -169,6 +170,7 @@ export class Sim {
         this.catchUp(r);
         think(b, r, this.ground, this.riders, dt, this.time, this.opts.fighting, this.hazards, this.smashed);
       }
+      if (racing) stepLee(r, this.riders, dt, this.time, this.emit);
       stepRider(r, this.ground, dt, this.emit);
       if (racing) {
         this.attacks(r, i, dt);
@@ -309,8 +311,9 @@ export class Sim {
       const dz = s.z - p.z;
       const min = h.r + 0.42;
       const d2 = dx * dx + dz * dz;
-      if (d2 > min * min) continue;
       const dy = s.y + 0.75 - p.y;
+      if (h.kind !== 'smash' && d2 < (min + 1.2) ** 2 && Math.abs(dy) < h.r + 0.75) passThing(r, k, Math.sqrt(d2) - min, dx * Math.cos(s.yaw) - dz * Math.sin(s.yaw) > 0 ? 1 : -1);
+      if (d2 > min * min) continue;
       if (h.kind === 'smash') {
         if (dy > 1.55) continue;
         this.smashed[k] = 0;
@@ -325,6 +328,7 @@ export class Sim {
         continue;
       }
       if (Math.abs(dy) > h.r + 0.75 || r.grace > 0) continue;
+      r.flow.touched = THING + k;
       const d = Math.sqrt(d2) || 0.01;
       const nx = dx / d;
       const nz = dz / d;

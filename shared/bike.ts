@@ -2,6 +2,7 @@
  * The bike. Vertical and pitch motion are real physics (a rigid body on two damped wheels rolling over the actual ground);
  * balance is not: riders never topple for no reason, they lean, slide, wobble when hit, and crash when they earn it.
  */
+import { chainGain, dropFlow, FLOW, type Flow, newFlow, stepFlow } from './flow.ts';
 import type { Ground, TrailPos } from './ground.ts';
 import { DS, HOP_AT_LIP } from './line.ts';
 import { clamp, clamp01, damp, lerp, moveTowards, smoothstep, wrapAngle } from './math.ts';
@@ -93,6 +94,9 @@ export interface Rider {
   used: Record<number, number>;
   combo: number;
   comboT: number;
+  flow: Flow;
+  /** slope of the ground under the wheels, along the bike */
+  groundPitch: number;
   stats: { crashes: number; knockdowns: number; topSpeed: number; bigAir: number; bestTrick: string; bestPts: number };
   /** multiplies pedal and boost, for computer riders and catch-up */
   power: number;
@@ -140,6 +144,7 @@ export function newRider(id: number, g: Ground): Rider {
     attackCool: 0,
     blame: -1, blameT: 0,
     air: [], poseHold: 0, poseDone: false, used: {}, combo: 0, comboT: 0,
+    flow: newFlow(), groundPitch: 0,
     stats: { crashes: 0, knockdowns: 0, topSpeed: 0, bigAir: 0, bestTrick: '', bestPts: 0 },
     power: 1,
     wind: 1,
@@ -182,6 +187,7 @@ export function placeRider(r: Rider, g: Ground, x: number, z: number, yaw: numbe
   r.load = TUNE.mass * GRAV;
   r.stuck = 0;
   r.markT = 0;
+  dropFlow(r);
   r.safeS = r.t.s;
   r.safeLine = r.t.line;
   s.progress = r.t.progress;
@@ -270,7 +276,8 @@ export function crash(r: Rider, impact: number, cause: CrashCause, emit: Emit) {
   r.crashFor = r.quickMount > 0 ? 0.7 : TUNE.crashTime;
   if (r.quickMount > 0) r.quickMount--;
   r.air.length = 0;
-  r.combo = 0;
+  r.combo = r.comboT = 0;
+  dropFlow(r);
   if (cause !== 'reset') {
     r.stats.crashes++;
     if (s.weapon > Weapon.FIST) {
@@ -314,7 +321,8 @@ export function stepRider(r: Rider, g: Ground, dt: number, emit: Emit) {
   if (r.attackCool > 0) r.attackCool -= dt;
   if (r.blameT > 0) r.blameT -= dt;
   r.lastHit += dt;
-  if (r.comboT > 0 && (r.comboT -= dt) <= 0) r.combo = 0;
+  // (a chain waits for whoever sits in somebody's slipstream: he is up to something)
+  if (r.comboT > 0 && (r.comboT -= dt * (1 - s.lee)) <= 0) r.combo = r.comboT = 0;
 
   if (s.mode === RiderMode.CRASH) {
     stepCrash(r, g, dt, emit);
@@ -355,6 +363,8 @@ export function stepRider(r: Rider, g: Ground, dt: number, emit: Emit) {
   let slopeF = 0;
   let slopeL = 0;
   let hitLog = 0;
+  /** what the rear wheel does to the pitch: it pushes the nose down */
+  let rearT = 0;
   const lying = cp > 0.15;
   for (let k = 0; k < 2; k++) {
     const a = k === 0 ? HALF_BASE : -HALF_BASE;
@@ -382,7 +392,9 @@ export function stepRider(r: Rider, g: Ground, dt: number, emit: Emit) {
       Fx += wx * F;
       Fy += wy * F;
       Fz += wz * F;
-      torque += a * F * (ux * wx + uy * wy + uz * wz) - b * F * (fx * wx + fy * wy + fz * wz) * 0.5;
+      const tq = a * F * (ux * wx + uy * wy + uz * wz) - b * F * (fx * wx + fy * wy + fz * wz) * 0.5;
+      torque += tq;
+      if (k === 1) rearT = tq;
       load += F;
       nx += wx * F;
       ny += wy * F;
@@ -409,6 +421,7 @@ export function stepRider(r: Rider, g: Ground, dt: number, emit: Emit) {
     nz = 0;
   }
   const groundPitch = Math.atan(slopeF);
+  if (load > 0) r.groundPitch = groundPitch;
 
   // ---- landing and taking off
   const wasAir = s.mode === RiderMode.AIR;
@@ -499,9 +512,18 @@ export function stepRider(r: Rider, g: Ground, dt: number, emit: Emit) {
   Fy += fty * drive;
   Fz += ftz * drive;
   if (ground) torque += T.com * drive * 0.22;
+  // what a berm gives on the way out: not all at once, that would feel like being hit from behind
+  if (ground && r.flow.push > 0) {
+    const a = Math.min(r.flow.push, 4.5 * dt);
+    r.flow.push -= a;
+    const F = (a / dt) * T.mass * (vf < 27 ? 1 : 0.3);
+    Fx += ftx * F;
+    Fy += fty * F;
+    Fz += ftz * F;
+  }
 
   const tuck = clamp01(lean) * (1 - throttle * 0.5);
-  const dragK = lerp(T.drag, T.dragTuck, tuck) * r.wind;
+  const dragK = lerp(T.drag, T.dragTuck, tuck) * r.wind * (1 - FLOW.leeDrag * s.lee);
   Fx -= dragK * spd * s.vx;
   Fy -= dragK * spd * s.vy;
   Fz -= dragK * spd * s.vz;
@@ -516,7 +538,8 @@ export function stepRider(r: Rider, g: Ground, dt: number, emit: Emit) {
     const st = clamp(steerIn * (1 - wob * 0.35) + wobble, -1, 1);
     // small inputs are gentle, full lock uses everything the ground gives
     const shaped = Math.sign(st) * Math.pow(Math.abs(st), 1.35);
-    const target = shaped > 0 ? shaped * limR : shaped * limL;
+    // (on the rear wheel there is no front tyre to steer with, only the hips)
+    const target = (shaped > 0 ? shaped * limR : shaped * limL) * (1 - 0.45 * smoothstep(0.3, 0.7, r.flow.man));
     const tau = 0.085 + 0.0042 * Math.min(30, Math.abs(vf));
     s.rollRate = (target - s.roll) * (1 / tau);
     s.roll += (target - s.roll) * damp(tau, dt);
@@ -583,10 +606,11 @@ export function stepRider(r: Rider, g: Ground, dt: number, emit: Emit) {
     stepAir(r, g, steerIn, lean, dt);
   }
 
-  // ---- manual: weight far back lifts the front wheel and holds it there
-  if (ground && onR && lean < -0.72 && vf > 3.5 && !hop) {
+  // ---- manual: weight far back lifts the front wheel and holds it there. All of the weight is over the rear axle then, so what that
+  // wheel does to the pitch is gone; a hand on the brake puts the front wheel down again
+  if (ground && onR && lean < -0.72 && vf > 3.5 && !hop && brake < 0.5) {
     const rel = s.pitch - Math.atan(W.mf[1]);
-    torque += T.inertia * (34 * (0.27 - rel) - 7.5 * s.pitchRate) * smoothstep(-0.72, -0.95, lean);
+    torque += (T.inertia * (34 * (0.27 - rel) - 7.5 * s.pitchRate) - Math.min(0, rearT)) * smoothstep(-0.72, -0.95, lean) * smoothstep(3.5, 6, vf);
   } else if (ground) torque += -lean * 120;
 
   // ---- bunny hop
@@ -689,6 +713,7 @@ export function stepRider(r: Rider, g: Ground, dt: number, emit: Emit) {
     return;
   }
   if (spd > r.stats.topSpeed) r.stats.topSpeed = spd;
+  stepFlow(r, g, dt, ground && brake < 0.12 && drift < 0.1 && s.slip < 0.4, onF, onR, emit);
 
   // ---- remember where it is safe to come back to
   if (ground && s.mode === RiderMode.RIDE && Math.abs(r.t.d) < r.t.hw * 0.9 && vf > 3 && W.hit[1] !== 2) {
@@ -987,11 +1012,12 @@ function land(r: Rider, nx: number, ny: number, nz: number, groundPitch: number,
     pts *= q === 'perfect' ? 1.25 : q === 'sketchy' ? 0.6 : 1;
     if (air > 1.3) pts *= 1.15;
     r.combo++;
-    r.comboT = 6;
-    pts = Math.round((pts * (1 + 0.1 * (r.combo - 1))) / 10) * 10;
+    r.comboT = FLOW.chain;
+    // a long chain is for the score; the sprint grows with the first few links only, or the good would run away from everybody
+    s.boost = Math.min(1, s.boost + (pts * Math.min(1.3, chainGain(r.combo))) / 2300);
+    pts = Math.round((pts * chainGain(r.combo)) / 10) * 10;
     const name = r.air.map((t) => t.name).join(' + ');
     s.score += pts;
-    s.boost = Math.min(1, s.boost + pts / 2300);
     if (pts > r.stats.bestPts) {
       r.stats.bestPts = pts;
       r.stats.bestTrick = name;
@@ -1021,7 +1047,7 @@ function hitSolids(r: Rider, g: Ground, emit: Emit) {
     const pz = s.z + cy * a - sy * lx * (k === 0 ? 0.3 : 1);
     const rad = k === 0 ? 0.13 : 0.26;
     let stop = false;
-    g.eachSolid(px, pz, (o) => {
+    g.eachSolid(px, pz, (o, i) => {
       let R = o.r;
       const dy = s.y + 0.35 - o.y;
       if (o.kind === 'cyl') {
@@ -1042,6 +1068,7 @@ function hitSolids(r: Rider, g: Ground, emit: Emit) {
       const vn = s.vx * nx + s.vz * nz;
       s.x += nx * (min - d);
       s.z += nz * (min - d);
+      r.flow.touched = i;
       if (vn >= 0) return;
       const im = -vn;
       const lim = o.mat === 'wood' ? 6.2 : 5.4;

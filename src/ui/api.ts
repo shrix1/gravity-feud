@@ -187,6 +187,13 @@ export interface HudFrame {
   /** everyone, for the course bar; me = this viewport's rider */
   riders: { p: number; colour: string; me: boolean; name: string; human: boolean }[];
   airTime: number;
+  /** 0..1 how deep in somebody's slipstream */
+  lee: number;
+  /** seconds on the rear wheel, 0 = not */
+  manual: number;
+  /** links in the chain of tricks and good riding, and how much of the time for the next one is left, 0..1 */
+  chain: number;
+  chainLeft: number;
   score: number;
   down: boolean;
   /** seconds until back on the bike */

@@ -97,6 +97,12 @@ Near-black `#0d0e0c`, plate `#eceae1`, orange `#ff4a1c`. Acid yellow `#dcf52a` m
 nothing else. The chosen thing is always the one bright object: menu rows turn into a plate, main actions into an orange board.
 Navigation moves take 110-190 ms. "Less motion" (`settings.reducedMotion`) puts class `calm` on `<html>` and stops all of it.
 
+## Good riding on the instruments
+
+`HudFrame.lee` shows the word "Slipstream" (on above 0.4, off below 0.2). `manual` shares its place with the air time: a rider is either
+in the air or on the rear wheel. `chain` and `chainLeft` are the multiplier on the left of the speed and the line under it that runs out;
+it appears with the second link. The `flow` event writes a line in the feed like a trick does. Rules and numbers: `shared/flow.ts`.
+
 ## HUD cost
 
 Everything is built once. A frame only compares numbers and moves transforms taken from tables; clock and speed are strips of figures that

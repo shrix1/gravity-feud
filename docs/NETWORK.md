@@ -70,6 +70,7 @@ Binary, little endian. Header, 8 bytes: `kind u8, count u8, race number u8, 0, t
 
 - **State** (kind 1, client to server, 13 a second, 2.5 a second while nothing moves): `count` records, then optionally a UTF-8 JSON array
   of events. Events ride along, so they cost no message; hits, throws and finishes send the frame at once. Limit 2048 bytes, 24 events.
+  `flow` (berm, manual, close call, slingshot) never travels: it is news only for whoever did it, and what it gives is in the record.
 - **Snapshot** (kind 2, server to racers, every 50 ms if there is news): per rider `i16` record time minus frame time, then the record.
 
 Record, 48 bytes:
@@ -96,6 +97,8 @@ Record, 48 bytes:
 | 44, 46 | progress `u16` in 0.1 m (courses up to 6.5 km), score `u16` in tens |
 
 Not sent, rebuilt by the receiver: yaw/pitch/roll and their rates, speed, air time and drop, flip and spin totals, finish time.
+Not sent and not known: `lee` and `manual`. Every machine works out the slipstream for the riders it simulates, behind anybody, also behind
+remote riders where it shows them.
 
 `RiderLook` travels as JSON in `hello` and in the room and race messages. Unknown values and fields an older client does not send get
 defaults: `rims` = accent colour, `tyres` and `suspension` = 1.

@@ -6,6 +6,7 @@ import {
   parseClientMsg, readRecord, readSnapshot, readStateFrame, REC, toBase64, unpackQuat, validRecord, writeRecord, writeSnapshot, writeStateFrame,
 } from '../../shared/protocol.ts';
 import { newBikeState, RiderMode, Trick, type BikeState, type GameEvent } from '../../shared/types.ts';
+import { NetClient } from '../../src/net/client.ts';
 
 // several builders share this machine
 vi.setConfig({ testTimeout: 25000, hookTimeout: 40000 });
@@ -115,6 +116,13 @@ test('state frames and snapshots', () => {
   expect(got).toEqual([[1, 5000], [4, 4980], [7, 4960]]);
   expect(readSnapshot(new DataView(snap.buffer), 8, () => got.push([]))).toBe(false);
   expect(fromBase64(toBase64(b), 4096)).toEqual(b);
+});
+
+test('good riding stays at home, everything else travels', () => {
+  const c = Object.assign(Object.create(NetClient.prototype) as NetClient, { race: {}, outbox: [] as GameEvent[], owns: () => true });
+  c.sendEvent({ t: 'flow', id: 1, kind: 'berm', points: 160, combo: 1, side: 1, time: 0 });
+  c.sendEvent({ t: 'trick', id: 1, name: 'X Up', points: 170, combo: 2 });
+  expect(c.outbox.map((e) => e.t)).toEqual(['trick']);
 });
 
 test('garbage never throws and never gets through', () => {

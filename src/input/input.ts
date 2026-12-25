@@ -193,8 +193,11 @@ interface Memory {
   /** the same for a button that slides on the ground and flips in the air, and since when it is down */
   flipHeld: boolean;
   flipAt: number;
+  /** and for the key that puts the weight back on the ground and does tricks in the air */
+  poseHeld: boolean;
+  poseAt: number;
 }
-const newMemory = (): Memory => ({ pedalUp: -9, pedalWas: false, dash: false, leftT: -9, rightT: -9, dirWas: 0, slideTap: 0, held: 0, airWas: false, menu: {}, camWas: false, kSteer: 0, hopHeld: false, flipHeld: false, flipAt: -9 });
+const newMemory = (): Memory => ({ pedalUp: -9, pedalWas: false, dash: false, leftT: -9, rightT: -9, dirWas: 0, slideTap: 0, held: 0, airWas: false, menu: {}, camWas: false, kSteer: 0, hopHeld: false, flipHeld: false, flipAt: -9, poseHeld: false, poseAt: -9 });
 
 export interface PlayerExtras {
   lookBack: boolean;
@@ -438,11 +441,21 @@ export class InputManager {
     ex.pause ||= on('pause');
     if (!on('hop')) m.hopHeld = false;
     else if (!air) m.hopHeld = true;
+    // down is the brake while there is ground under the wheels, so the trick key leans back there: that is a manual. Whoever has held
+    // it for a while means the manual, not a trick at the next lip
+    if (!on('pose')) {
+      m.poseHeld = false;
+      m.poseAt = -9;
+    } else if (!air) {
+      if (m.poseAt < 0) m.poseAt = this.now;
+      m.poseHeld = this.now - m.poseAt > 0.25;
+      add(out, 'lean', -1);
+    }
     if (!air) return;
     if (on('flip') || (on('hop') && !m.hopHeld && (dir !== 0 || v !== 0))) {
       if (v !== 0) out.trick = v < 0 ? Trick.BACKFLIP : Trick.FRONTFLIP;
       else if (dir !== 0) out.trick = Trick.SPIN_360;
-    } else if (on('pose')) {
+    } else if (on('pose') && !m.poseHeld) {
       if (v > 0) out.trick = dir > 0 ? Trick.BARSPIN : dir < 0 ? Trick.TAILWHIP : Trick.SUPERMAN;
       else if (v < 0) out.trick = dir > 0 ? Trick.X_UP : dir < 0 ? Trick.TABLETOP : Trick.NO_HANDER;
       else out.trick = dir > 0 ? Trick.NAC_NAC : dir < 0 ? Trick.CAN_CAN : Trick.ONE_HANDER;
