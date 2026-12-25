@@ -12,8 +12,6 @@ import { View } from '../render/view.ts';
 const q = new URLSearchParams(location.search);
 const W = window as unknown as { __ready?: boolean; __shoot?: (s: Record<string, number>) => Promise<unknown>; __err?: string[] };
 W.__err = [];
-if (q.has('fog')) (globalThis as { __fog?: string }).__fog = q.get('fog')!;
-if (q.has('skylevel')) (globalThis as { __skyLevel?: number }).__skyLevel = Number(q.get('skylevel'));
 const t0 = performance.now();
 const lap = (n: string) => console.log(`[time] ${n} ${Math.round(performance.now() - t0)} ms`);
 const canvas = document.getElementById('c') as HTMLCanvasElement;

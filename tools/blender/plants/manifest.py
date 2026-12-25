@@ -17,9 +17,10 @@ for src in (T, P, D):
         elif kind == 'log': b = e['box']; col = dict(type='capsule', axis='x', halfLength=round((b[1][0] - b[0][0]) / 2 * .94, 2), r=.25 if v == '1' else .36, y=.19 if v == '1' else .22)
         else: col = 'none'
         leaf = dict(leafColor=f'plants/{fam}_leaf_color.ktx2', leafNormal=f'plants/{fam}_leaf_normal.ktx2') if fam != 'dead' and not (fam == 'desert' and kind == 'quiver') else {}
-        bf = {'under': None, 'meadow': None}.get(fam, fam); bark = {} if bf is None else dict(barkColor=f'plants/{bf}_bark_color.ktx2', barkNormal=f'plants/{bf}_bark_normal.ktx2', barkOrm=f'plants/{bf}_bark_orm.ktx2')
+        bf = None if fam in ('under', 'meadow') or (fam == 'desert' and kind != 'quiver') else fam; bark = {} if bf is None else dict(barkColor=f'plants/{bf}_bark_color.ktx2', barkNormal=f'plants/{bf}_bark_normal.ktx2', barkOrm=f'plants/{bf}_bark_orm.ktx2')
         biome = {'meadow': ['highline'], 'desert': ['canyon']}.get(fam, ['evergreen'] + (['highline'] if fam in ('fir', 'pine') and kind not in ('snag',) else []))
         r = dict(id=i, kind=kind, variant=int(v), biome=biome, family=fam, file=f'{d}/{i}.glb', height=round(e['height'], 3), radius=round(e['radius'], 3), lods=e['tris'], switch=SW[kind], trunkRadius=tr or 0, collision=col, alphaTest=.4, translucency=TRANS[fam], textures={**leaf, **bark})
+        if kind == 'searsia': r['collision'] = dict(type='cylinder', r=.18, h=1.2); r['trunkRadius'] = .18
         if i in I and tree: r['imp'] = dict(color=f'trees/{i}_imp_color.ktx2', normal=f'trees/{i}_imp_normal.ktx2', w=I[i]['w'], h=I[i]['h'], views=8, y0=0)
         out.append(r)
 json.dump(out, open(f'{ROOT}/public/assets/plants.json', 'w'), indent=1); print(len(out), 'entries')

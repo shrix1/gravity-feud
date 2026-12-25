@@ -40,7 +40,7 @@ export const blackpine: TrackDef = {
     { name: 'rejoin', len: 46, g: 15, w: 9.5, zone: 'forest', f: [{ k: 'arch', at: 32, label: 'check' }] },
     { turn: -74, r: 40, g: 12, w: 9, zone: 'forest' },
     // 3 logging road gap, then the steepest dirt on the hill
-    { name: 'road gap', len: 74, g: 13, w: 10, zone: 'forest', f: [{ k: 'kick', at: 30, h: 1.7, up: 8 }, { k: 'drop', at: 40, h: 3.6, run: 13 }, { k: 'prop', at: 50, id: 'road', off: 0 }] },
+    { name: 'road gap', len: 74, g: 13, w: 10, zone: 'forest', f: [{ k: 'kick', at: 30, h: 1.7, up: 8 }, { k: 'drop', at: 40, h: 3.6, run: 13 }, { k: 'prop', at: 50, id: 'road', off: 0 }, { k: 'block', at: 47, id: 'barrier_concrete', off: 8.2, yaw: 1.5, r: 0.4, h: 0.9, len: 1.9 }, { k: 'block', at: 54, id: 'barrier_concrete', off: -8.4, yaw: 1.5, r: 0.4, h: 0.9, len: 1.9 }] },
     { name: 'elevator', len: 62, g: 38, w: 10, zone: 'forest', gully: 0.9, f: [{ k: 'pickup', at: 40, kind: 'energy', off: -2 }] },
     // 4 old growth: narrow, dark, rooty
     { name: 'old growth', turn: 52, r: 34, g: 10, w: 7.5, zone: 'oldgrowth', surf: Surf.LOAM, rough: 0.35, f: [{ k: 'roots', at: 6, len: 22, n: 13 }] },
@@ -48,7 +48,7 @@ export const blackpine: TrackDef = {
     { turn: -76, r: 27, g: 11, w: 7, zone: 'oldgrowth', surf: Surf.LOAM, rough: 0.35, f: [{ k: 'roots', at: 6, len: 24, n: 12 }] },
     { len: 46, g: 17, w: 6.8, zone: 'oldgrowth', surf: Surf.LOAM, rough: 0.3, f: [{ k: 'drop', at: 16, h: 1.4, run: 7 }, { k: 'pickup', at: 40, kind: 'mount', off: 1.6 }] },
     { turn: 72, r: 29, g: 12, w: 7, zone: 'oldgrowth', surf: Surf.LOAM, rough: 0.35 },
-    { len: 40, g: 16, w: 7, zone: 'oldgrowth', surf: Surf.LOAM, rough: 0.35, f: [{ k: 'roots', at: 4, len: 28, n: 16 }] },
+    { len: 40, g: 16, w: 7, zone: 'oldgrowth', surf: Surf.LOAM, rough: 0.35, f: [{ k: 'roots', at: 4, len: 28, n: 16 }, { k: 'swing', at: 22, period: 3.3, wide: 2.8 }] },
     { turn: -52, r: 34, g: 12, w: 7.5, zone: 'oldgrowth', surf: Surf.LOAM },
     // 5 down to the creek: jump it, bridge it or splash through
     { name: 'creek', len: 104, g: 17, w: 10, zone: 'ravine', surf: Surf.LOAM, gully: 1.1, f: [
@@ -57,7 +57,7 @@ export const blackpine: TrackDef = {
       { k: 'deck', at: 46, len: 22, rise: 0.35, w: 1.5, off: 3.9, rails: false, ramp: 3 },
       { k: 'pickup', at: 57, kind: 'points', off: 3.9 },
     ] },
-    { name: 'flat out', len: 40, g: 0, w: 9.5, zone: 'ravine', f: [{ k: 'arch', at: 18, label: 'check' }] },
+    { name: 'flat out', len: 40, g: 0, w: 9.5, zone: 'ravine', f: [{ k: 'arch', at: 18, label: 'check' }, { k: 'smash', at: 8, model: 'crate', n: 3, off: -2.4 }, { k: 'block', at: 12, id: 'picnic_table', off: -7.2, r: 0.8, h: 0.9, len: 1.8 }, { k: 'block', at: 14, id: 'barrel_wood', off: 6.6, r: 0.38, h: 0.95 }] },
     // 6 switchbacks; the brave drop straight down the bank (alt 2)
     { name: 'switchbacks', turn: -62, r: 22, g: 8, w: 8.5, zone: 'forest' },
     { len: 66, g: 12, w: 8, zone: 'forest', f: [{ k: 'table', at: 14, h: 1.1, up: 6, v: 14.5 }] },
@@ -68,7 +68,7 @@ export const blackpine: TrackDef = {
     { turn: 80, r: 22, g: 12, w: 9, zone: 'forest' },
     // 7 the burn: wide open and very fast
     { name: 'the burn', len: 96, g: 31, w: 14, zone: 'burn', f: [{ k: 'rollers', at: 24, n: 3, gap: 17, h: 0.6 }] },
-    { turn: 16, r: 150, g: 27, w: 15, zone: 'burn', berm: 0.3 },
+    { turn: 16, r: 150, g: 27, w: 15, zone: 'burn', berm: 0.3, f: [{ k: 'roller', at: 14, model: 'log', r: 0.36, speed: 8, period: 6.2, way: 'cross', side: -1 }] },
     { name: 'big gap', len: 156, g: 23, w: 15, zone: 'burn', f: [
       { k: 'pickup', at: 12, kind: 'rush', off: -4 },
       { k: 'gap', at: 40, h: 2.6, up: 12, v: 25, depth: 1.8, side: 'c' },

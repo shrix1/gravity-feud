@@ -7,6 +7,11 @@ import type { Loaders } from './loaders.ts';
 import { placeholderBike, placeholderRider } from './placeholder.ts';
 
 type Lods = THREE.Object3D[];
+/** desert and alpine plants take the places the forest uses for its own kinds */
+const ALIAS: Record<string, Record<string, string>> = {
+  canyon: { quiver: 'treeC', searsia: 'treeC', dryshrub: 'bush', meadow: 'grass' },
+  highline: { alpine: 'flower', meadow: 'grass' },
+};
 /** Is the file really there? Servers for single-page apps answer unknown paths with the home page and a cheerful 200. */
 const exists = async (url: string) => {
   try {
@@ -66,14 +71,18 @@ export class Models {
     }
     return { bikes: this.bikes, bodies: this.riders, real: this.real, meta: this.meta };
   }
+  private moss = 0;
   private meta: { back?: [number, number, number, number] } = {};
   private real = { bike: false, rider: false };
 
   /** Stones, trees and plants for a world, into the foliage system. */
-  async scatter(w: World, f: Foliage) {
+  async scatter(w: World, f: Foliage, moss: number) {
+    this.moss = moss;
     const biome = w.def.biome;
     const [rocks, plants] = await Promise.all(['rocks', 'plants'].map(async (n) => ((await exists(`${this.base}assets/${n}.json`)) ? ((await fetch(`${this.base}assets/${n}.json`)).json() as Promise<ItemInfo[]>) : [])));
-    const items = [...rocks, ...plants].filter((i) => i.biome.includes(biome));
+    const base = (i: ItemInfo) => i.id.replace(/_\d+$/, '');
+    const items = [...rocks, ...plants].filter((i) => i.biome.includes(biome) || !!ALIAS[biome]?.[base(i)]);
+    if (biome === 'canyon') for (const i of items) if (base(i) === 'meadow') i.tint = 0xd8b070;
     // lists written by different tools: some paths start at public/, some at public/assets/
     const full = (p: string) => (p.startsWith('assets/') ? p : `assets/${p}`);
     for (const i of items) {
@@ -84,13 +93,16 @@ export class Models {
     }
     await Promise.all(
       w.scatter.map(async (set) => {
-        const kinds = items.filter((i) => i.kind === set.kind);
+        // pebbles are the small stones again, much smaller
+        const from = set.kind === 'pebble' ? 'rockS' : set.kind;
+        const kinds = items.filter((i) => (ALIAS[biome]?.[base(i)] ?? i.kind) === from);
         const n = Math.max(1, kinds.length);
         // share the places out over the variants
         const lists: number[][] = Array.from({ length: n }, () => []);
         for (let i = 0; i < set.count; i++) lists[Math.floor(set.data[i * 8 + 7] * 997) % n].push(...set.data.subarray(i * 8, i * 8 + 8));
         if (!kinds.length) {
-          const s = standIn(set.kind);
+          // stand-ins only while the real forest is missing; elsewhere an empty place is better
+          const s = plants.length ? null : standIn(set.kind);
           if (s) f.add({ name: set.kind, ...s, instances: new Float32Array(lists[0]) });
           return;
         }
@@ -104,18 +116,53 @@ export class Models {
     );
   }
 
+  private lists: Promise<ItemInfo[]> | null = null;
+  private readonly items = new Map<string, Promise<Item | null>>();
+  /** by id from props.json or rocks.json */
+  item(id: string): Promise<Item | null> {
+    let p = this.items.get(id);
+    if (!p) this.items.set(id, (p = this.loadItem(id).catch(() => null)));
+    return p;
+  }
+  private async loadItem(id: string): Promise<Item | null> {
+    this.lists ??= Promise.all(['props', 'rocks'].map((n) => fetch(`${this.base}assets/${n}.json`).then((r) => r.json() as Promise<ItemInfo[]>))).then((l) => l.flat());
+    const k = (await this.lists).find((i) => i.id === id);
+    if (!k?.tex) return null;
+    const full = (q: string) => (q.startsWith('assets/') ? q : `assets/${q}`);
+    const [g, map, normalMap, orm] = await Promise.all([this.load.gltf.loadAsync(this.base + full(k.file)), this.texture(full(k.tex.color), true), k.tex.normal ? this.texture(full(k.tex.normal), false) : null, k.tex.orm ? this.texture(full(k.tex.orm), false) : null]);
+    const node = g.scene.getObjectByName('LOD0') ?? g.scene;
+    node.updateMatrixWorld(true);
+    let geometry: THREE.BufferGeometry | null = null;
+    node.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh || geometry) return;
+      geometry = m.geometry.clone();
+      for (const n of ['position', 'normal', 'uv']) {
+        const a = geometry.attributes[n] as THREE.BufferAttribute | undefined;
+        if (!a) continue;
+        const f = new Float32Array(a.count * a.itemSize);
+        for (let i = 0; i < a.count; i++) for (let c = 0; c < a.itemSize; c++) f[i * a.itemSize + c] = a.getComponent(i, c);
+        geometry.setAttribute(n, new THREE.BufferAttribute(f, a.itemSize));
+      }
+      geometry.applyMatrix4(m.matrixWorld);
+    });
+    if (!geometry) return null;
+    const material = new THREE.MeshStandardNodeMaterial({ map, normalMap, normalScale: new THREE.Vector2(1, -1), roughnessMap: orm, aoMap: orm, metalnessMap: orm, metalness: 1, roughness: 1 });
+    return { geometry, material, size: k.size ?? [1, 1, 1] };
+  }
+
   private async species(k: ItemInfo, kind: ScatterKind) {
     const g = await this.load.gltf.loadAsync(this.base + k.file);
-    const leafy = !kind.startsWith('rock') && kind !== 'cliff';
+    const leafy = !kind.startsWith('rock') && kind !== 'cliff' && kind !== 'pebble';
     // stones come in all sizes; bring them to the size the physics expects
-    const fit = ({ rockL: 1.55, rockM: 0.62, rockS: 0.17 } as Record<string, number>)[kind];
+    const fit = ({ rockL: 1.55, rockM: 0.62, rockS: 0.17, pebble: 0.17 } as Record<string, number>)[kind];
     const grow = fit ? fit / k.radius : 1;
     const lods: SpeciesLod[] = [];
-    const far = k.switch ?? (kind === 'cliff' ? [38, 110, 500] : kind === 'rockL' ? [30, 90, 420] : kind === 'rockM' ? [16, 48, 150] : kind === 'rockS' ? [7, 20, 48] : [14, 40, 90]);
+    const far = kind === 'pebble' ? [2.6, 7, 24] :  k.switch ?? (kind === 'cliff' ? [38, 110, 500] : kind === 'rockL' ? [30, 90, 420] : kind === 'rockM' ? [16, 48, 150] : kind === 'rockS' ? [7, 20, 48] : [14, 40, 90]);
     const own: Record<string, PartMaterial> = {};
     if (k.tex) {
       const [map, normalMap, orm] = await Promise.all([this.texture(k.tex.color, true), k.tex.normal ? this.texture(k.tex.normal, false) : null, k.tex.orm ? this.texture(k.tex.orm, false) : null]);
-      own.rock = { kind: 'rock', map, normalMap, orm, moss: k.biome.includes('evergreen') ? 0.55 : 0 };
+      own.rock = { kind: 'rock', map, normalMap, orm, moss: this.moss };
     }
     const t = k.textures;
     const [leafMap, leafNormal, barkMap, barkNormal, barkOrm] = await Promise.all([
@@ -148,10 +195,11 @@ export class Models {
           translucency: isLeaf && k.translucency && k.translucency !== '#000000' ? new THREE.Color(k.translucency).getHex() : undefined,
           wind: isLeaf || kind.startsWith('tree') || kind === 'sapling' ? (kind.startsWith('tree') ? 0.34 : kind === 'grass' || kind === 'flower' ? 0.14 : 0.1) : undefined,
           groundLit: kind === 'grass' || kind === 'flower',
+          tint: k.tint,
         };
         parts.push({ geometry: geo, material: mat });
       });
-      if (parts.length) lods.push({ parts, far: far[l], shadow: kind === 'grass' || kind === 'flower' || kind === 'debris' || kind === 'rockS' ? false : l < 2 || kind.startsWith('tree') });
+      if (parts.length) lods.push({ parts, far: far[l], shadow: kind === 'grass' || kind === 'flower' || kind === 'debris' || kind === 'rockS' || kind === 'pebble' ? false : l < 2 || kind.startsWith('tree') });
     }
     if (k.imp) {
       const [map, normalMap] = await Promise.all([this.texture(k.imp.color, true), this.texture(k.imp.normal, false)]);
@@ -163,7 +211,7 @@ export class Models {
       lods.push({ parts: [{ geometry: c, material: { kind: 'card', map, normalMap, alphaTest: 0.42, translucency: k.translucency ? new THREE.Color(k.translucency).getHex() : undefined, views: k.imp.views } }], far: 1500, shadow: false });
     }
     const tall = kind.startsWith('tree') || kind === 'snag';
-    return { name: k.id, lods, radius: Math.max(k.radius, k.height / 2) * grow, height: k.height * grow, thin: ['grass', 'fern', 'flower', 'debris', 'rockS', 'bush'].includes(kind), casts: tall || leafy === false };
+    return { name: k.id, lods, radius: Math.max(k.radius, k.height / 2) * grow, height: k.height * grow, thin: ['grass', 'fern', 'flower', 'debris', 'rockS', 'bush', 'pebble'].includes(kind), casts: tall || leafy === false };
   }
 }
 
@@ -180,6 +228,15 @@ interface ItemInfo {
   translucency?: string;
   imp?: { color: string; normal: string; w: number; h: number; y0?: number; views: number };
   textures?: Record<string, string>;
+  size?: [number, number, number];
+  tint?: number;
+}
+
+/** A single prop or stone as an ordinary mesh, for things that move or stand alone. */
+export interface Item {
+  geometry: THREE.BufferGeometry;
+  material: THREE.Material;
+  size: [number, number, number];
 }
 
 // ---------------------------------------------------------------- stand-ins

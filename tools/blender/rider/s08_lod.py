@@ -5,6 +5,7 @@ import os
 import subprocess
 import sys
 import numpy as np
+from mathutils.bvhtree import BVHTree
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lib as L
 import rig as RG
@@ -78,14 +79,15 @@ def garment(name):
     for r in range(3):
         s4 = L.smooth_fast(v, e, n, 4, 0.5, fixed=bd)
         d = np.linalg.norm(v - s4, axis=1)
-        k = smoothstep(0.0007, 0.0020, L.smooth_fast(d, e, n, 3, 0.5))
+        lo = 0.0006 + 0.0006 * (W[:, [BI["forearm_l"], BI["forearm_r"]]].sum(1) < 0.15)      # stricter round the elbows
+        k = smoothstep(lo, lo * 2.6, L.smooth_fast(d, e, n, 3, 0.5))
         v = v + (L.smooth_fast(v, e, n, 9, 0.5, fixed=bd) - v) * (0.9 * k)[:, None]
-    v = L.smooth_fast(v, e, n, 1, 0.5, fixed=bd)
     rest = RG.lbs_inv(v, W, A, T)
     pat = s["rest"]
+    torso = 1 - smoothstep(0.02, 0.15, W[:, [BI[b + x] for b in ("upperarm", "forearm", "hand") for x in ("_l", "_r")]].sum(1))
     if name == "jersey":
         # the front hem is trapped between belly and thighs in the crouch (never seen there): use the clean cut instead
-        m = smoothstep(-0.045, 0.045, body[:, 2]) * smoothstep(1.24, 1.10, body[:, 1])
+        m = smoothstep(-0.045, 0.045, body[:, 2]) * smoothstep(1.24, 1.10, body[:, 1]) * torso
         m = L.smooth_fast(np.maximum(m, 0), e, n, 25, 0.5)
         near = body + L.vertex_normals(body, f) * 0.0165      # close to the hips instead of flaring
         kn = 0.85 * smoothstep(1.16, 1.06, body[:, 1])
@@ -114,6 +116,24 @@ def garment(name):
         rest = rest + (sm - rest) * k[:, None]
     print(name, "relaxed vertices", int((k > 0.3).sum()), "of", n)
     v = RG.lbs(rest, W, A, T)
+    if name == "jersey":
+        # the hem hugs the trousers at the sides and the front instead of sticking out as flaps
+        q = garment.pants
+        bvh = BVHTree.FromPolygons(q[0].tolist(), q[1].tolist())
+        low = smoothstep(1.13, 1.07, body[:, 1]) * smoothstep(-0.085, -0.045, body[:, 2]) * torso
+        low = L.smooth_fast(low, e, n, 12, 0.5) * torso
+        want = v.copy()
+        for i in np.where(low > 0.02)[0]:
+            co, no, _, dd = bvh.find_nearest(v[i])
+            co, no = np.array(co), np.array(no)
+            sd = (v[i] - co) @ no
+            sd = np.sign(sd) * dd
+            want[i] = co + no * np.clip(sd, 0.0040, 0.0085)
+        d = L.smooth_fast((want - v) * low[:, None], e, n, 3, 0.5)
+        v = v + d
+        rest = RG.lbs_inv(v, W, A, T)
+    if name == "pants":
+        garment.pants = (v, f)
     t = np.concatenate([f[:, [0, 1, 2]], f[:, [0, 2, 3]]])
     tuv = np.concatenate([uv[:, [0, 1, 2]], uv[:, [0, 2, 3]]])
     vi, u, tf = split_uv(t, tuv)
@@ -177,7 +197,7 @@ def reduce_part(p, f):
 
 
 def main():
-    parts = {n: garment(n) for n in ("jersey", "pants")}
+    parts = {n: garment(n) for n in ("pants", "jersey")}
     parts.update({n: rigid(n) for n in RIGID})
     fine = {n: parts[n] for n in ("jersey", "pants")}
     r = simplify([(n, fine[n], fine[n]["f"], fine[n]["nfine"], BUDGET[n][0], 0.022) for n in fine])

@@ -69,4 +69,4 @@ if __name__ == '__main__':
             lods.append(x); tris.append(b.tris + lf.tris)
         write_glb(f'{WORK}/glb/{i}.glb', lods, dict(bark=dict(rough=.92, extras=dict(family='fir', color='plants/fir_bark_color.ktx2', normal='plants/fir_bark_normal.ktx2', orm='plants/fir_bark_orm.ktx2')), leaf=dict(leaf=1, rough=.8, extras=dict(family='fir', color='plants/fir_leaf_color.ktx2', normal='plants/fir_leaf_normal.ktx2'))))
         P = b.arr()[0] if 0 else lods[0]['bark'].arr()[0]; J[i] = dict(fam='fir', tris=tris, height=float(P[:, 1].max()), radius=float(np.linalg.norm(P[:, [0, 2]], axis=1).max()), trunk=R); print(i, J[i], flush=True)
-    json.dump(J, open(f'{WORK}/dead.json', 'w'), indent=1)
+    jp = f'{WORK}/dead.json'; json.dump({**(json.load(open(jp)) if os.path.exists(jp) else {}), **J}, open(jp, 'w'), indent=1)

@@ -35,6 +35,18 @@ Rules the game has to keep:
 - The rider for `preview(look)` should stand right of the middle: the left 48 % of the window is covered by the form.
 - The CSS sets `font-size` on `html` (all menus are in rem and follow the window).
 
+- `preview(look)` is called on every change of kit or bike, `rims`, `tyres` and `suspension` included.
+- `TrackInfo.image` (16:9) appears on the course card and in the room. A missing file is dropped and the card falls back to the map alone.
+
+## Rider and courses
+
+The rider page has two tabs, Kit (name, number, team kit, jersey, second colour, accent, helmet) and Bike (frame, second colour, rims,
+tyres, suspension with the note from `TYRES` / `SUSPENSION`). LB/RB, Q/E or a click changes the tab. A team kit repaints rider and bike
+but never touches tyres or suspension. In split screen the first rider brings the saved bike; guests get a kit, tyres 1, suspension 1.
+
+With one course the course row and the tabs are gone. With more, all names stand under the card, the chosen one in white, locked ones
+marked. The map keeps the true proportions of `TrackInfo.path`.
+
 ## Files
 
 | File | What |
@@ -85,8 +97,8 @@ Source: github.com/google/fonts. Cut with fontTools (`varLib.instancer`, `pyftsu
 
 ## Harness and tests
 
-`npx vite`, then `/ui-dev.html` (`?bg=forest|snow|dark`, `?pads=xbox,ps4`, `?room=ABCD`); everything hangs on `window.dev`.
+`npx vite`, then `/ui-dev.html` (`?bg=forest|snow|dark|white`, `?pads=xbox,ps4`, `?room=ABCD`, `?pics`, `?tracks=1`); everything hangs on `window.dev`.
 
 - `node tests/ui/run.mjs [filter]`: headless Chrome, about 40-70 s. Every menu with only an Xbox pad, only a PS4 pad, only the keyboard;
-  four devices in split screen; unplugging; deep link; mouse; overflow at 1280x720, 1512x982 and 1920x1080; HUD cost.
+  four devices in split screen; unplugging; deep link; mouse; one and three courses with and without pictures; overflow at 1280x720, 1512x982 and 1920x1080; HUD cost.
 - `npx vitest run tests/ui`: words, glyphs, drawings.

@@ -332,7 +332,7 @@ def tubes():
         lw = W2.reshape(-1, 20)
         np.savez(L.WORK + f"/lp_{name}.npz", v=lv, f=tri(lq), W=lw / lw.sum(1, keepdims=True))
         print(name, "low", len(lq) * 2)
-    tube(lambda c: abs(c[0]) < 0.02 and 1.53 < c[1] < 1.62, 26, "skin", np.array([0, 0.045, 0.012]), -0.0015)
+    tube(lambda c: abs(c[0]) < 0.02 and 1.53 < c[1] < 1.62, 26, "skin", np.array([0, 0.045, 0.012]), -0.0045)
     tube(lambda c: c[0] > 0.1 and 0.075 < c[1] < 0.165, 18, "sock_l", None, -0.0040)
     tube(lambda c: c[0] < -0.1 and 0.075 < c[1] < 0.165, 18, "sock_r", None, -0.0040)
 

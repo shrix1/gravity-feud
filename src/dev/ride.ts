@@ -23,7 +23,7 @@ const stage = await Stage.load(gfx, load, models, '/', q.get('track') ?? 'blackp
 const bots = Number(q.get('bots') ?? 7);
 const looks: RiderLook[] = Array.from({ length: bots + 1 }, (_, i) => ROSTER[(i + Number(q.get('look') ?? 1)) % ROSTER.length]);
 const sets = await Race3D.sets(models, new Dresser(models, '/'), looks);
-const race = new Race3D(stage, { mode: 'race', track: 'blackpine', players: [], bots, difficulty: 2, fighting: true }, looks, ['human', ...Array(bots).fill('bot')], Number(q.get('seed') ?? 1), sets);
+const race = new Race3D(stage, { mode: 'race', track: q.get('track') ?? 'blackpine', players: [], bots, difficulty: 2, fighting: true }, looks, ['human', ...Array(bots).fill('bot')], Number(q.get('seed') ?? 1), sets);
 race.autopilot(0);
 race.cams[0].mode = (q.get('cam') as CameraMode) ?? 'chase';
 const view = new View(gfx, canvas);
@@ -50,6 +50,7 @@ const frame = (dt: number) => {
   race.frame([view], dt);
   stage.foliage.tick(race.time);
   stage.props.update(race.time, race.sim.pickupT);
+  stage.hazards.update(race.sim.hazards, race.sim.smashed, race.sim.time);
   stage.aim(view.camera);
   R.updateFrame(dt);
   view.render();

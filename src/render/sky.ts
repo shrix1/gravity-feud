@@ -64,11 +64,11 @@ export class Sky {
 
     const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, depthWrite: false, fog: false });
     const dir = T.positionWorld.sub(T.cameraPosition).normalize();
-    const c = this.colour(dir, (globalThis as { __skyLevel?: number }).__skyLevel ?? 0).toVar();
+    const c = this.shown(this.colour(dir, 0)).toVar();
     const s = dir.dot(v3(this.sunDir)).clamp(0, 1);
     // the disc itself, a little larger than life, so that bloom has something to work with
     const disc = T.smoothstep(0.99988, 0.99996, s).mul(90).add(s.pow(1800).mul(5)).add(s.pow(90).mul(0.35));
-    mat.colorNode = c.min(T.vec3(14)).add(rgb(look.sunColour).mul(disc));
+    mat.colorNode = c.add(rgb(look.sunColour).mul(disc));
     this.dome = new THREE.Mesh(new THREE.SphereGeometry(1, 64, 32), mat);
     this.dome.scale.setScalar(9000);
     this.dome.frustumCulled = false;
@@ -85,7 +85,7 @@ export class Sky {
       const d = v.length().toVar();
       const dn = v.div(d.max(0.001)).toVar();
       const flat = T.vec3(dn.x, dn.y.abs().mul(0.35).add(0.05), dn.z).normalize();
-      const back = this.colour(flat, 5.5).toVar();
+      const back = this.shown(this.colour(flat, 5.5)).toVar();
       const toSun = dn.dot(v3(this.sunDir)).max(0).toVar();
       const tint = rgb(look.hazeTint);
       const col = back.min(T.vec3(3)).mul(tint).add(rgb(look.sunColour).mul(toSun.pow(6).mul(0.32)));
@@ -98,10 +98,6 @@ export class Sky {
       const avg = T.select(dy.abs().lessThan(0.001), T.exp(y0.negate()), T.exp(y0.negate()).sub(T.exp(y1.negate())).div(dy));
       const low = avg.min(40).mul(d).mul(look.mistDensity);
       const f = T.float(1).sub(T.exp(thin.add(low).negate())).clamp(0, 0.985);
-      const dbg = (globalThis as { __fog?: string }).__fog;
-      if (dbg === 'back') return T.vec4(back, 1);
-      if (dbg === 'col') return T.vec4(col, 1);
-      if (dbg === 'f') return T.vec4(f, f, f, 1);
       return T.vec4(col, f);
     })();
   }
@@ -114,7 +110,14 @@ export class Sky {
     const v = T.float(0.5).sub(T.asin(dir.y.clamp(-1, 1)).div(Math.PI)).clamp(0.001, 0.499);
     const t = T.texture(this.map, T.vec2(u, v)).level(level).rgb;
     const m = T.max(t.r, T.max(t.g, t.b));
-    return t.div(T.float(1).sub(m).max(0.012));
+    // undo c / (3 + max c), see tools/assets/sky.mjs
+    return t.mul(3).div(T.float(1).sub(m).max(0.05));
+  }
+
+  /** What a camera set for the ground makes of the sky: the glare rolls off instead of burning out half the picture. */
+  private shown(c: N): N {
+    const m = T.max(c.r, T.max(c.g, c.b));
+    return c.mul(T.float(0.78).div(m.mul(0.42).add(1)));
   }
 
   setLevel(l: Level) {

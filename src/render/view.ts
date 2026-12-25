@@ -116,7 +116,8 @@ export class View {
       const l0 = shown.dot(T.vec3(0.2126, 0.7152, 0.0722)).toVar();
       shown.assign(T.mix(T.vec3(l0), shown, u.saturation));
       shown.addAssign(u.cool.mul(l0.oneMinus().pow(3)));
-      shown.mulAssign(T.mix(T.vec3(1), u.warm, l0.mul(0.55)));
+      // warmth belongs in the upper mid-tones; white stays white
+      shown.mulAssign(T.mix(T.vec3(1), u.warm, l0.mul(l0.oneMinus()).mul(2.4)));
       const r = q.mul(T.vec2(1, 0.86)).length();
       shown.mulAssign(T.float(1).sub(T.smoothstep(0.32, 0.78, r).mul(u.vignette.add(u.rush.mul(0.22)))));
       // knocked about: edges flush red

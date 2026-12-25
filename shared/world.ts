@@ -54,7 +54,7 @@ export interface PropSpot {
 }
 
 /** Plant and rock kinds the scatterer knows; each biome maps them to real models. */
-export const SCATTER = ['treeA', 'treeB', 'treeC', 'snag', 'sapling', 'bush', 'fern', 'grass', 'flower', 'rockS', 'rockM', 'rockL', 'log', 'stump', 'debris', 'cliff'] as const;
+export const SCATTER = ['treeA', 'treeB', 'treeC', 'snag', 'sapling', 'bush', 'fern', 'grass', 'flower', 'rockS', 'rockM', 'rockL', 'log', 'stump', 'debris', 'cliff', 'pebble'] as const;
 export type ScatterKind = (typeof SCATTER)[number];
 export interface ScatterSet {
   kind: ScatterKind;
@@ -156,10 +156,12 @@ export function buildWorld(def: TrackDef, opts: { scatter?: boolean } = {}): Wor
     const z = z0 + j * COARSE;
     for (let i = 0; i < cnx; i++) {
       const x = x0 + i * COARSE;
-      const u = Math.max(0, Math.abs(x - spineX[j]) - def.spurHalf);
+      // the spur ends in broad, almost level ground around the finish
+      const low = smoothstep(zB - 420, zB - 20, z);
+      const u = Math.max(0, Math.abs(x - spineX[j]) - def.spurHalf - 60 * low);
       const rough = 0.35 + 0.65 * smoothstep(20, 160, Math.abs(x - spineX[j]));
       M[j * cnx + i] =
-        spineH[j] - def.spurFall * Math.pow(u, 1.12) + 13 * rough * fbm2(x / 170, z / 170, 3, seed) + 4.5 * rough * fbm2(x / 47, z / 47, 3, seed + 5);
+        spineH[j] - def.spurFall * (1 - 0.82 * low) * Math.pow(u, 1.12) + 13 * rough * fbm2(x / 170, z / 170, 3, seed) + 4.5 * rough * fbm2(x / 47, z / 47, 3, seed + 5);
     }
   }
   const val = new Float32Array(cnx * cnz);
@@ -783,7 +785,7 @@ const DENS: Record<TrackDef['biome'], Record<number, Density>> = {
 
 /** plants wider than this keep that much distance from the trail edge */
 const CLEAR: Record<ScatterKind, number> = {
-  treeA: 1.5, treeB: 1.4, treeC: 1.3, snag: 1.1, sapling: 0.8, bush: 0.7, fern: 0.15, grass: 0, flower: 0.15, rockS: 0.05, rockM: 0.9, rockL: 1.8, log: 1.8, stump: 1.0, debris: 0, cliff: 1,
+  treeA: 1.5, treeB: 1.4, treeC: 1.3, snag: 1.1, sapling: 0.8, bush: 0.7, fern: 0.15, grass: 0, flower: 0.15, rockS: 0.05, rockM: 0.9, rockL: 1.8, log: 1.8, stump: 1.0, debris: 0, cliff: 1, pebble: -9,
 };
 
 function scatterAll(w: World) {
@@ -816,7 +818,7 @@ function scatterAll(w: World) {
         const df = far[k];
         if (df > range) continue;
         // nothing but loose bits grows on the trail itself
-        if (w.edge[k] > 134 && kind !== 'debris') continue;
+        if (w.edge[k] > 134 && kind !== 'debris' && kind !== 'pebble') continue;
         const d = dens[w.zone[k]]?.[kind] ?? 0;
         if (d <= 0) continue;
         let p = d / max;
@@ -832,6 +834,7 @@ function scatterAll(w: World) {
         const st = Math.hypot(gx, gz);
         if (big && st > 1.15) continue;
         if ((kind === 'grass' || kind === 'fern' || kind === 'bush' || kind === 'flower' || kind === 'log' || kind === 'stump') && st > 1.0) continue;
+        if (kind.startsWith('rock') && st > 0.95) continue;
         if (w.wet[k] > 120 && kind !== 'rockS' && kind !== 'rockM' && kind !== 'fern') continue;
         const r3 = hash2(i, j, seed + ki * 17 + 4);
         const r4 = hash2(i, j, seed + ki * 17 + 5);
@@ -842,6 +845,26 @@ function scatterAll(w: World) {
     // on solids: trees and big rocks must not stand inside each other
     if (big || kind === 'rockL' || kind === 'rockM' || kind === 'stump' || kind === 'log') thin(out, w, kind);
     w.scatter.push({ kind, count: out.length / SCATTER_STRIDE, data: new Float32Array(out) });
+  }
+  // loose stones where wheels push them: thick along the edges, few in the riding line, more where the ground is rough
+  {
+    const out: number[] = [];
+    const cell = 0.62;
+    const sand = w.def.biome === 'canyon' ? 0.75 : 1;
+    for (let j = 0; j < (nz1 - 1) / cell; j++)
+      for (let i = 0; i < (nx1 - 1) / cell; i++) {
+        const x = x0 + (i + hash2(i, j, seed + 701)) * cell;
+        const z = z0 + (j + hash2(i, j, seed + 702)) * cell;
+        const k = Math.round(z - z0) * nx1 + Math.round(x - x0);
+        const e = (w.edge[k] - 128) / 32;
+        if (w.edge[k] === 0 || e < -1.5) continue;
+        const lip = Math.exp(-((e - 0.35) ** 2) / 0.55);
+        const p = (0.05 + 0.75 * lip + 0.55 * (w.rock[k] / 255)) * (1 - 0.85 * (w.centre[k] / 255)) * sand * (0.35 + noise2(x / 5, z / 5, seed + 703) + 0.4);
+        if (hash2(i, j, seed + 704) > p) continue;
+        const r3 = hash2(i, j, seed + 705);
+        out.push(x, hf.h(x, z) - 0.008, z, hash2(i, j, seed + 706) * 6.283, 0.13 + 0.42 * r3 * r3 * r3, 0, 0, hash2(i, j, seed + 707));
+      }
+    w.scatter.push({ kind: 'pebble', count: out.length / SCATTER_STRIDE, data: new Float32Array(out) });
   }
   // photographed rock faces against every wall and cliff
   {

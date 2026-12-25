@@ -5,6 +5,7 @@ import time
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import openvdb
+import bmesh
 import bpy
 import lib as L
 import blib as B
@@ -128,11 +129,24 @@ def main():
             if (fn_ * grad(a, org, h, p[q[:, 0]])).sum() < 0:
                 q = q[:, ::-1]
         ob = B.mesh_obj(name, p, q)
+        # reduce one half and mirror it: exact symmetry without the slivers of a symmetric collapse
+        bm = bmesh.new()
+        bm.from_mesh(ob.data)
+        bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], dist=1e-6, plane_co=(0, 0, 0), plane_no=(1, 0, 0), clear_inner=True)
+        bm.to_mesh(ob.data)
+        bm.free()
         m = ob.modifiers.new("d", "DECIMATE")
-        m.ratio = min(1, TARGET[name] / (2 * len(q)))
-        m.use_symmetry = True
-        m.symmetry_axis = "X"
+        m.ratio = min(1, TARGET[name] / (4 * len(ob.data.polygons)))
         lv, lf = B.get_mesh(ob, evaluated=True)
+        be = np.unique(L.boundary_edges(lf))
+        lv[be[np.abs(lv[be, 0]) < 0.004], 0] = 0
+        mid = lv[:, 0] == 0
+        mv = lv * [-1, 1, 1]
+        idx = np.arange(len(lv)) + len(lv)
+        idx[mid] = np.where(mid)[0]
+        lf = np.concatenate([lf, idx[lf][:, ::-1]])
+        lv = np.concatenate([lv, mv])
+        lv, lf, _ = L.compact(lv, lf)
         lf = lf[visible(name, lv, lf)]
         lf = L.drop_crumbs(lf)
         lv, lf, _ = L.compact(lv, lf)

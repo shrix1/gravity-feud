@@ -284,8 +284,8 @@
   ],
   "family": "under",
   "file": "plants/fern_1.glb",
-  "height": 0.642,
-  "radius": 0.739,
+  "height": 0.689,
+  "radius": 0.826,
   "lods": [
    480,
    128,
@@ -314,8 +314,8 @@
   ],
   "family": "under",
   "file": "plants/fern_2.glb",
-  "height": 0.606,
-  "radius": 0.654,
+  "height": 0.652,
+  "radius": 0.733,
   "lods": [
    408,
    128,
@@ -614,6 +614,284 @@
   }
  },
  {
+  "id": "meadow_1",
+  "kind": "meadow",
+  "variant": 1,
+  "biome": [
+   "highline"
+  ],
+  "family": "meadow",
+  "file": "plants/meadow_1.glb",
+  "height": 0.516,
+  "radius": 0.468,
+  "lods": [
+   78,
+   28,
+   6
+  ],
+  "switch": [
+   6,
+   14,
+   35
+  ],
+  "trunkRadius": 0,
+  "collision": "none",
+  "alphaTest": 0.4,
+  "translucency": "#a5ad3a",
+  "textures": {
+   "leafColor": "plants/meadow_leaf_color.ktx2",
+   "leafNormal": "plants/meadow_leaf_normal.ktx2"
+  }
+ },
+ {
+  "id": "meadow_2",
+  "kind": "meadow",
+  "variant": 2,
+  "biome": [
+   "highline"
+  ],
+  "family": "meadow",
+  "file": "plants/meadow_2.glb",
+  "height": 0.412,
+  "radius": 0.431,
+  "lods": [
+   78,
+   28,
+   6
+  ],
+  "switch": [
+   6,
+   14,
+   35
+  ],
+  "trunkRadius": 0,
+  "collision": "none",
+  "alphaTest": 0.4,
+  "translucency": "#a5ad3a",
+  "textures": {
+   "leafColor": "plants/meadow_leaf_color.ktx2",
+   "leafNormal": "plants/meadow_leaf_normal.ktx2"
+  }
+ },
+ {
+  "id": "alpine_1",
+  "kind": "alpine",
+  "variant": 1,
+  "biome": [
+   "highline"
+  ],
+  "family": "meadow",
+  "file": "plants/alpine_1.glb",
+  "height": 0.18,
+  "radius": 0.173,
+  "lods": [
+   68,
+   16,
+   8
+  ],
+  "switch": [
+   6,
+   14,
+   32
+  ],
+  "trunkRadius": 0,
+  "collision": "none",
+  "alphaTest": 0.4,
+  "translucency": "#a5ad3a",
+  "textures": {
+   "leafColor": "plants/meadow_leaf_color.ktx2",
+   "leafNormal": "plants/meadow_leaf_normal.ktx2"
+  }
+ },
+ {
+  "id": "alpine_2",
+  "kind": "alpine",
+  "variant": 2,
+  "biome": [
+   "highline"
+  ],
+  "family": "meadow",
+  "file": "plants/alpine_2.glb",
+  "height": 0.192,
+  "radius": 0.366,
+  "lods": [
+   68,
+   16,
+   8
+  ],
+  "switch": [
+   6,
+   14,
+   32
+  ],
+  "trunkRadius": 0,
+  "collision": "none",
+  "alphaTest": 0.4,
+  "translucency": "#a5ad3a",
+  "textures": {
+   "leafColor": "plants/meadow_leaf_color.ktx2",
+   "leafNormal": "plants/meadow_leaf_normal.ktx2"
+  }
+ },
+ {
+  "id": "alpine_3",
+  "kind": "alpine",
+  "variant": 3,
+  "biome": [
+   "highline"
+  ],
+  "family": "meadow",
+  "file": "plants/alpine_3.glb",
+  "height": 0.424,
+  "radius": 0.254,
+  "lods": [
+   54,
+   28,
+   6
+  ],
+  "switch": [
+   6,
+   14,
+   32
+  ],
+  "trunkRadius": 0,
+  "collision": "none",
+  "alphaTest": 0.4,
+  "translucency": "#a5ad3a",
+  "textures": {
+   "leafColor": "plants/meadow_leaf_color.ktx2",
+   "leafNormal": "plants/meadow_leaf_normal.ktx2"
+  }
+ },
+ {
+  "id": "dryshrub_1",
+  "kind": "dryshrub",
+  "variant": 1,
+  "biome": [
+   "canyon"
+  ],
+  "family": "desert",
+  "file": "plants/dryshrub_1.glb",
+  "height": 0.879,
+  "radius": 0.841,
+  "lods": [
+   384,
+   120,
+   16
+  ],
+  "switch": [
+   8,
+   20,
+   50
+  ],
+  "trunkRadius": 0,
+  "collision": "none",
+  "alphaTest": 0.4,
+  "translucency": "#8a8f3a",
+  "textures": {
+   "leafColor": "plants/desert_leaf_color.ktx2",
+   "leafNormal": "plants/desert_leaf_normal.ktx2"
+  }
+ },
+ {
+  "id": "dryshrub_2",
+  "kind": "dryshrub",
+  "variant": 2,
+  "biome": [
+   "canyon"
+  ],
+  "family": "desert",
+  "file": "plants/dryshrub_2.glb",
+  "height": 0.513,
+  "radius": 0.386,
+  "lods": [
+   78,
+   28,
+   6
+  ],
+  "switch": [
+   8,
+   20,
+   50
+  ],
+  "trunkRadius": 0,
+  "collision": "none",
+  "alphaTest": 0.4,
+  "translucency": "#8a8f3a",
+  "textures": {
+   "leafColor": "plants/desert_leaf_color.ktx2",
+   "leafNormal": "plants/desert_leaf_normal.ktx2"
+  }
+ },
+ {
+  "id": "searsia_1",
+  "kind": "searsia",
+  "variant": 1,
+  "biome": [
+   "canyon"
+  ],
+  "family": "desert",
+  "file": "plants/searsia_1.glb",
+  "height": 2.783,
+  "radius": 2.264,
+  "lods": [
+   384,
+   120,
+   16
+  ],
+  "switch": [
+   14,
+   35,
+   90
+  ],
+  "trunkRadius": 0.18,
+  "collision": {
+   "type": "cylinder",
+   "r": 0.18,
+   "h": 1.2
+  },
+  "alphaTest": 0.4,
+  "translucency": "#8a8f3a",
+  "textures": {
+   "leafColor": "plants/desert_leaf_color.ktx2",
+   "leafNormal": "plants/desert_leaf_normal.ktx2"
+  }
+ },
+ {
+  "id": "searsia_2",
+  "kind": "searsia",
+  "variant": 2,
+  "biome": [
+   "canyon"
+  ],
+  "family": "desert",
+  "file": "plants/searsia_2.glb",
+  "height": 2.271,
+  "radius": 1.929,
+  "lods": [
+   384,
+   120,
+   16
+  ],
+  "switch": [
+   14,
+   35,
+   90
+  ],
+  "trunkRadius": 0.18,
+  "collision": {
+   "type": "cylinder",
+   "r": 0.18,
+   "h": 1.2
+  },
+  "alphaTest": 0.4,
+  "translucency": "#8a8f3a",
+  "textures": {
+   "leafColor": "plants/desert_leaf_color.ktx2",
+   "leafNormal": "plants/desert_leaf_normal.ktx2"
+  }
+ },
+ {
   "id": "stump_1",
   "kind": "stump",
   "variant": 1,
@@ -831,6 +1109,41 @@
    "barkColor": "plants/fir_bark_color.ktx2",
    "barkNormal": "plants/fir_bark_normal.ktx2",
    "barkOrm": "plants/fir_bark_orm.ktx2"
+  }
+ },
+ {
+  "id": "quiver_1",
+  "kind": "quiver",
+  "variant": 1,
+  "biome": [
+   "canyon"
+  ],
+  "family": "desert",
+  "file": "plants/quiver_1.glb",
+  "height": 3.789,
+  "radius": 1.284,
+  "lods": [
+   5799,
+   1500,
+   339
+  ],
+  "switch": [
+   14,
+   35,
+   120
+  ],
+  "trunkRadius": 0.304,
+  "collision": {
+   "type": "cylinder",
+   "r": 0.304,
+   "h": 3.79
+  },
+  "alphaTest": 0.4,
+  "translucency": "#8a8f3a",
+  "textures": {
+   "barkColor": "plants/desert_bark_color.ktx2",
+   "barkNormal": "plants/desert_bark_normal.ktx2",
+   "barkOrm": "plants/desert_bark_orm.ktx2"
   }
  }
 ]

@@ -261,6 +261,7 @@ export class Particles {
     else if (e.t === 'crash') this.burst(s, 12, 1.8);
     else if (e.t === 'splash') for (let i = 0; i < 26; i++) this.puff(s.x, s.y + 0.1, s.z, s.vx * 0.3 + (Math.random() - 0.5) * 5, 2 + Math.random() * 3, s.vz * 0.3 + (Math.random() - 0.5) * 5, 0.9, 0.7, Surf.WATER, 0.5);
     else if (e.t === 'clip') for (let i = 0; i < 10; i++) this.clod(s.x, s.y + 0.8, s.z, s.vx * 0.3 + (Math.random() - 0.5) * 4, Math.random() * 3, s.vz * 0.3 + (Math.random() - 0.5) * 4, 0.02 + Math.random() * 0.03, 0.8, Surf.WOOD);
+    else if (e.t === 'smash') for (let i = 0; i < 26; i++) this.clod(s.x + (Math.random() - 0.5), s.y + 0.3 + Math.random() * 0.8, s.z + (Math.random() - 0.5), s.vx * (0.5 + Math.random() * 0.5) + (Math.random() - 0.5) * 5, 1 + Math.random() * 4.5, s.vz * (0.5 + Math.random() * 0.5) + (Math.random() - 0.5) * 5, 0.05 + Math.random() * 0.13, 1.1, Surf.WOOD);
     else if (e.t === 'hit') for (let i = 0; i < 8; i++) this.puff(s.x, s.y + 1.2, s.z, s.vx * 0.8 + (Math.random() - 0.5) * 3, Math.random(), s.vz * 0.8 + (Math.random() - 0.5) * 3, 0.4, 0.35, Surf.GRAVEL, 0.4);
   }
 }

@@ -25,11 +25,11 @@ col = lambda ph: (lambda p: np.c_[np.zeros(len(p)), np.full(len(p), ph), np.ones
 def fern(at, seed, H=.72, R=.62, n=20):
     r = np.random.default_rng(seed); fr = []
     for i in range(n):
-        inner = i >= n - 5; az = i * 2.39996 + r.normal(0, .22); fr.append(dict(az=az, e0=math.radians(r.uniform(80, 87) if inner else r.uniform(75, 88)), e1=math.radians(r.uniform(10, 35) if inner else r.uniform(-62, -18)), L=(.72 if inner else .84) * r.uniform(.82, 1.12), nm='frond2' if inner else ['frond0', 'frond1', 'frond3'][r.integers(0, 3)], ph=r.random(), roll=r.normal(0, .18), sw=r.normal(0, .22), fold=r.uniform(.18, .42), m=r.random() < .5, k=r.uniform(1.6, 2.4)))
+        inner = i >= n - 5; az = i * 2.39996 + r.normal(0, .22); fr.append(dict(az=az, e0=math.radians(r.uniform(80, 87) if inner else r.uniform(64, 86)), e1=math.radians(r.uniform(10, 35) if inner else r.uniform(-62, -18)), L=(.76 if inner else .90) * r.uniform(.82, 1.12), nm='frond2' if inner else ['frond0', 'frond1', 'frond3'][r.integers(0, 3)], ph=r.random(), roll=r.normal(0, .18), sw=r.normal(0, .22), fold=r.uniform(.18, .42), m=r.random() < .5, k=r.uniform(1.6, 2.4)))
 
     def curve(f, L):
         s = np.linspace(0, L, 40); th = f['e0'] + (f['e1'] - f['e0']) * (s / L) ** f['k']; az = f['az'] + f['sw'] * (s / L) ** 1.5; ds = L / 39
-        P = np.c_[np.cumsum(np.cos(th) * np.cos(az)), np.cumsum(np.sin(th)), np.cumsum(np.cos(th) * np.sin(az))] * ds + D(f['az']) * .035 + UP * -.02
+        P = np.c_[np.cumsum(np.cos(th) * np.cos(az)), np.cumsum(np.sin(th)), np.cumsum(np.cos(th) * np.sin(az))] * ds + D(f['az']) * .055 + UP * -.02
         return lambda x: np.array([np.interp(x, s, P[:, c]) for c in range(3)])
     out = []; nf = soft(.8, .45, .45, .2)
     for lod, (cnt, seg, w) in enumerate(((n, 6, 1.22), (16, 4, 1.42), (6, 2, 2.6))):

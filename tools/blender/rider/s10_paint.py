@@ -68,6 +68,8 @@ class Paint:
         self.s = along[i] / self.k
         self.C = np.tile(np.array([0.05] * 3), (len(i), 1))
         self.M = np.zeros((len(i), 3))
+        self.U0 = np.full(len(i), 0.05)                     # share of the base that is NOT tinted, and the plain base
+        self.C0 = np.full(len(i), 0.05)
         self.R = np.full(len(i), 0.8)
         self.E = np.zeros(len(i))
         self.H = np.zeros(len(i))
@@ -90,6 +92,9 @@ class Paint:
             self.M *= (1 - a)[:, None]
         if col is not None:
             self.C += (np.array(col) - self.C) * a[:, None]
+            g = float(np.mean(col))
+            self.C0 += (g - self.C0) * a
+            self.U0 += ((0 if m is not None else g) - self.U0) * a
         if r is not None:
             self.R += (r - self.R) * a
         if e is not None:
@@ -112,6 +117,10 @@ class Paint:
 
     def done(self):
         i = self.i
+        # at soft edges between a tinted and a dark area the mask is weighted by what each side contributes,
+        # so that base * mix(1, tint, mask) has no light fringe
+        tot = np.maximum(self.M.sum(1), 1e-6)
+        self.M *= ((1 - self.U0 / np.maximum(self.C0, 1e-6)) / tot * np.clip(tot * 50, 0, 1))[:, None]
         base[i], mask[i], rough[i], metal[i], height[i] = np.clip(self.C, 0, 1), np.clip(self.M, 0, 1), np.clip(self.R, 0.04, 1), self.E, self.H * self.k
 
 
@@ -154,7 +163,7 @@ def jersey():
     # torso
     phi = np.arctan2(z - 0.010, ax_)
     torso = q < 0.05
-    side = np.interp(y, [0.92, 1.05, 1.20, 1.30, 1.36], [0.46, 0.44, 0.38, 0.30, 0.16])
+    side = np.interp(y, [0.92, 1.05, 1.20, 1.30, 1.385, 1.42], [0.46, 0.44, 0.38, 0.30, 0.17, -0.2])
     dside = (side - np.abs(phi + 0.05)) * 0.155                      # metres inside the side panel
     # lower back: slashes fade to black
     t = (1.105 - y) / 0.150
@@ -294,7 +303,7 @@ def helmet():
     p.put(p.step(dch) * low * (z >= 0.075) * slashes(p, z, y, (z - 0.075) / 0.085, 0.024, 0.8), m=1)
     p.put(p.line(dch, 0.0016) * low * (z > 0.095), m=2)
     # everything recessed: vents, inner edge, EPS and mesh
-    deep = p.step(-0.0045 - S)
+    deep = p.step(-0.0024 - (S - H.relief(x, y, z)))
     p.put(deep, (0.012,) * 3, r=0.85)
     bead = np.minimum(np.hypot(S - 0.0002, P - 0.0004), np.hypot(S - 0.0002, B_ - 0.0002)) - 0.0033
     p.put(p.step(-bead), (0.014,) * 3, r=0.62)

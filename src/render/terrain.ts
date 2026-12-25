@@ -40,14 +40,16 @@ export class Terrain {
   private readonly mips: { lo: Float32Array; hi: Float32Array; nx: number; nz: number }[] = [];
   private readonly w: World;
   private readonly tints: GroundTint[];
+  private readonly snow: boolean;
   private readonly frustum = new THREE.Frustum();
   private readonly pv = new THREE.Matrix4();
   private readonly box = new THREE.Box3();
   count = 0;
 
-  constructor(w: World, maps: GroundMaps, layers: GroundLayers, tints: GroundTint[]) {
+  constructor(w: World, maps: GroundMaps, layers: GroundLayers, tints: GroundTint[], snow = false) {
     this.w = w;
     this.tints = tints;
+    this.snow = snow;
     const { hf } = w;
     const data = (a: ArrayBufferView, nx: number, nz: number, f: THREE.PixelFormat, t: THREE.TextureDataType) => {
       const q = new THREE.DataTexture(a as never, nx, nz, f as never, t);
@@ -177,7 +179,7 @@ export class Terrain {
         rock.mul(3).mul(trail.mul(0.55).oneMinus()), // 4 mossy rock
         off.mul(grass).mul(1.05), // 5 grass
         trail.mul(stony).add(shoulder.mul(T.smoothstep(0.1, 0.6, n1)).mul(0.6)), // 6 gravel
-        trail.mul(soil).mul(0.75).add(shoulder.mul(canopy).mul(0.7)).add(cv.a.mul(off).mul(1.1)), // 7 dark soil
+        trail.mul(soil).mul(0.75).add(shoulder.mul(canopy).mul(0.7)).add(this.snow ? T.float(0) : cv.a.mul(off).mul(1.1)), // 7 dark soil
       ].map((v) => T.float(v).max(0).toVar());
 
       const best = T.float(0).toVar();
@@ -260,11 +262,44 @@ export class Terrain {
       // the line everyone rides: packed, a touch lighter and smoother, with loose stuff pushed to the sides
       const worn = tr.g.mul(trail).mul(T.smoothstep(-0.5, 0.5, n1.add(0.35))).toVar();
       col.mulAssign(T.float(1).add(worn.mul(0.13)));
+      // grooves worn by tyres, following the trail, wandering a little
+      const off2 = (o: N) => T.texture(this.trailTex, this.uvTrail(xz.add(o))).g;
+      const side = T.vec2(off2(T.vec2(0.7, 0)).sub(off2(T.vec2(-0.7, 0))), off2(T.vec2(0, 0.7)).sub(off2(T.vec2(0, -0.7)))).toVar();
+      const sl = side.length().max(0.02);
+      const lat = tr.g.oneMinus().mul(2.6).add(n1.mul(0.3)).add(n2.mul(0.05)).toVar();
+      const rut = T.float(0).toVar();
+      const rutD = T.float(0).toVar();
+      for (const [c, wd, a] of [[0.34, 0.085, 1], [0.86, 0.075, 0.8], [1.42, 0.09, 0.6], [2.02, 0.08, 0.4]] as const) {
+        const q = lat.sub(c).div(wd).toVar();
+        const e = T.exp(q.mul(q).negate()).mul(a).toVar();
+        rut.addAssign(e);
+        rutD.addAssign(e.mul(q));
+      }
+      const rutK = trail.mul(rock.oneMinus()).mul(falloff(14, 42, dist)).mul(T.smoothstep(-0.45, 0.35, n0.add(n1.mul(0.5)).add(0.2))).mul(T.smoothstep(0.05, 0.3, tr.g)).toVar();
+      col.mulAssign(T.float(1).sub(rut.mul(rutK).mul(0.3)));
+      rough.mulAssign(T.float(1).sub(rut.mul(rutK).mul(0.12)));
+      const rutN = side.div(sl).mul(rutD.mul(rutK).mul(0.42)).toVar();
       const fade = falloff(8, 70, dist).mul(0.55).add(0.75).mul(worn.mul(0.35).oneMinus());
-      const t = nrm.mul(2).sub(1).mul(fade).mul(pud.oneMinus()).toVar();
-      gNormal.assign(T.vec3(nor.x.add(t.x), nor.y, nor.z.sub(t.y)).normalize());
+      const t = nrm.mul(2).sub(1).mul(fade).mul(pud.oneMinus()).add(T.vec2(rutN.x, rutN.y.negate())).toVar();
+      const bump = T.float(1).toVar();
+      if (this.snow) {
+        // lies on flat ground, thins out on steep faces, trodden and dirty where people ride
+        const lie = cv.a.add(best.oneMinus().mul(0.25)).sub(0.12);
+        const sn = T.smoothstep(0.3, 0.58, lie.add(n1.mul(0.14)).add(n2.mul(0.05))).mul(falloff(0.2, 0.42, slope)).toVar();
+        const trod = trail.mul(T.smoothstep(-0.2, 0.5, n2.add(n1.mul(0.6)).add(worn.mul(0.5)))).toVar();
+        const white = T.mix(rgb(0xd3dae4), rgb(0xa9afb6), trod.mul(0.75)).mul(T.float(1).add(big.mul(0.05)));
+        col.assign(T.mix(col, white, sn.mul(trail.mul(0.16).oneMinus())));
+        rough.assign(T.mix(rough, T.mix(T.float(0.52), T.float(0.72), trod), sn));
+        bump.assign(sn.mul(T.mix(T.float(0.8), T.float(0.45), trod)).oneMinus());
+        // wind ripples, and grains that catch the sun
+        const ripple = T.mx_noise_float(T.vec2(xz.x.mul(1.1).add(xz.y.mul(0.4)), xz.y.mul(0.35))).mul(0.12).mul(sn);
+        t.addAssign(T.vec2(ripple, ripple.mul(0.3)));
+        const spark = T.smoothstep(0.93, 0.99, T.mx_cell_noise_float(xz.mul(95))).mul(falloff(3, 14, dist)).mul(sn);
+        rough.subAssign(spark.mul(0.4));
+      }
+      gNormal.assign(T.vec3(nor.x.add(t.x.mul(bump)), nor.y, nor.z.sub(t.y.mul(bump))).normalize());
       gRough.assign(rough.clamp(0.05, 1));
-      gAo.assign(ra.y.mul(shape.b).mul(T.mix(1, 0.34, canopy)));
+      gAo.assign(ra.y.mul(T.mix(T.float(0.34), T.float(1), shape.b)).mul(T.mix(1, 0.34, canopy)));
       return col;
     });
     m.colorNode = shade();
