@@ -98,12 +98,18 @@ async function run(kind) {
   const h = await me();
   await set(2, 0);
   checks.push(['left face button hits left', h.attack === -1, h.attack]);
-  await sleep(700);
-  await p.evaluate(() => { const g = window.__game; g.race.sim.riders[g.race.humans()[0]].s.boost = 1; });
-  await set(3, 1);
-  await sleep(120);
-  const s = await me();
-  await set(3, 0);
+  // nobody steered for a while: he may be lying in a bush. Sprinting needs both wheels on the ground
+  await sleep(400);
+  await set(7, 1);
+  const sprint = async () => {
+    await p.waitForFunction(() => { const g = window.__game; const q = g.race.sim.riders[g.race.humans()[0]]; return q.s.mode === 0 && q.s.speed > 2; }, null, { timeout: 9000 });
+    await p.evaluate(() => { const g = window.__game; const q = g.race.sim.riders[g.race.humans()[0]].s; q.boost = 1; q.balance = 1; });
+    await set(3, 1);
+    const ok = await p.waitForFunction(() => { const g = window.__game; return g.race.sim.riders[g.race.humans()[0]].s.boosting; }, null, { timeout: 700 }).then(() => true, () => false);
+    await set(3, 0);
+    return ok;
+  };
+  const s = { boost: (await sprint()) || (await sprint()) };
   checks.push(['top face button sprints', s.boost]);
   const rum = await p.evaluate(() => window.__rumbles.length);
   checks.push(['rumbles', rum > 2, `${rum} times`]);
