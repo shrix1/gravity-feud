@@ -22,6 +22,26 @@ export const LAYERS = {
     { id: 'rocky_trail', tile: 2.0 },
     { id: 'mud_forest', tile: 2.0 },
   ],
+  canyon: [
+    { id: 'red_dirt_mud_01', tile: 1.5 },
+    { id: 'red_sand', tile: 3.0 },
+    { id: 'sandy_gravel_02', tile: 2.5 },
+    { id: 'red_mud_stones', tile: 1.5 },
+    { id: 'cliff_side', tile: 1.83 },
+    { id: 'cracked_red_ground', tile: 2.0 },
+    { id: 'dry_ground_rocks', tile: 4.0 },
+    { id: 'red_laterite_soil_stones', tile: 2.0 },
+  ],
+  highline: [
+    { id: 'rocky_trail', tile: 2.0 },
+    { id: 'gravel_ground_01', tile: 3.0 },
+    { id: 'grass_path_3', tile: 1.5 },
+    { id: 'brown_mud_03', tile: 1.5 },
+    { id: 'marble_rock_01', tile: 2.5 },
+    { id: 'leafy_grass', tile: 2.0 },
+    { id: 'rocks_ground_01', tile: 2.0 },
+    { id: 'rock_ground', tile: 1.5 },
+  ],
 };
 const biome = process.argv[2] ?? 'evergreen';
 const size = Number(process.argv[3] ?? 1024);

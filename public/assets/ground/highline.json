@@ -1,0 +1,76 @@
+{
+ "layers": [
+  {
+   "id": "rocky_trail",
+   "tile": 2,
+   "mean": [
+    147,
+    128,
+    107
+   ]
+  },
+  {
+   "id": "gravel_ground_01",
+   "tile": 3,
+   "mean": [
+    146,
+    131,
+    104
+   ]
+  },
+  {
+   "id": "grass_path_3",
+   "tile": 1.5,
+   "mean": [
+    115,
+    103,
+    77
+   ]
+  },
+  {
+   "id": "brown_mud_03",
+   "tile": 1.5,
+   "mean": [
+    83,
+    73,
+    59
+   ]
+  },
+  {
+   "id": "marble_rock_01",
+   "tile": 2.5,
+   "mean": [
+    151,
+    138,
+    121
+   ]
+  },
+  {
+   "id": "leafy_grass",
+   "tile": 2,
+   "mean": [
+    151,
+    131,
+    89
+   ]
+  },
+  {
+   "id": "rocks_ground_01",
+   "tile": 2,
+   "mean": [
+    135,
+    125,
+    110
+   ]
+  },
+  {
+   "id": "rock_ground",
+   "tile": 1.5,
+   "mean": [
+    114,
+    106,
+    95
+   ]
+  }
+ ]
+}

@@ -80,6 +80,7 @@ export class Player {
       this.taken.push({ slots, last });
       slots.forEach((i, k) => {
         this.mine.add(i);
+        this.done.delete(i);
         this.from[i] = { t: Math.max(0, this.net.raceTime()), d: last[k] ? last[k].progress - 11 : 0 };
       });
     });

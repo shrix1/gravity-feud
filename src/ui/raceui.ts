@@ -63,7 +63,7 @@ export const pause = (c: Ctx, cfg: RaceConfig, by: DeviceId | undefined, done: (
         h('h2', null, 'Controller unplugged'),
         h('p', null, solo ? 'Plug it back in, or carry on with any other controller or the keyboard.' : `${listed(m.map(({ i }) => `Player ${i + 1}`))}: plug it back in to carry on.`),
       );
-    const k = cfg.players.findIndex((p) => p.device === by);
+    const k = solo ? 0 : cfg.players.findIndex((p) => p.device === by);
     const pl = cfg.players[k];
     who.replaceChildren();
     if (pl && !m.some(({ i }) => i === k))

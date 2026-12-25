@@ -1,0 +1,836 @@
+[
+ {
+  "id": "treeA_1",
+  "kind": "treeA",
+  "variant": 1,
+  "biome": [
+   "evergreen",
+   "highline"
+  ],
+  "family": "fir",
+  "file": "trees/treeA_1.glb",
+  "height": 28.537,
+  "radius": 4.488,
+  "lods": [
+   5994,
+   1564,
+   330
+  ],
+  "switch": [
+   20,
+   45,
+   75
+  ],
+  "trunkRadius": 0.34,
+  "collision": {
+   "type": "cylinder",
+   "r": 0.367,
+   "h": 8
+  },
+  "alphaTest": 0.4,
+  "translucency": "#7fa016",
+  "textures": {
+   "leafColor": "plants/fir_leaf_color.ktx2",
+   "leafNormal": "plants/fir_leaf_normal.ktx2",
+   "barkColor": "plants/fir_bark_color.ktx2",
+   "barkNormal": "plants/fir_bark_normal.ktx2",
+   "barkOrm": "plants/fir_bark_orm.ktx2"
+  },
+  "imp": {
+   "color": "trees/treeA_1_imp_color.ktx2",
+   "normal": "trees/treeA_1_imp_normal.ktx2",
+   "w": 9.419,
+   "h": 28.965,
+   "views": 8,
+   "y0": 0
+  }
+ },
+ {
+  "id": "treeB_1",
+  "kind": "treeB",
+  "variant": 1,
+  "biome": [
+   "evergreen",
+   "highline"
+  ],
+  "family": "fir",
+  "file": "trees/treeB_1.glb",
+  "height": 16.937,
+  "radius": 3.35,
+  "lods": [
+   4370,
+   1354,
+   330
+  ],
+  "switch": [
+   16,
+   38,
+   65
+  ],
+  "trunkRadius": 0.24,
+  "collision": {
+   "type": "cylinder",
+   "r": 0.259,
+   "h": 8
+  },
+  "alphaTest": 0.4,
+  "translucency": "#7fa016",
+  "textures": {
+   "leafColor": "plants/fir_leaf_color.ktx2",
+   "leafNormal": "plants/fir_leaf_normal.ktx2",
+   "barkColor": "plants/fir_bark_color.ktx2",
+   "barkNormal": "plants/fir_bark_normal.ktx2",
+   "barkOrm": "plants/fir_bark_orm.ktx2"
+  },
+  "imp": {
+   "color": "trees/treeB_1_imp_color.ktx2",
+   "normal": "trees/treeB_1_imp_normal.ktx2",
+   "w": 7.071,
+   "h": 17.192,
+   "views": 8,
+   "y0": 0
+  }
+ },
+ {
+  "id": "treeA_2",
+  "kind": "treeA",
+  "variant": 2,
+  "biome": [
+   "evergreen",
+   "highline"
+  ],
+  "family": "fir",
+  "file": "trees/treeA_2.glb",
+  "height": 26.437,
+  "radius": 4.479,
+  "lods": [
+   5918,
+   1576,
+   330
+  ],
+  "switch": [
+   20,
+   45,
+   75
+  ],
+  "trunkRadius": 0.34,
+  "collision": {
+   "type": "cylinder",
+   "r": 0.367,
+   "h": 8
+  },
+  "alphaTest": 0.4,
+  "translucency": "#7fa016",
+  "textures": {
+   "leafColor": "plants/fir_leaf_color.ktx2",
+   "leafNormal": "plants/fir_leaf_normal.ktx2",
+   "barkColor": "plants/fir_bark_color.ktx2",
+   "barkNormal": "plants/fir_bark_normal.ktx2",
+   "barkOrm": "plants/fir_bark_orm.ktx2"
+  },
+  "imp": {
+   "color": "trees/treeA_2_imp_color.ktx2",
+   "normal": "trees/treeA_2_imp_normal.ktx2",
+   "w": 9.825,
+   "h": 26.834,
+   "views": 8,
+   "y0": 0
+  }
+ },
+ {
+  "id": "treeB_2",
+  "kind": "treeB",
+  "variant": 2,
+  "biome": [
+   "evergreen",
+   "highline"
+  ],
+  "family": "fir",
+  "file": "trees/treeB_2.glb",
+  "height": 14.537,
+  "radius": 3.388,
+  "lods": [
+   3900,
+   1228,
+   330
+  ],
+  "switch": [
+   16,
+   38,
+   65
+  ],
+  "trunkRadius": 0.24,
+  "collision": {
+   "type": "cylinder",
+   "r": 0.259,
+   "h": 8
+  },
+  "alphaTest": 0.4,
+  "translucency": "#7fa016",
+  "textures": {
+   "leafColor": "plants/fir_leaf_color.ktx2",
+   "leafNormal": "plants/fir_leaf_normal.ktx2",
+   "barkColor": "plants/fir_bark_color.ktx2",
+   "barkNormal": "plants/fir_bark_normal.ktx2",
+   "barkOrm": "plants/fir_bark_orm.ktx2"
+  },
+  "imp": {
+   "color": "trees/treeB_2_imp_color.ktx2",
+   "normal": "trees/treeB_2_imp_normal.ktx2",
+   "w": 7.181,
+   "h": 14.755,
+   "views": 8,
+   "y0": 0
+  }
+ },
+ {
+  "id": "treeC_1",
+  "kind": "treeC",
+  "variant": 1,
+  "biome": [
+   "evergreen",
+   "highline"
+  ],
+  "family": "pine",
+  "file": "trees/treeC_1.glb",
+  "height": 19.726,
+  "radius": 3.745,
+  "lods": [
+   3216,
+   762,
+   322
+  ],
+  "switch": [
+   18,
+   42,
+   70
+  ],
+  "trunkRadius": 0.2,
+  "collision": {
+   "type": "cylinder",
+   "r": 0.216,
+   "h": 8
+  },
+  "alphaTest": 0.4,
+  "translucency": "#8a9a1e",
+  "textures": {
+   "leafColor": "plants/pine_leaf_color.ktx2",
+   "leafNormal": "plants/pine_leaf_normal.ktx2",
+   "barkColor": "plants/pine_bark_color.ktx2",
+   "barkNormal": "plants/pine_bark_normal.ktx2",
+   "barkOrm": "plants/pine_bark_orm.ktx2"
+  },
+  "imp": {
+   "color": "trees/treeC_1_imp_color.ktx2",
+   "normal": "trees/treeC_1_imp_normal.ktx2",
+   "w": 8.135,
+   "h": 20.021,
+   "views": 8,
+   "y0": 0
+  }
+ },
+ {
+  "id": "treeC_2",
+  "kind": "treeC",
+  "variant": 2,
+  "biome": [
+   "evergreen",
+   "highline"
+  ],
+  "family": "pine",
+  "file": "trees/treeC_2.glb",
+  "height": 17.726,
+  "radius": 3.415,
+  "lods": [
+   2840,
+   702,
+   298
+  ],
+  "switch": [
+   18,
+   42,
+   70
+  ],
+  "trunkRadius": 0.2,
+  "collision": {
+   "type": "cylinder",
+   "r": 0.216,
+   "h": 8
+  },
+  "alphaTest": 0.4,
+  "translucency": "#8a9a1e",
+  "textures": {
+   "leafColor": "plants/pine_leaf_color.ktx2",
+   "leafNormal": "plants/pine_leaf_normal.ktx2",
+   "barkColor": "plants/pine_bark_color.ktx2",
+   "barkNormal": "plants/pine_bark_normal.ktx2",
+   "barkOrm": "plants/pine_bark_orm.ktx2"
+  },
+  "imp": {
+   "color": "trees/treeC_2_imp_color.ktx2",
+   "normal": "trees/treeC_2_imp_normal.ktx2",
+   "w": 7.589,
+   "h": 17.991,
+   "views": 8,
+   "y0": 0
+  }
+ },
+ {
+  "id": "fern_1",
+  "kind": "fern",
+  "variant": 1,
+  "biome": [
+   "evergreen"
+  ],
+  "family": "under",
+  "file": "plants/fern_1.glb",
+  "height": 0.642,
+  "radius": 0.739,
+  "lods": [
+   480,
+   128,
+   24
+  ],
+  "switch": [
+   7,
+   17,
+   45
+  ],
+  "trunkRadius": 0,
+  "collision": "none",
+  "alphaTest": 0.4,
+  "translucency": "#8fae2a",
+  "textures": {
+   "leafColor": "plants/under_leaf_color.ktx2",
+   "leafNormal": "plants/under_leaf_normal.ktx2"
+  }
+ },
+ {
+  "id": "fern_2",
+  "kind": "fern",
+  "variant": 2,
+  "biome": [
+   "evergreen"
+  ],
+  "family": "under",
+  "file": "plants/fern_2.glb",
+  "height": 0.606,
+  "radius": 0.654,
+  "lods": [
+   408,
+   128,
+   24
+  ],
+  "switch": [
+   7,
+   17,
+   45
+  ],
+  "trunkRadius": 0,
+  "collision": "none",
+  "alphaTest": 0.4,
+  "translucency": "#8fae2a",
+  "textures": {
+   "leafColor": "plants/under_leaf_color.ktx2",
+   "leafNormal": "plants/under_leaf_normal.ktx2"
+  }
+ },
+ {
+  "id": "grass_1",
+  "kind": "grass",
+  "variant": 1,
+  "biome": [
+   "evergreen"
+  ],
+  "family": "under",
+  "file": "plants/grass_1.glb",
+  "height": 0.386,
+  "radius": 0.366,
+  "lods": [
+   78,
+   28,
+   6
+  ],
+  "switch": [
+   6,
+   14,
+   35
+  ],
+  "trunkRadius": 0,
+  "collision": "none",
+  "alphaTest": 0.4,
+  "translucency": "#8fae2a",
+  "textures": {
+   "leafColor": "plants/under_leaf_color.ktx2",
+   "leafNormal": "plants/under_leaf_normal.ktx2"
+  }
+ },
+ {
+  "id": "grass_2",
+  "kind": "grass",
+  "variant": 2,
+  "biome": [
+   "evergreen"
+  ],
+  "family": "under",
+  "file": "plants/grass_2.glb",
+  "height": 0.445,
+  "radius": 0.457,
+  "lods": [
+   78,
+   28,
+   6
+  ],
+  "switch": [
+   6,
+   14,
+   35
+  ],
+  "trunkRadius": 0,
+  "collision": "none",
+  "alphaTest": 0.4,
+  "translucency": "#8fae2a",
+  "textures": {
+   "leafColor": "plants/under_leaf_color.ktx2",
+   "leafNormal": "plants/under_leaf_normal.ktx2"
+  }
+ },
+ {
+  "id": "grass_3",
+  "kind": "grass",
+  "variant": 3,
+  "biome": [
+   "evergreen"
+  ],
+  "family": "under",
+  "file": "plants/grass_3.glb",
+  "height": 0.264,
+  "radius": 0.336,
+  "lods": [
+   72,
+   28,
+   6
+  ],
+  "switch": [
+   6,
+   14,
+   35
+  ],
+  "trunkRadius": 0,
+  "collision": "none",
+  "alphaTest": 0.4,
+  "translucency": "#8fae2a",
+  "textures": {
+   "leafColor": "plants/under_leaf_color.ktx2",
+   "leafNormal": "plants/under_leaf_normal.ktx2"
+  }
+ },
+ {
+  "id": "bush_1",
+  "kind": "bush",
+  "variant": 1,
+  "biome": [
+   "evergreen"
+  ],
+  "family": "under",
+  "file": "plants/bush_1.glb",
+  "height": 1.226,
+  "radius": 1.245,
+  "lods": [
+   384,
+   120,
+   16
+  ],
+  "switch": [
+   8,
+   20,
+   55
+  ],
+  "trunkRadius": 0,
+  "collision": "none",
+  "alphaTest": 0.4,
+  "translucency": "#8fae2a",
+  "textures": {
+   "leafColor": "plants/under_leaf_color.ktx2",
+   "leafNormal": "plants/under_leaf_normal.ktx2"
+  }
+ },
+ {
+  "id": "flower_1",
+  "kind": "flower",
+  "variant": 1,
+  "biome": [
+   "evergreen"
+  ],
+  "family": "under",
+  "file": "plants/flower_1.glb",
+  "height": 0.184,
+  "radius": 0.468,
+  "lods": [
+   62,
+   24,
+   8
+  ],
+  "switch": [
+   6,
+   14,
+   32
+  ],
+  "trunkRadius": 0,
+  "collision": "none",
+  "alphaTest": 0.4,
+  "translucency": "#8fae2a",
+  "textures": {
+   "leafColor": "plants/under_leaf_color.ktx2",
+   "leafNormal": "plants/under_leaf_normal.ktx2"
+  }
+ },
+ {
+  "id": "flower_2",
+  "kind": "flower",
+  "variant": 2,
+  "biome": [
+   "evergreen"
+  ],
+  "family": "under",
+  "file": "plants/flower_2.glb",
+  "height": 0.441,
+  "radius": 0.572,
+  "lods": [
+   108,
+   24,
+   6
+  ],
+  "switch": [
+   6,
+   14,
+   32
+  ],
+  "trunkRadius": 0,
+  "collision": "none",
+  "alphaTest": 0.4,
+  "translucency": "#8fae2a",
+  "textures": {
+   "leafColor": "plants/under_leaf_color.ktx2",
+   "leafNormal": "plants/under_leaf_normal.ktx2"
+  }
+ },
+ {
+  "id": "debris_1",
+  "kind": "debris",
+  "variant": 1,
+  "biome": [
+   "evergreen"
+  ],
+  "family": "under",
+  "file": "plants/debris_1.glb",
+  "height": 0.253,
+  "radius": 1.055,
+  "lods": [
+   92,
+   16,
+   2
+  ],
+  "switch": [
+   6,
+   14,
+   28
+  ],
+  "trunkRadius": 0,
+  "collision": "none",
+  "alphaTest": 0.4,
+  "translucency": "#8fae2a",
+  "textures": {
+   "leafColor": "plants/under_leaf_color.ktx2",
+   "leafNormal": "plants/under_leaf_normal.ktx2"
+  }
+ },
+ {
+  "id": "sapling_1",
+  "kind": "sapling",
+  "variant": 1,
+  "biome": [
+   "evergreen",
+   "highline"
+  ],
+  "family": "fir",
+  "file": "plants/sapling_1.glb",
+  "height": 2.733,
+  "radius": 0.945,
+  "lods": [
+   1010,
+   324,
+   110
+  ],
+  "switch": [
+   9,
+   22,
+   60
+  ],
+  "trunkRadius": 0,
+  "collision": "none",
+  "alphaTest": 0.4,
+  "translucency": "#7fa016",
+  "textures": {
+   "leafColor": "plants/fir_leaf_color.ktx2",
+   "leafNormal": "plants/fir_leaf_normal.ktx2",
+   "barkColor": "plants/fir_bark_color.ktx2",
+   "barkNormal": "plants/fir_bark_normal.ktx2",
+   "barkOrm": "plants/fir_bark_orm.ktx2"
+  }
+ },
+ {
+  "id": "sapling_2",
+  "kind": "sapling",
+  "variant": 2,
+  "biome": [
+   "evergreen",
+   "highline"
+  ],
+  "family": "fir",
+  "file": "plants/sapling_2.glb",
+  "height": 1.721,
+  "radius": 0.723,
+  "lods": [
+   986,
+   324,
+   110
+  ],
+  "switch": [
+   9,
+   22,
+   60
+  ],
+  "trunkRadius": 0,
+  "collision": "none",
+  "alphaTest": 0.4,
+  "translucency": "#7fa016",
+  "textures": {
+   "leafColor": "plants/fir_leaf_color.ktx2",
+   "leafNormal": "plants/fir_leaf_normal.ktx2",
+   "barkColor": "plants/fir_bark_color.ktx2",
+   "barkNormal": "plants/fir_bark_normal.ktx2",
+   "barkOrm": "plants/fir_bark_orm.ktx2"
+  }
+ },
+ {
+  "id": "stump_1",
+  "kind": "stump",
+  "variant": 1,
+  "biome": [
+   "evergreen"
+  ],
+  "family": "dead",
+  "file": "plants/stump_1.glb",
+  "height": 0.472,
+  "radius": 1.194,
+  "lods": [
+   2449,
+   689,
+   150
+  ],
+  "switch": [
+   10,
+   26,
+   70
+  ],
+  "trunkRadius": 0,
+  "collision": {
+   "type": "ellipsoid",
+   "rx": 0.56,
+   "ry": 0.47,
+   "rz": 0.62
+  },
+  "alphaTest": 0.4,
+  "translucency": "#000000",
+  "textures": {
+   "barkColor": "plants/dead_bark_color.ktx2",
+   "barkNormal": "plants/dead_bark_normal.ktx2",
+   "barkOrm": "plants/dead_bark_orm.ktx2"
+  }
+ },
+ {
+  "id": "stump_2",
+  "kind": "stump",
+  "variant": 2,
+  "biome": [
+   "evergreen"
+  ],
+  "family": "dead",
+  "file": "plants/stump_2.glb",
+  "height": 0.393,
+  "radius": 1.048,
+  "lods": [
+   2450,
+   690,
+   150
+  ],
+  "switch": [
+   10,
+   26,
+   70
+  ],
+  "trunkRadius": 0,
+  "collision": {
+   "type": "ellipsoid",
+   "rx": 0.59,
+   "ry": 0.39,
+   "rz": 0.54
+  },
+  "alphaTest": 0.4,
+  "translucency": "#000000",
+  "textures": {
+   "barkColor": "plants/dead_bark_color.ktx2",
+   "barkNormal": "plants/dead_bark_normal.ktx2",
+   "barkOrm": "plants/dead_bark_orm.ktx2"
+  }
+ },
+ {
+  "id": "log_1",
+  "kind": "log",
+  "variant": 1,
+  "biome": [
+   "evergreen"
+  ],
+  "family": "dead",
+  "file": "plants/log_1.glb",
+  "height": 0.447,
+  "radius": 2.818,
+  "lods": [
+   2300,
+   640,
+   140
+  ],
+  "switch": [
+   12,
+   30,
+   90
+  ],
+  "trunkRadius": 0,
+  "collision": {
+   "type": "capsule",
+   "axis": "x",
+   "halfLength": 2.65,
+   "r": 0.25,
+   "y": 0.19
+  },
+  "alphaTest": 0.4,
+  "translucency": "#000000",
+  "textures": {
+   "barkColor": "plants/dead_bark_color.ktx2",
+   "barkNormal": "plants/dead_bark_normal.ktx2",
+   "barkOrm": "plants/dead_bark_orm.ktx2"
+  }
+ },
+ {
+  "id": "log_2",
+  "kind": "log",
+  "variant": 2,
+  "biome": [
+   "evergreen"
+  ],
+  "family": "dead",
+  "file": "plants/log_2.glb",
+  "height": 0.72,
+  "radius": 2.489,
+  "lods": [
+   2450,
+   690,
+   206
+  ],
+  "switch": [
+   12,
+   30,
+   90
+  ],
+  "trunkRadius": 0,
+  "collision": {
+   "type": "capsule",
+   "axis": "x",
+   "halfLength": 2.32,
+   "r": 0.36,
+   "y": 0.22
+  },
+  "alphaTest": 0.4,
+  "translucency": "#000000",
+  "textures": {
+   "barkColor": "plants/dead_bark_color.ktx2",
+   "barkNormal": "plants/dead_bark_normal.ktx2",
+   "barkOrm": "plants/dead_bark_orm.ktx2"
+  }
+ },
+ {
+  "id": "snag_1",
+  "kind": "snag",
+  "variant": 1,
+  "biome": [
+   "evergreen"
+  ],
+  "family": "fir",
+  "file": "plants/snag_1.glb",
+  "height": 8.699,
+  "radius": 1.36,
+  "lods": [
+   904,
+   260,
+   78
+  ],
+  "switch": [
+   14,
+   32,
+   140
+  ],
+  "trunkRadius": 0.2,
+  "collision": {
+   "type": "cylinder",
+   "r": 0.216,
+   "h": 8.7
+  },
+  "alphaTest": 0.4,
+  "translucency": "#7fa016",
+  "textures": {
+   "leafColor": "plants/fir_leaf_color.ktx2",
+   "leafNormal": "plants/fir_leaf_normal.ktx2",
+   "barkColor": "plants/fir_bark_color.ktx2",
+   "barkNormal": "plants/fir_bark_normal.ktx2",
+   "barkOrm": "plants/fir_bark_orm.ktx2"
+  }
+ },
+ {
+  "id": "snag_2",
+  "kind": "snag",
+  "variant": 2,
+  "biome": [
+   "evergreen"
+  ],
+  "family": "fir",
+  "file": "plants/snag_2.glb",
+  "height": 5.856,
+  "radius": 1.463,
+  "lods": [
+   772,
+   234,
+   78
+  ],
+  "switch": [
+   14,
+   32,
+   140
+  ],
+  "trunkRadius": 0.2,
+  "collision": {
+   "type": "cylinder",
+   "r": 0.216,
+   "h": 5.86
+  },
+  "alphaTest": 0.4,
+  "translucency": "#7fa016",
+  "textures": {
+   "leafColor": "plants/fir_leaf_color.ktx2",
+   "leafNormal": "plants/fir_leaf_normal.ktx2",
+   "barkColor": "plants/fir_bark_color.ktx2",
+   "barkNormal": "plants/fir_bark_normal.ktx2",
+   "barkOrm": "plants/fir_bark_orm.ktx2"
+  }
+ }
+]

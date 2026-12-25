@@ -979,7 +979,7 @@ export interface Master {
 
 /** Glue compression, then a look-ahead limiter that cannot overshoot, judged on the wave between the samples as well. */
 export function masterCore(sr: number): Master {
-  const CEIL = 0.82; // -1.7 dBFS
+  const CEIL = 0.78; // -2.2 dBFS
   const LOOK = 144; // 3 ms
   const HOLD = 12;
   const N = 256;
@@ -1032,8 +1032,8 @@ export function masterCore(sr: number): Master {
         rms += (e - rms) * cR;
         const over = rms > 0.02 ? Math.pow(0.02 / rms, 0.25) : 1;
         comp += (over - comp) * (over < comp ? cA : cD);
-        x *= comp * 1.12;
-        y *= comp * 1.12;
+        x *= comp * 1.25;
+        y *= comp * 1.25;
         bl[w] = x;
         br[w] = y;
         let p = Math.max(Math.abs(x), Math.abs(y));

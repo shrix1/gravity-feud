@@ -46,9 +46,9 @@ export interface AudioOptions {
 const RATE = 48000;
 /** Balance between the groups, before the listener's own volume sliders. */
 const SFX = 0.72;
-const UI = 0.8;
+const UI = 1.3;
 const AMB = 0.5;
-const SONG: Record<'menu' | 'race' | 'results', number> = { menu: 0.62, race: 0.25, results: 0.55 };
+const SONG: Record<'menu' | 'race' | 'results', number> = { menu: 0.42, race: 0.24, results: 0.42 };
 const RACE_SONG: Record<Surroundings['biome'], Song> = { evergreen: 'race_dnb', canyon: 'race_punk', highline: 'race_break' };
 
 interface Loop {
@@ -606,8 +606,7 @@ export class GameAudio {
     return Math.min(airCut(air), this.track === 'race' ? musicCutoff(this.intensity) : 20000);
   }
   private songGain(air: number) {
-    const t = this.track === 'off' ? 'race' : this.track;
-    return SONG[t] * (t === 'race' ? musicLevel(this.intensity) : 1) * (1 - 0.35 * air);
+    return (this.track === 'race' ? musicLevel(this.intensity) : 1) * (1 - 0.35 * air);
   }
 
   private openAir(air: number, now: number, tau: number) {
@@ -623,7 +622,7 @@ export class GameAudio {
     const g = this.graph;
     if (!g) return;
     const t = this.track;
-    g.box.play(t === 'off' ? null : t === 'race' ? RACE_SONG[this.biome] : t, t === 'race' ? 0.8 : t === 'off' ? 0.9 : 1.5);
+    g.box.play(t === 'off' ? null : t === 'race' ? RACE_SONG[this.biome] : t, t === 'race' ? 0.8 : t === 'off' ? 0.9 : 1.5, t === 'off' ? 1 : SONG[t]);
     if (t !== 'off') this.openAir(this.sentAir, g.ctx.currentTime, 0.3);
   }
 

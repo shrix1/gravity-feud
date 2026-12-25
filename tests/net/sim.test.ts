@@ -86,8 +86,15 @@ test('two games, four bots, one mountain', async () => {
     await wait(1000);
     let far = 0;
     const end = performance.now() + 9000;
+    let last = performance.now();
+    let calm = last;
     while (performance.now() < end) {
       await wait(50);
+      // as in race.test.ts: a standstill of the machine is not the network's fault
+      const now = performance.now();
+      if (Math.max(now - last, ...[a, b].map((g) => now - (g.net as unknown as { heard: number }).heard)) > 180) calm = now;
+      last = now;
+      if (now - calm < 700) continue;
       for (let i = 0; i < 6; i++) {
         const [p, q] = [a, b].map((g) => g.sim!.riders[i].s);
         for (const v of Object.values(p)) if (typeof v === 'number') expect(Number.isFinite(v)).toBe(true);

@@ -7,7 +7,7 @@ from meshlib import *
 
 SPEC = {
     # H height, R trunk radius at 1.3 m, hc crown base, Lm longest bough, prof (f of max, taper exponent), gap between whorls
-    'treeA_1': dict(fam='fir', inner=44, H=28.4, R=.34, hc=7.6, Lm=3.7, peak=.24, taper=.82, gap=.86, per=(4, 6), pitch=(-10, 34), droop=.17, seed=101, flare=.62, dead=17, lean=.25),
+    'treeA_1': dict(fam='fir', inner=44, H=28.4, R=.34, hc=7.6, Lm=3.7, peak=.24, taper=.82, gap=.86, per=(4, 6), pitch=(-10, 34), droop=.17, seed=101, flare=.62, dead=14, lean=.25),
     'treeA_2': dict(fam='fir', inner=44, H=26.3, R=.34, hc=8.8, Lm=3.5, peak=.34, taper=.72, gap=.84, per=(4, 6), pitch=(-14, 30), droop=.20, seed=202, flare=.70, dead=20, lean=.45),
     'treeB_1': dict(fam='fir', inner=40, H=16.8, R=.24, hc=2.5, Lm=2.75, peak=.16, taper=.92, gap=.60, per=(5, 7), pitch=(-8, 40), droop=.15, seed=303, flare=.45, dead=9, lean=.12),
     'treeB_2': dict(fam='fir', inner=36, H=14.4, R=.24, hc=2.3, Lm=2.6, peak=.20, taper=.88, gap=.56, per=(5, 7), pitch=(-12, 38), droop=.17, seed=404, flare=.45, dead=8, lean=.2),

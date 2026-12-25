@@ -11,7 +11,7 @@ KTX = '/private/tmp/claude-501/s/528686449658/scratchpad/tools/bin/ktx'
 # suffix -> (kind, codec, options)
 UA = lambda l, q=2: ['--encode', 'uastc', '--uastc-quality', str(q), '--uastc-rdo', '--uastc-rdo-l', str(l), '--uastc-rdo-m', '--zstd', '19']
 ET = lambda q: ['--encode', 'basis-lz', '--clevel', '3', '--qlevel', str(q)]
-RULES = [('_leaf_color', 'rgba', UA(1.5)), ('_leaf_normal', 'normal', UA(2.5)), ('_imp_color', 'imp', UA(1.5)), ('_imp_normal', 'normal4', UA(2.5)),
+RULES = [('under_leaf_color', 'rgba', ET(255)), ('meadow_leaf_color', 'rgba', ET(255)), ('desert_leaf_color', 'rgba', ET(255)), ('_leaf_color', 'rgba', UA(1.5)), ('_leaf_normal', 'normal', UA(2.5)), ('_imp_color', 'imp', ET(255)), ('_imp_normal', 'normal4', UA(2.5)),
          ('_bark_color', 'rgb', ET(200)), ('_bark_normal', 'normal', UA(2.0)), ('_bark_orm', 'data', ET(160)), ('_dead_color', 'rgb', ET(220)), ('_dead_normal', 'normal', UA(2.5)), ('_dead_orm', 'data', ET(160))]
 
 
@@ -30,6 +30,7 @@ def chain(name, kind):
         return [a ** (1 / 2.2) for a in m], 'R8G8B8_SRGB', 'srgb'
     if kind == 'normal' and name.endswith(('_leaf_normal', 'dead_bark_normal')): im = half(im[..., :3] * 2 - 1); im = im / np.maximum(np.linalg.norm(im, axis=-1, keepdims=True), 1e-6) * .5 + .5   # half the colour resolution is plenty
     if kind == 'normal': return [a * .5 + .5 for a in mips_normal(im[..., :3] * 2 - 1)], 'R8G8B8_UNORM', 'linear'
+    if kind == 'normal4': im = np.dstack([half(im[..., :3] * 2 - 1) * .5 + .5, half(im[..., 3:])])   # half resolution, lighting only
     if kind == 'normal4': return [np.dstack([a[..., :3] * .5 + .5, a[..., 3:]]) for a in mips_normal(np.dstack([im[..., :3] * 2 - 1, im[..., 3:]]))], 'R8G8B8A8_UNORM', 'linear'
     m = [half(im[..., :3]) if name.startswith('dead') else im[..., :3]]
     while min(m[-1].shape[:2]) > 1: m.append(half(m[-1]))

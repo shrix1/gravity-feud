@@ -1,0 +1,76 @@
+{
+ "layers": [
+  {
+   "id": "red_dirt_mud_01",
+   "tile": 1.5,
+   "mean": [
+    126,
+    83,
+    53
+   ]
+  },
+  {
+   "id": "red_sand",
+   "tile": 3,
+   "mean": [
+    129,
+    90,
+    70
+   ]
+  },
+  {
+   "id": "sandy_gravel_02",
+   "tile": 2.5,
+   "mean": [
+    154,
+    115,
+    82
+   ]
+  },
+  {
+   "id": "red_mud_stones",
+   "tile": 1.5,
+   "mean": [
+    110,
+    66,
+    39
+   ]
+  },
+  {
+   "id": "cliff_side",
+   "tile": 1.83,
+   "mean": [
+    124,
+    83,
+    49
+   ]
+  },
+  {
+   "id": "cracked_red_ground",
+   "tile": 2,
+   "mean": [
+    101,
+    74,
+    52
+   ]
+  },
+  {
+   "id": "dry_ground_rocks",
+   "tile": 4,
+   "mean": [
+    149,
+    115,
+    78
+   ]
+  },
+  {
+   "id": "red_laterite_soil_stones",
+   "tile": 2,
+   "mean": [
+    101,
+    62,
+    46
+   ]
+  }
+ ]
+}

@@ -95,7 +95,8 @@ export interface NetRoom extends RoomView {
 const SEND_MS = 1000 / SEND_HZ;
 /** ms between frames while nothing of ours moves */
 const IDLE_MS = 400;
-const RETRY = [0, 300, 700, 1500, 2500, 4000, 5000, 5000, 5000];
+/** ms before each attempt; together less than the 25 s for which the server keeps a seat */
+const RETRY = [0, 300, 700, 1500, 2500, 3000, 3000, 3000, 3000, 3000];
 const MESSAGES = {
   offline: 'The game server cannot be reached.',
   code: 'A room code has four letters, like BKRT.',
@@ -357,7 +358,7 @@ export class NetClient implements NetApi {
     if (!this.race || e.t === 'countdown' || e.t === 'go') return;
     if (!this.owns(e.id) && !(e.t === 'hit' && this.owns(e.by))) return;
     if (e.t === 'finish') {
-      if (!this.unconfirmed.has(e.id)) this.unconfirmed.set(e.id, { e, tries: 0, next: 0 });
+      this.unconfirmed.set(e.id, { e, tries: 0, next: 0 });
       return;
     }
     if (this.outbox.length >= 64) this.outbox.shift();
@@ -674,6 +675,7 @@ export class NetClient implements NetApi {
     const r = this.race;
     switch (m.t) {
       case 'pong':
+        this.clock.loose = r?.goAt == null;
         return this.clock.add(m.c, m.s);
       case 'room':
         return this.setRoom(m.room, m.note);
@@ -758,6 +760,7 @@ export class NetClient implements NetApi {
         if (was) {
           this.riders[i].clear();
           this.pending.delete(i);
+          this.unconfirmed.delete(i);
           gone.push(i);
         } else if (to === this.seat && !(i in last)) this.pending.set(i, this.riders[i].newest);
         q.owner = to;
@@ -768,6 +771,8 @@ export class NetClient implements NetApi {
         let s: BikeState | null = null;
         if (bytes?.length === REC) readRecord(new DataView(bytes.buffer), 0, (s = newBikeState(i)), { jump: false, locked: false });
         this.pending.set(i, s);
+        // it rides on from an earlier point than the finish we may have claimed for it
+        this.unconfirmed.delete(i);
         // wherever the rider is put now, it is not a jump
         this.sent[i] = null;
       }

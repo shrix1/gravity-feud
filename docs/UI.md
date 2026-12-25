@@ -1,0 +1,92 @@
+# Interface
+
+HTML/CSS over the 3D canvas, plain TypeScript, no library. Seam: `src/ui/api.ts`. Entry: `createUi` in `src/ui/ui.ts`.
+
+## Mounting
+
+```ts
+import { createUi } from './ui/ui.ts';            // brings its own CSS
+const ui = createUi(document.getElementById('ui')!, game);   // an empty element after the canvas
+
+ui.loading(0.4, 'Planting trees');                // any time; covers everything
+ui.title();
+
+// every rendered frame, menu or race
+game.input.poll();
+const menuOpen = ui.update(dt);                   // takes the menu presses; true = the UI owns the input, do not ride
+if (racing && !menuOpen) for (let v = 0; v < n; v++) ui.hud(v, frame[v]);
+```
+
+Rules the game has to keep:
+
+- Call `ui.update()` during races too. It empties the menu queue, so old presses cannot open anything later.
+- `PlayerExtras.pause` is a level, not a press. React to its rising edge only, and ignore it until it was seen released after
+  `resume()`; otherwise the Start press that closes the pause menu opens it again.
+- `ui.pause(true, device)` shows who stopped the race. The UI calls `game.resume()`, `restart()` or `quitToMenu()` and closes itself.
+- A controller that vanishes mid-race: the UI opens the pause screen itself (`ui.update()` turns true). Freeze the simulation whenever
+  that happens in an offline race.
+- `quitToMenu()` should end with `ui.menu()`. The UI remembers whether the player asked for the menu, the course page or the room, and
+  `menu()` goes there.
+- `startRace()` may reject with a readable `Error`: the UI returns to the course page and shows it.
+- Online: the game starts the race by itself when `room.phase` leaves `lobby` (calls `loading`, `race`, ...); the lobby only counts down.
+- `RaceResult.id` equals the slot in online races, and local players come first (0..n-1) offline. That is how "you" is found.
+- `event(v, e, byMe, otherName)`: send to the viewport of the rider it happened to (`byMe` false for hits and crashes caused by another
+  rider) and to the attacker's viewport with `byMe` true. Own tricks, landings and finishes: `byMe` true. Countdown and go: viewport -1.
+- The rider for `preview(look)` should stand right of the middle: the left 48 % of the window is covered by the form.
+- The CSS sets `font-size` on `html` (all menus are in rem and follow the window).
+
+## Files
+
+| File | What |
+|---|---|
+| `ui.ts` | `UiApi`, and what follows what |
+| `core.ts` | screen stack, focus, pad/keyboard/mouse in one path, prompts, notices, rows |
+| `screens.ts` | title, menu, course page, split screen, rider, credits |
+| `online.ts` | online desk, join by code, room |
+| `options.ts`, `padart.ts` | options, how to ride, rebinding, drawn pads and keyboard |
+| `raceui.ts` | loading, pause, results |
+| `hud.ts` | instruments |
+| `glyphs.ts` | button and key glyphs, attack drawings |
+| `entry.ts` | letter wheel for name and code |
+| `course.ts` | course map and height profile from `TrackInfo` |
+| `logo.ts` | wordmark outlines |
+| `data.ts` | team kits, paints, names, tips, credits |
+| `dev/` | harness, stand-in photos, texture baker; not part of the game build |
+
+## Look
+
+Race-day objects: number plates with zip ties, orange-white course tape, stencilled marshal boards, timing slips.
+Near-black `#0d0e0c`, plate `#eceae1`, orange `#ff4a1c`. Acid yellow `#dcf52a` means energy, sprint, "perfect", "ready" or a new best,
+nothing else. The chosen thing is always the one bright object: menu rows turn into a plate, main actions into an orange board.
+Navigation moves take 110-190 ms. "Less motion" (`settings.reducedMotion`) puts class `calm` on `<html>` and stops all of it.
+
+## HUD cost
+
+Everything is built once. A frame only compares numbers and moves transforms taken from tables; clock and speed are strips of figures that
+slide behind a slot, so they cause no layout. Text changes only on events, place, points and weapon. The only string built per frame is
+the position of the bottle target while it is shown. `node tests/ui/run.mjs cost` measures it.
+
+Best splits are kept per course in `localStorage` (`gf.splits.<track>`) and written after a new best time with one local player.
+
+## Fonts (self-hosted in `public/fonts`, SIL Open Font License 1.1, licence texts next to them)
+
+| CSS name | Family | Cut | Size |
+|---|---|---|---|
+| GF Display | Saira Italic | 900, width 70, Latin | 13 KB |
+| GF Text | Barlow Condensed | 500 and 700, Latin | 21 + 22 KB |
+| GF Stencil | Big Shoulders Stencil | 800, capitals and figures | 5 KB |
+
+Source: github.com/google/fonts. Cut with fontTools (`varLib.instancer`, `pyftsubset`).
+
+## Pictures
+
+- `public/ui/scuff.webp`, `public/ui/mud.webp`: self-made, baked by `node src/ui/dev/textures.mjs`.
+- `src/ui/dev/bg-forest.jpg`, `bg-snow.jpg`: views out of the Poly Haven panoramas "Forest Slope" and "Horn-koppe Snow" (CC0). Harness only.
+
+## Harness and tests
+
+`npx vite`, then `/ui-dev.html` (`?bg=forest|snow|dark`, `?pads=xbox,ps4`, `?room=ABCD`); everything hangs on `window.dev`.
+
+- `node tests/ui/run.mjs [filter]`: headless Chrome, about 40-70 s. Every menu with only an Xbox pad, only a PS4 pad, only the keyboard;
+  four devices in split screen; unplugging; deep link; mouse; overflow at 1280x720, 1512x982 and 1920x1080; HUD cost.
+- `npx vitest run tests/ui`: words, glyphs, drawings.

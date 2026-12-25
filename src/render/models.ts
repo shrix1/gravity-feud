@@ -6,11 +6,12 @@ import type { Loaders } from './loaders.ts';
 import { placeholderBike, placeholderRider } from './placeholder.ts';
 
 type Lods = THREE.Object3D[];
+/** Is the file really there? Servers for single-page apps answer unknown paths with the home page and a cheerful 200. */
 const exists = async (url: string) => {
   try {
     const r = await fetch(url, { method: 'HEAD' });
-    // dev servers answer unknown paths with the index page
-    return r.ok && !(r.headers.get('content-type') ?? '').includes('text/html');
+    const type = r.headers.get('content-type') ?? '';
+    return r.ok && !type.includes('html') && !(type === '' && !r.headers.get('content-length'));
   } catch {
     return false;
   }
@@ -45,10 +46,11 @@ export class Models {
     return t;
   }
 
-  async riderSet(): Promise<{ bikes: Lods; bodies: Lods; real: { bike: boolean; rider: boolean } }> {
+  async riderSet(): Promise<{ bikes: Lods; bodies: Lods; real: { bike: boolean; rider: boolean }; meta: { back?: [number, number, number, number] } }> {
     const get = async (names: string[], fallback: () => THREE.Object3D) => {
-      if (!(await exists(this.base + names[0]))) return { l: [fallback()], real: false };
-      const l = await Promise.all(names.map((n) => this.load.gltf.loadAsync(this.base + n).then((g) => g.scene as THREE.Object3D)));
+      const have = await Promise.all(names.map((n) => exists(this.base + n)));
+      if (!have[0]) return { l: [fallback()], real: false };
+      const l = await Promise.all(names.filter((_, i) => have[i]).map((n) => this.load.gltf.loadAsync(this.base + n).then((g) => g.scene as THREE.Object3D)));
       return { l, real: true };
     };
     if (!this.bikes || !this.riders) {
@@ -60,8 +62,9 @@ export class Models {
       this.riders = r.l;
       this.real = { bike: b.real, rider: r.real };
     }
-    return { bikes: this.bikes, bodies: this.riders, real: this.real };
+    return { bikes: this.bikes, bodies: this.riders, real: this.real, meta: this.meta };
   }
+  private meta: { back?: [number, number, number, number] } = {};
   private real = { bike: false, rider: false };
 
   /** Stones, trees and plants for a world, into the foliage system. */
@@ -69,6 +72,14 @@ export class Models {
     const biome = w.def.biome;
     const [rocks, plants] = await Promise.all(['rocks', 'plants'].map(async (n) => ((await exists(`${this.base}assets/${n}.json`)) ? ((await fetch(`${this.base}assets/${n}.json`)).json() as Promise<ItemInfo[]>) : [])));
     const items = [...rocks, ...plants].filter((i) => i.biome.includes(biome));
+    // lists written by different tools: some paths start at public/, some at public/assets/
+    const full = (p: string) => (p.startsWith('assets/') ? p : `assets/${p}`);
+    for (const i of items) {
+      i.file = full(i.file);
+      if (i.tex) i.tex = { color: full(i.tex.color), normal: i.tex.normal && full(i.tex.normal), orm: i.tex.orm && full(i.tex.orm) };
+      if (i.imp) i.imp = { ...i.imp, color: full(i.imp.color), normal: full(i.imp.normal) };
+      if (i.textures) for (const k in i.textures) i.textures[k] = full(i.textures[k]);
+    }
     await Promise.all(
       w.scatter.map(async (set) => {
         const kinds = items.filter((i) => i.kind === set.kind);
@@ -104,6 +115,14 @@ export class Models {
       const [map, normalMap, orm] = await Promise.all([this.texture(k.tex.color, true), k.tex.normal ? this.texture(k.tex.normal, false) : null, k.tex.orm ? this.texture(k.tex.orm, false) : null]);
       own.rock = { kind: 'rock', map, normalMap, orm, moss: k.biome.includes('evergreen') ? 0.55 : 0 };
     }
+    const t = k.textures;
+    const [leafMap, leafNormal, barkMap, barkNormal, barkOrm] = await Promise.all([
+      t?.leafColor ? this.texture(t.leafColor, true) : null,
+      t?.leafNormal ? this.texture(t.leafNormal, false) : null,
+      t?.barkColor ? this.texture(t.barkColor, true) : null,
+      t?.barkNormal ? this.texture(t.barkNormal, false) : null,
+      t?.barkOrm ? this.texture(t.barkOrm, false) : null,
+    ]);
     for (let l = 0; l < 3; l++) {
       const node = g.scene.getObjectByName(`LOD${l}`);
       if (!node) continue;
@@ -119,11 +138,12 @@ export class Models {
         const isLeaf = /leaf|card|grass|foliage/i.test(src.name);
         const mat: PartMaterial = own.rock ?? {
           kind: isLeaf ? 'leaf' : 'bark',
-          map: src.map!,
-          normalMap: src.normalMap,
-          orm: src.roughnessMap ?? src.aoMap,
+          map: (isLeaf ? leafMap : barkMap) ?? src.map!,
+          normalMap: (isLeaf ? leafNormal : barkNormal) ?? src.normalMap,
+          orm: isLeaf ? null : (barkOrm ?? src.roughnessMap ?? src.aoMap),
+          moss: !isLeaf && (kind === 'log' || kind === 'stump') ? 0.35 : 0,
           alphaTest: isLeaf ? (k.alphaTest ?? 0.4) : undefined,
-          translucency: isLeaf && k.translucency ? new THREE.Color(k.translucency).getHex() : undefined,
+          translucency: isLeaf && k.translucency && k.translucency !== '#000000' ? new THREE.Color(k.translucency).getHex() : undefined,
           wind: isLeaf || kind.startsWith('tree') || kind === 'sapling' ? (kind.startsWith('tree') ? 0.34 : kind === 'grass' || kind === 'flower' ? 0.14 : 0.1) : undefined,
           groundLit: kind === 'grass' || kind === 'flower',
         };
@@ -157,6 +177,7 @@ interface ItemInfo {
   alphaTest?: number;
   translucency?: string;
   imp?: { color: string; normal: string; w: number; h: number; y0?: number; views: number };
+  textures?: Record<string, string>;
 }
 
 // ---------------------------------------------------------------- stand-ins

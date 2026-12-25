@@ -7,12 +7,18 @@ import { type BikeState, emptyInput, type GameEvent, newBikeState, type RaceConf
 import { RideCamera } from '../render/camera.ts';
 import type { Level } from '../render/gfx.ts';
 import type { Models } from '../render/models.ts';
-import { RiderView } from '../render/riderview.ts';
+import { type Dresser, type Kit, kitOf } from '../render/dress.ts';
+import { RiderView, setLinkage } from '../render/riderview.ts';
 import type { View } from '../render/view.ts';
 import { lerpState } from './lerpstate.ts';
 import type { Stage } from './stage.ts';
 
 const D = new THREE.Vector3();
+export interface RiderSet {
+  bikes: THREE.Object3D[];
+  bodies: THREE.Object3D[];
+  kit: Kit;
+}
 
 export class Race3D {
   readonly stage: Stage;
@@ -30,11 +36,13 @@ export class Race3D {
   slow = 1;
   readonly looks: RiderLook[];
   back: boolean[] = [];
+  private readonly kits: Kit[];
 
-  constructor(stage: Stage, cfg: RaceConfig, looks: RiderLook[], kinds: ('human' | 'bot' | 'remote')[], seed: number, sets: { bikes: THREE.Object3D[]; bodies: THREE.Object3D[] }[]) {
+  constructor(stage: Stage, cfg: RaceConfig, looks: RiderLook[], kinds: ('human' | 'bot' | 'remote')[], seed: number, sets: RiderSet[]) {
     this.stage = stage;
     this.cfg = cfg;
     this.looks = looks;
+    this.kits = sets.map((q) => q.kit);
     this.sim = new Sim(stage.world, { mode: cfg.mode, difficulty: cfg.difficulty, fighting: cfg.fighting, seed, riders: kinds, names: looks.map((l) => l.name) }, stage.ground);
     kinds.forEach((k, i) => {
       const v = new RiderView(stage.ground, sets[i].bikes, sets[i].bodies);
@@ -54,10 +62,21 @@ export class Race3D {
     }
   }
 
-  static async sets(models: Models, n: number) {
+  /** One bike and one body per rider, painted in their colours. */
+  static async sets(models: Models, dresser: Dresser, looks: RiderLook[]): Promise<RiderSet[]> {
     const s = await models.riderSet();
     const { clone } = await import('three/addons/utils/SkeletonUtils.js');
-    return Array.from({ length: n }, () => ({ bikes: s.bikes.map((b) => clone(b)), bodies: s.bodies.map((b) => clone(b)) }));
+    const bikeMats = s.real.bike ? await dresser.bikeMaterials() : null;
+    const bodyMats = s.real.rider ? await dresser.bodyMaterials(s.meta) : null;
+    setLinkage(dresser.rig);
+    return looks.map((l) => {
+      const kit = kitOf(l);
+      const bikes = s.bikes.map((b) => clone(b));
+      const bodies = s.bodies.map((b) => clone(b));
+      if (bikeMats) bikes.forEach((b) => dresser.wear(b, bikeMats, kit));
+      if (bodyMats) bodies.forEach((b) => dresser.wear(b, bodyMats, kit));
+      return { bikes, bodies, kit };
+    });
   }
 
   autopilot(i: number, difficulty: 0 | 1 | 2 | 3 = 2) {
@@ -87,6 +106,9 @@ export class Race3D {
     this.sim.riders.forEach((r, i) => lerpState(this.prev[i], r.s, t, this.shown[i]));
     this.riders.forEach((v, i) => {
       const s = this.shown[i];
+      // the hill leaves its mark: slowly while riding, all at once in a fall
+      const kit = this.kits[i];
+      if (kit) kit.dirt = Math.min(1, kit.dirt + d * (s.speed > 4 && s.onR ? 0.0032 * (s.surface === 5 || s.surface === 1 ? 2.2 : 1) : 0) + (s.mode === RiderMode.CRASH ? d * 0.06 : 0));
       const fin = s.mode === RiderMode.FINISHED && this.sim.place(i) <= 3 ? 1 : 0;
       v.celebrate += (fin - v.celebrate) * (1 - Math.exp(-d * 4));
       v.update(s, d);
@@ -94,6 +116,148 @@ export class Race3D {
       if (i < 8) p.set(s.x, s.y, s.z, s.mode === RiderMode.AIR ? 0 : 1);
     });
     return out;
+  }
+
+  // ------------------------------------------------------------------ online
+  /** Follow the shared race clock instead of our own. `clock` is null while waiting for everybody. */
+  updateTo(clock: number | null, dt: number): GameEvent[] {
+    const sim = this.sim;
+    if (clock === null || sim.phase === 'grid') return this.update(dt);
+    const lag = clock - sim.time;
+    // a long pause (hidden tab) is caught up in one go, small drift is steered out
+    if (lag > 0.4) return [...this.update(Math.min(0.1, lag)), ...(lag > 0.8 ? this.update(0.1) : []), ...(lag > 1.6 ? this.update(0.1) : [])];
+    return this.update(Math.max(0, dt + (lag - dt) * 0.12));
+  }
+  /** Another machine stopped simulating this rider; from now on we do. */
+  takeOver(i: number, last: BikeState | null, mine: boolean) {
+    const sim = this.sim;
+    const r = sim.riders[i];
+    if (!r) return;
+    if (last) Object.assign(r.s, last, { id: i });
+    sim.remote[i] = false;
+    this.stage.ground.locate(r.s.x, r.s.z, r.t);
+    r.safeLine = r.t.line;
+    r.safeS = r.t.s;
+    r.grace = 0.5;
+    if (!mine) {
+      sim.brains[i] = newBrain(i, this.cfg.difficulty, 7);
+      r.assist = 0.85;
+    }
+    if (sim.phase === 'race' && r.s.mode === RiderMode.WAIT) r.s.mode = RiderMode.RIDE;
+  }
+  /** somebody elsewhere took the pickup next to them */
+  hidePickup(id: number) {
+    const s = this.sim.riders[id]?.s;
+    if (!s) return;
+    let best = -1;
+    let bd = 64;
+    this.stage.world.pickups.forEach((p, k) => {
+      const d = (p.x - s.x) ** 2 + (p.z - s.z) ** 2;
+      if (d < bd) {
+        bd = d;
+        best = k;
+      }
+    });
+    if (best >= 0) this.sim.pickupT[best] = 14;
+  }
+  /** a bottle thrown elsewhere: drawn here, decided there */
+  ghostBottle(id: number) {
+    const s = this.sim.riders[id]?.s;
+    if (!s) return;
+    const sp = Math.max(0, s.speed) + 21;
+    this.sim.bottles.push({ x: s.x, y: s.y + 1.4, z: s.z, vx: Math.sin(s.yaw) * sp, vy: s.vy + 2.6, vz: Math.cos(s.yaw) * sp, by: id, target: this.sim.bottleTarget(id), t: 0, ghost: true });
+  }
+
+  // ------------------------------------------------------------------ cameras nobody steers
+  private shot = { kind: -1, until: 0, who: 0, side: 1 };
+  private readonly tvAt = new THREE.Vector3();
+  private readonly tvLook = new THREE.Vector3();
+  /** Like a live broadcast: trackside, chase and drone shots, cutting every few seconds. */
+  television(view: View, time: number, dt: number, fallback: () => void) {
+    const cam = view.camera;
+    const g = this.stage.ground;
+    const riders = this.sim.riders;
+    const sh = this.shot;
+    const s0 = this.shown[sh.who];
+    if (!s0) return fallback();
+    const passed = sh.kind === 0 && this.tvAt.distanceTo(D.set(s0.x, s0.y, s0.z)) > 46 && time > sh.until - 5;
+    const cut = time > sh.until || passed || s0.mode === RiderMode.CRASH || s0.mode === RiderMode.FINISHED;
+    if (cut) {
+      const alive = riders.map((r, i) => (r.s.mode === RiderMode.RIDE || r.s.mode === RiderMode.AIR ? i : -1)).filter((i) => i >= 0);
+      if (!alive.length) return fallback();
+      sh.who = alive[Math.floor(Math.random() * alive.length)];
+      sh.kind = (sh.kind + 1 + Math.floor(Math.random() * 2)) % 3;
+      sh.until = time + 5 + Math.random() * 4;
+      sh.side = Math.random() < 0.5 ? 1 : -1;
+      const s = this.shown[sh.who];
+      if (sh.kind === 0) {
+        // stand beside the trail where they will be in a moment, somewhere without a trunk in the way
+        const L = this.stage.world.lines[0];
+        for (let k = 0; k < 10; k++) {
+          const at = Math.min(L.length - 5, s.progress + 24 + Math.random() * 26);
+          const hw = L.w[Math.round(at * 2)] / 2;
+          const p = g.point(0, at, sh.side * (hw + 1.1 + Math.random() * 1.6), { x: 0, y: 0, z: 0, yaw: 0 });
+          let ok = true;
+          g.eachSolid(p.x, p.z, (o) => {
+            if ((o.x - p.x) ** 2 + (o.z - p.z) ** 2 < (o.r + 1) ** 2) ok = false;
+          });
+          this.tvAt.set(p.x, p.y + 0.7 + Math.random() * 1.3, p.z);
+          if (ok) break;
+          sh.side *= -1;
+        }
+      }
+      this.cams[0].cut();
+      this.tvLook.set(s.x, s.y + 1, s.z);
+    }
+    const s = this.shown[sh.who];
+    const v = this.riders[sh.who];
+    if (sh.kind === 1) {
+      this.cams[0].baseFov = 60;
+      this.cams[0].update(cam, s, v, dt, false);
+    } else {
+      D.set(s.x, s.y + 1, s.z);
+      this.tvLook.lerp(D, 1 - Math.exp(-dt * (cut ? 1e3 : 12)));
+      if (sh.kind === 2) {
+        const yaw = Math.atan2(s.vx, s.vz) + sh.side * (0.7 + 0.25 * Math.sin(time * 0.3));
+        const x = s.x - Math.sin(yaw) * 7.5;
+        const z = s.z - Math.cos(yaw) * 7.5;
+        D.set(x, Math.max(s.y + 2.4, g.height(x, z, s.y + 4) + 1.2), z);
+        this.tvAt.lerp(D, cut ? 1 : 1 - Math.exp(-dt * 3.4));
+      }
+      cam.position.copy(this.tvAt);
+      cam.lookAt(this.tvLook);
+      const d = Math.max(2, this.tvAt.distanceTo(this.tvLook));
+      const fov = sh.kind === 2 ? 52 : Math.max(16, Math.min(58, (2 * Math.atan(2.5 / d) * 180) / Math.PI));
+      cam.fov += (fov - cam.fov) * (cut ? 1 : 1 - Math.exp(-dt * 4));
+      cam.updateProjectionMatrix();
+    }
+    let near = 1e9;
+    this.riders.forEach((r, i) => {
+      const d = cam.position.distanceTo(D.set(this.shown[i].x, this.shown[i].y, this.shown[i].z));
+      near = Math.min(near, d);
+      // a long lens needs the good model too
+      r.setLod(d * Math.tan((cam.fov * Math.PI) / 360) < 7 ? 0 : d * Math.tan((cam.fov * Math.PI) / 360) < 22 ? 1 : 2);
+    });
+    void near;
+  }
+
+  /** Slow turn around one rider, for the kit screen. */
+  portrait(view: View, time: number, dt: number) {
+    const cam = view.camera;
+    const s = this.shown[0];
+    const a = time * 0.28;
+    D.set(s.x, s.y + 0.95, s.z);
+    this.tvAt.set(s.x + Math.sin(a) * 3.1, s.y + 1.35, s.z + Math.cos(a) * 3.1);
+    this.tvAt.y = Math.max(this.tvAt.y, this.stage.ground.height(this.tvAt.x, this.tvAt.z, s.y + 2) + 0.5);
+    cam.position.copy(this.tvAt);
+    cam.lookAt(D);
+    if (cam.fov !== 42) {
+      cam.fov = 42;
+      cam.updateProjectionMatrix();
+    }
+    this.riders[0].setLod(0);
+    void dt;
+    this.shot.until = 0;
   }
 
   /** Move the cameras and pick levels of detail. */

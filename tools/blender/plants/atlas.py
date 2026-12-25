@@ -38,7 +38,7 @@ def maxrects(sizes, W, H, tries=400):
     return None
 
 
-GRADE = dict(fir=(.80, .95, .62), pine=(.86, .96, .66))   # photographed needles are greyer than a wet forest
+GRADE = dict(fir=(.84, .94, .72), pine=(.88, .95, .74))   # photographed needles are greyer than a wet forest
 
 
 def finish_cell(a, ao_mix=.6):

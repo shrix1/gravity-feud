@@ -4,7 +4,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from meshlib import *
 from imgutil import dilate
 SC = {   # id: (source, quadrant, scale, sink, moss amount, brightness)
-    'stump_1': ('tree_stump_01', (0, 0), 1.3, -.02, .22, .95), 'stump_2': ('tree_stump_02', (1, 0), 1.3, .02, .34, .95), 'log_1': ('dead_tree_trunk', (0, 1), 1.85, -.05, .62, .95), 'log_2': ('dead_tree_trunk_02', (1, 1), 1.22, -.22, .55, .62)}
+    'stump_1': ('tree_stump_01', (0, 0), 1.3, -.02, .22, .95), 'stump_2': ('tree_stump_02', (1, 0), 1.3, .02, .34, .95), 'log_1': ('dead_tree_trunk', (0, 1), 1.85, -.05, .62, .95), 'log_2': ('dead_tree_trunk_02', (1, 1), 1.22, -.22, .62, .95)}
 Q = 1024
 
 

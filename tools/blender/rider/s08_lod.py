@@ -1,0 +1,223 @@
+"""Stage 8: final skin weights, inverse skinning of the draped cloth into the rest pose, LODs, normals and tangents.
+Writes parts.npz (everything the bake and the export need)."""
+import json
+import os
+import subprocess
+import sys
+import numpy as np
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import lib as L
+import rig as RG
+import helmet_sdf as H
+from s07_uv import RIGID
+from lib import BI, smoothstep, unit
+
+NODE = os.environ.get("NODE", "/Users/shri/.nvm/versions/node/v26.3.0/bin/node")
+BUDGET = {  # LOD0, LOD1, LOD2 triangles
+    "jersey": (7750, 2570, 600), "pants": (7000, 2350, 520), "helmet": (None, 1750, 350), "visor": (None, 380, 104), "goggle_lens": (None, 96, 24),
+    "goggle_frame": (None, 230, 40), "strap": (None, 210, 56), "pads": (None, 110, 16), "gloves_l": (None, 330, 74), "gloves_r": (None, 330, 74),
+    "shoes_l": (None, 250, 64), "shoes_r": (None, 250, 64), "skin": (None, 52, 0), "sock_l": (None, 36, 0), "sock_r": (None, 36, 0)}
+MAT = {**{k: v[0] for k, v in RIGID.items()}, "jersey": "jersey", "pants": "pants"}
+
+rg = RG.Rig.load()
+PO = RG.poses(rg)
+A, T = rg.skin(*PO["drape"])
+
+
+def prune4(W):
+    i = np.argsort(-W, 1)[:, :4]
+    w = np.take_along_axis(W, i, 1)
+    w[w < 0.004] = 0
+    w /= w.sum(1, keepdims=True)
+    out = np.zeros_like(W)
+    np.put_along_axis(out, i, w, 1)
+    return out
+
+
+def split_uv(v_idx, uv):
+    """Unique (vertex, uv) corners. v_idx (n,3), uv (n,3,2) -> vert index per new vertex, uv per new vertex, faces."""
+    k = np.concatenate([v_idx.reshape(-1, 1).astype(float), np.round(uv.reshape(-1, 2) * 65536)], 1)
+    u, first, inv = np.unique(k, axis=0, return_index=True, return_inverse=True)
+    return v_idx.reshape(-1)[first], uv.reshape(-1, 2)[first], inv.reshape(-1, 3)
+
+
+def smooth_normals(pos, f, weld):
+    """Angle-weighted normals, welded across UV seams (weld = original vertex id)."""
+    p = pos[f]
+    n = np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0])
+    n = unit(n)
+    acc = np.zeros((weld.max() + 1, 3))
+    for k in range(3):
+        a, b = unit(p[:, (k + 1) % 3] - p[:, k]), unit(p[:, (k + 2) % 3] - p[:, k])
+        ang = np.arccos(np.clip((a * b).sum(1), -1, 1))
+        np.add.at(acc, weld[f[:, k]], n * ang[:, None])
+    return unit(acc)[weld]
+
+
+def garment(name):
+    s = np.load(L.WORK + f"/{name}_sim.npz")
+    v, f, uv, W, body, isl = s["v"], s["f"], s["uv"], s["W"], s["body"], s["isl"]
+    xf = np.load(L.WORK + f"/{name}_uvxf.npy")[isl]
+    z = (uv - xf[:, None, 2:4])
+    uv = np.stack([z[..., 0] * xf[:, None, 0] - z[..., 1] * xf[:, None, 1] + xf[:, None, 4],
+                   z[..., 0] * xf[:, None, 1] + z[..., 1] * xf[:, None, 0] + xf[:, None, 5]], -1)
+    e = L.edges_of(f)
+    n = len(v)
+    # wide, soft joints: smooth the weights over the cloth, more where the body bends most
+    W = L.smooth_fast(W, e, n, 40, 0.5)
+    if name == "jersey":
+        # cloth over the shoulder follows the arm late: this stops the shoulder from pinching
+        pass
+    W = prune4(W)
+    if name == "pants":
+        # what the jersey covers goes a little inwards: no cloth poking through in extreme poses
+        nn = L.vertex_normals(v, f)
+        v = v - nn * (0.0045 * smoothstep(0.985, 1.03, body[:, 1]))[:, None]
+    rest = RG.lbs_inv(v, W, A, T)
+    pat = s["rest"]
+    if name == "jersey":
+        # the front hem is trapped between belly and thighs in the crouch (never seen there): use the clean cut instead
+        m = smoothstep(-0.015, 0.075, body[:, 2]) * smoothstep(1.24, 1.10, body[:, 1])
+        m = L.smooth_fast(np.maximum(m, 0), e, n, 25, 0.5)
+        cut = pat.copy()                                  # and shorter, level with where the draped hem sits at the sides
+        cut[:, 1] = np.where(pat[:, 1] < 1.06, 1.06 - (1.06 - pat[:, 1]) * 0.42, pat[:, 1])
+        rest = rest * (1 - m[:, None]) + cut * m[:, None]
+    else:
+        # same for the deep fold in the groin
+        m = smoothstep(-0.005, 0.060, body[:, 2]) * smoothstep(0.83, 0.93, body[:, 1])
+        m = L.smooth_fast(m, e, n, 25, 0.5)
+        rest = rest * (1 - m[:, None]) + pat * m[:, None]
+    # ease out cloth that would tear open when the body straightens: where the rest shape is badly distorted, relax it
+    l0 = np.linalg.norm(pat[e[:, 0]] - pat[e[:, 1]], axis=1)
+    for r in range(3):
+        l1 = np.linalg.norm(rest[e[:, 0]] - rest[e[:, 1]], axis=1)
+        q = np.abs(np.log(np.maximum(l1, 1e-6) / np.maximum(l0, 1e-6)))
+        q = np.where(l0 > 0.0012, q, 0)
+        dv = np.zeros(n)
+        np.maximum.at(dv, e[:, 0], q); np.maximum.at(dv, e[:, 1], q)
+        k = smoothstep(0.45, 1.0, L.smooth_fast(dv, e, n, 10, 0.5))
+        k[np.unique(L.boundary_edges(f))] *= 0.3
+        sm = L.smooth_fast(rest, e, n, 14, 0.5, fixed=np.unique(L.boundary_edges(f)))
+        rest = rest + (sm - rest) * k[:, None]
+    print(name, "relaxed vertices", int((k > 0.3).sum()), "of", n)
+    v = RG.lbs(rest, W, A, T)
+    t = np.concatenate([f[:, [0, 1, 2]], f[:, [0, 2, 3]]])
+    tuv = np.concatenate([uv[:, [0, 1, 2]], uv[:, [0, 2, 3]]])
+    vi, u, tf = split_uv(t, tuv)
+    print(name, "fine", len(v), "split", len(vi), "det min", np.linalg.det(np.einsum("nb,bij->nij", W, A)).min().round(3))
+    return dict(vi=vi, uv=u, f=tf, drape=v[vi], rest=rest[vi], W=W[vi], body=body[vi], S=s["S"][vi], skeys=s["skeys"], nfine=L.vertex_normals(v, f)[vi],
+                isl=isl)
+
+
+def rigid(name):
+    d = np.load(L.WORK + f"/lp_{name}.npz")
+    uv = np.load(L.WORK + f"/uv_{name}.npy")
+    vi, u, f = split_uv(d["f"], uv)
+    W = prune4(d["W"])[vi]
+    rest = d["v"][vi]
+    return dict(vi=vi, uv=u, f=f, rest=rest, W=W, drape=RG.lbs(rest, W, A, T))
+
+
+class Bin:
+    def __init__(self):
+        self.b, self.o = [], 0
+
+    def put(self, a):
+        x = np.ascontiguousarray(a).tobytes()
+        x += b"\0" * (-len(x) % 4)
+        o = self.o
+        self.b.append(x)
+        self.o += len(x)
+        return o
+
+
+def node(jobs, b):
+    json.dump(jobs, open(L.WORK + "/lod_in.json", "w"))
+    open(L.WORK + "/lod_in.bin", "wb").write(b"".join(b.b))
+    r = subprocess.run([NODE, L.HERE + "/lod.mjs", L.WORK], capture_output=True, text=True)
+    print(r.stdout, end="")
+    if r.returncode:
+        raise SystemExit(r.stderr)
+    return json.load(open(L.WORK + "/lod_out.json")), open(L.WORK + "/lod_out.bin", "rb").read()
+
+
+def simplify(todo):
+    """todo: list of (name, part, faces, normals, target, lock). Returns name -> faces."""
+    b, jobs = Bin(), []
+    for name, p, f, n, target, wn in todo:
+        w = p["W"]
+        use = np.argsort(-w.sum(0))[:8]
+        attr = np.concatenate([n, p["uv"], w[:, use]], 1).astype(np.float32)
+        jobs.append(dict(op="simplify", name=name, nv=len(p["uv"]), ni=int(f.size), na=attr.shape[1], pos=b.put(p["drape"].astype(np.float32)),
+                         idx=b.put(f.astype(np.uint32)), attr=b.put(attr), weights=[wn] * 3 + [0.0] * 2 + [0.06] * len(use), target=target))
+    o, raw = node(jobs, b)
+    return {j["name"]: np.frombuffer(raw, np.uint32, j["ni"], j["idx"]).reshape(-1, 3).astype(int) for j in o}
+
+
+def reduce_part(p, f):
+    u = np.unique(f)
+    m = -np.ones(len(p["uv"]), int)
+    m[u] = np.arange(len(u))
+    q = {k: (x[u] if isinstance(x, np.ndarray) and len(x) == len(p["uv"]) and k not in ("f", "isl") else x) for k, x in p.items()}
+    q["f"] = m[f]
+    return q
+
+
+def main():
+    parts = {n: garment(n) for n in ("jersey", "pants")}
+    parts.update({n: rigid(n) for n in RIGID})
+    fine = {n: parts[n] for n in ("jersey", "pants")}
+    r = simplify([(n, fine[n], fine[n]["f"], fine[n]["nfine"], BUDGET[n][0], 0.022) for n in fine])
+    lod = [{}, {}, {}]
+    for n, p in parts.items():
+        lod[0][n] = reduce_part(p, r[n]) if n in r else p
+    # normals and tangents of LOD0 in the draped pose
+    b, jobs = Bin(), []
+    for n, p in lod[0].items():
+        w = np.unique(p["vi"], return_inverse=True)[1]
+        p["n"] = smooth_normals(p["drape"], p["f"], w)
+        jobs.append(dict(op="tangents", name=n, nv=len(p["uv"]), ni=int(p["f"].size), pos=b.put(p["drape"].astype(np.float32)), nrm=b.put(p["n"].astype(np.float32)),
+                         uv=b.put(p["uv"].astype(np.float32)), idx=b.put(p["f"].astype(np.uint32))))
+    o, raw = node(jobs, b)
+    for j in o:
+        p = lod[0][j["name"]]
+        tc = np.frombuffer(raw, np.float32, j["n"], j["tan"]).reshape(-1, 4)
+        c = p["f"].ravel()
+        # corner tangents -> per vertex, splitting vertices with opposite handedness
+        s = np.where(tc[:, 3] < 0, -1, 1)
+        key = c * 2 + (s < 0)
+        uk, inv = np.unique(key, return_inverse=True)
+        tv = np.zeros((len(uk), 3))
+        np.add.at(tv, inv, tc[:, :3])
+        old = uk // 2
+        for k in list(p):
+            if isinstance(p[k], np.ndarray) and len(p[k]) == len(p["uv"]) and k not in ("f", "isl", "uv"):
+                p[k] = p[k][old]
+        p["uv"] = p["uv"][old]
+        p["f"] = inv.reshape(-1, 3)
+        t = unit(tv - p["n"] * (tv * p["n"]).sum(1, keepdims=True))
+        p["t"] = np.concatenate([t, np.where(uk % 2 == 1, -1.0, 1.0)[:, None]], 1)
+        # rest-pose normals/tangents such that three's skinning gives exactly the draped ones
+        M = np.linalg.inv(np.einsum("nb,bij->nij", p["W"], A))
+        p["rn"] = unit(np.einsum("nij,nj->ni", M, p["n"]))
+        rt = np.einsum("nij,nj->ni", M, p["t"][:, :3])
+        p["rt"] = np.concatenate([unit(rt - p["rn"] * (rt * p["rn"]).sum(1, keepdims=True)), p["t"][:, 3:]], 1)
+    for l in (1, 2):
+        r = simplify([(n, lod[0][n], lod[0][n]["f"], lod[0][n]["n"], BUDGET[n][l], 0.03) for n in parts if BUDGET[n][l]])
+        for n in r:
+            lod[l][n] = reduce_part(lod[0][n], r[n])
+    for l in range(3):
+        print("LOD", l, "triangles", sum(len(p["f"]) for p in lod[l].values()), {n: len(p["f"]) for n, p in lod[l].items()})
+    out = {}
+    for l in range(3):
+        for n, p in lod[l].items():
+            for k in ("f", "uv", "rest", "drape", "W", "n", "t", "rn", "rt"):
+                out[f"{l}/{n}/{k}"] = p[k].astype(np.int32 if k == "f" else np.float32)
+    for n in fine:
+        for k in ("f", "uv", "drape", "nfine", "body", "S", "skeys", "W", "vi"):
+            out[f"fine/{n}/{k}"] = fine[n][k]
+    np.savez(L.WORK + "/parts.npz", **out)
+
+
+if __name__ == "__main__":
+    main()

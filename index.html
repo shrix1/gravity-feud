@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Gravity Feud</title>
+    <meta name="description" content="Downhill mountain-bike racing with fists. Split-screen, online rooms, Xbox and PlayStation controllers. Runs in the browser." />
+    <meta name="theme-color" content="#0d0c0b" />
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: #0d0c0b;
+        overflow: hidden;
+        overscroll-behavior: none;
+      }
+      #views,
+      #ui {
+        position: fixed;
+        inset: 0;
+      }
+      #views {
+        background: #0d0c0b;
+      }
+      .view {
+        position: absolute;
+        display: block;
+      }
+      #sorry {
+        position: fixed;
+        inset: 0;
+        display: grid;
+        place-content: center;
+        gap: 12px;
+        padding: 24px;
+        text-align: center;
+        color: #f1eee6;
+        background: #0d0c0b;
+        font: 18px/1.5 system-ui, sans-serif;
+      }
+      #sorry[hidden] {
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="views"></div>
+    <div id="ui"></div>
+    <div id="sorry" hidden>
+      <strong>The game could not start.</strong>
+      <p></p>
+      <span>It needs a recent Chrome, Edge or Safari with graphics acceleration switched on.</span>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

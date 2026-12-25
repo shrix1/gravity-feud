@@ -7,6 +7,7 @@ interface Deck {
   song: Song;
   src: AudioBufferSourceNode;
   gain: GainNode;
+  level: number;
   /** fade as an angle: level = sin(angle) */
   a0: number;
   a1: number;
@@ -26,6 +27,7 @@ export class Jukebox {
   private busy: Song | null = null;
   private want: Song | null = null;
   private fade = 1.2;
+  private level = 1;
   private readonly ctx: BaseAudioContext;
   private readonly out: AudioNode;
 
@@ -39,11 +41,12 @@ export class Jukebox {
     if (this.want === song) void this.load(song);
   }
 
-  /** null = silence */
-  play(song: Song | null, fade: number) {
+  /** null = silence. Each song keeps the level it was started with, also while it fades away. */
+  play(song: Song | null, fade: number, level = 1) {
     if (song === this.want) return;
     this.want = song;
     this.fade = fade;
+    this.level = level;
     const now = this.ctx.currentTime;
     // keep the old song until the new one can start, so that there is no hole
     if (!song) for (const d of this.decks) this.turn(d, 0, fade, now);
@@ -88,7 +91,7 @@ export class Jukebox {
     gain.gain.value = 0;
     src.connect(gain).connect(this.out);
     src.start(now, m.at);
-    mine = { song: buffer.song, src, gain, a0: 0, a1: 0, t0: now, dur: 0.001, ends: false };
+    mine = { song: buffer.song, src, gain, level: this.level, a0: 0, a1: 0, t0: now, dur: 0.001, ends: false };
     this.decks.push(mine);
     this.turn(mine, 1, this.decks.length > 1 ? this.fade : Math.min(0.25, this.fade), now);
   }
@@ -99,7 +102,7 @@ export class Jukebox {
     if (d.a1 === target && d.dur > 0.001) return;
     const a = d.a0 + (d.a1 - d.a0) * Math.min(1, Math.max(0, (now - d.t0) / d.dur));
     const curve = new Float32Array(STEPS);
-    for (let i = 0; i < STEPS; i++) curve[i] = Math.sin(a + ((target - a) * i) / (STEPS - 1));
+    for (let i = 0; i < STEPS; i++) curve[i] = d.level * Math.sin(a + ((target - a) * i) / (STEPS - 1));
     const g = d.gain.gain;
     g.cancelScheduledValues(0);
     g.setValueCurveAtTime(curve, now, sec);

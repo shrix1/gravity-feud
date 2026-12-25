@@ -138,7 +138,8 @@ def glove():
     X, Y, Z = np.meshgrid(*[lo[i] + np.arange(a.shape[i]) * h for i in range(3)], indexing="ij")
     t = (X - wr[0]) * ax[0] + (Y - wr[1]) * ax[1] + (Z - wr[2]) * ax[2]
     # cuff: elastic band with a pull tab, open end hidden in the sleeve
-    a = a - 0.0014 * smoothstep(-0.0125, -0.0145, t)
+    a = a - 0.0012 * smoothstep(-0.0105, -0.0125, t) * smoothstep(-0.030, -0.022, t)
+    a = a + 0.0032 * smoothstep(-0.018, -0.034, t)
     a = a + 0.0010 * np.exp(-((t + 0.0245) / 0.0012) ** 2) * (t < 0)
     a = H.smax(a, -(t + 0.050), 0.002)
     # the bar must fit: carve the grip radius out of the palm side
@@ -196,7 +197,7 @@ def sole_outline(x, z):
     p = np.array(pts)
     for _ in range(3):                                  # Chaikin: a smooth last instead of a polygon
         p = np.stack([0.75 * p + 0.25 * np.roll(p, -1, 0), 0.25 * p + 0.75 * np.roll(p, -1, 0)], 1).reshape(-1, 2)
-    return H.polygon(x, z, p) - 0.0012
+    return H.polygon(x, z, p) + 0.0008
 
 
 def shoe():
@@ -216,10 +217,10 @@ def shoe():
     spring = 0.010 * smoothstep(0.165, 0.245, Z) + 0.004 * smoothstep(-0.03, -0.065, Z)
     out = sole_outline(x, Z)
     # upper: foot last plus padding, squared off at the toe by the sole outline
-    up = H.smax(a, out + 0.0035, 0.010)
+    up = H.smax(a - 0.0015 * smoothstep(0.12, 0.20, Z), out + 0.0022, 0.009)
     toe = 0.0028 * H.plateau(Z - (0.176 + 2.2 * x * x), 0.0016) if hasattr(H, "plateau") else 0
     heel = 0.0024 * H.plateau(-0.008 - 0.35 * (Y - 0.03) - Z, 0.0016) * smoothstep(0.100, 0.094, Y)
-    rand = 0.0016 * H.plateau(0.0440 + 0.012 * smoothstep(0.13, 0.20, Z) - Y, 0.0014)
+    rand = 0.0016 * H.plateau(0.0415 + 0.012 * smoothstep(0.13, 0.20, Z) - Y, 0.0014)
     up = up - toe - np.maximum(heel, rand)
     collar = 0.1120 + 0.16 * np.clip(Z - 0.030, 0, 0.05) + 0.10 * np.clip(-0.02 - Z, 0, 1)
     U0 = up.copy()
@@ -254,7 +255,7 @@ def shoe():
     up = H.smin(up, st, 0.0006)
     up_plain = H.smin(up_plain, st, 0.0006)
     # sole: thick cup sole with a groove and a lugged bottom
-    s_top = 0.0290 + spring * 0.9 + 0.0030 * smoothstep(0.19, 0.24, Z)
+    s_top = 0.0265 + spring * 0.9 + 0.0030 * smoothstep(0.19, 0.24, Z)
     yb = spring
     wall = out - 0.0008 * np.cos((Y - 0.014) / 0.014 * np.pi)
     sole = H.smax(H.smax(wall, Y - s_top, 0.003), yb - Y, 0.003)
@@ -331,9 +332,9 @@ def tubes():
         lw = W2.reshape(-1, 20)
         np.savez(L.WORK + f"/lp_{name}.npz", v=lv, f=tri(lq), W=lw / lw.sum(1, keepdims=True))
         print(name, "low", len(lq) * 2)
-    tube(lambda c: abs(c[0]) < 0.02 and 1.50 < c[1] < 1.62, 26, "skin", np.array([0, 0.045, 0.012]))
-    tube(lambda c: c[0] > 0.1 and 0.075 < c[1] < 0.27, 18, "sock_l", None, 0.0018)
-    tube(lambda c: c[0] < -0.1 and 0.075 < c[1] < 0.27, 18, "sock_r", None, 0.0018)
+    tube(lambda c: abs(c[0]) < 0.02 and 1.53 < c[1] < 1.62, 26, "skin", np.array([0, 0.045, 0.012]), -0.0015)
+    tube(lambda c: c[0] > 0.1 and 0.075 < c[1] < 0.165, 18, "sock_l", None, -0.0040)
+    tube(lambda c: c[0] < -0.1 and 0.075 < c[1] < 0.165, 18, "sock_r", None, -0.0040)
 
 
 if __name__ == "__main__":

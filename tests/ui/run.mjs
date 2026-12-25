@@ -122,11 +122,22 @@ const walk = (kind) => async () => {
   else await page.keyboard.press('Escape');
   await d.frames(3);
   await d.expect('binds', 'after a cancelled capture');
+  if (!pad) {
+    // the right half of the keyboard has its own column
+    await d.press('right');
+    await d.to('kb2.hop');
+    await d.press('ok');
+    await d.frames(3);
+    await page.keyboard.press('m');
+    await d.frames(3);
+    assert((await page.evaluate(() => window.dev.input.controls.kb2.hop[0])) === 'KeyM', 'keyboard: right half rebinding');
+    await d.press('left');
+  }
   // the row of presets under the table: down to it, then along
   while (!(await d.state()).focus.startsWith('p-')) await d.press('down');
   await d.to(pad ? 'p-modern' : 'p-keys', 'right');
   await d.press('ok');
-  assert(await page.evaluate((p) => (p ? window.dev.input.controls.pad.hop[0] === 0 : window.dev.input.controls.kb1.hop[0] === 'Space'), pad), `${kind}: reset`);
+  assert(await page.evaluate((p) => (p ? window.dev.input.controls.pad.hop[0] === 0 : window.dev.input.controls.kb1.hop[0] === 'Space' && window.dev.input.controls.kb2.hop[0] === 'ShiftRight'), pad), `${kind}: reset`);
   await d.press('back', 'back');
   await d.expect('menu');
 
@@ -176,6 +187,13 @@ const walk = (kind) => async () => {
   // a whole race: set up, start, pause, options, resume, results, change course, menu
   await d.to('race');
   await d.press('ok');
+  // one to the left is the locked course: it must refuse to start
+  await d.to('track');
+  await d.press('left');
+  await d.to('start');
+  await d.press('ok');
+  await d.expect('setup', 'locked course');
+  assert(!(await calls(page, 'startRace')).length, `${kind}: started a locked course`);
   for (const id of ['track', 'difficulty', 'bots', 'fighting']) {
     await d.to(id);
     await d.press('left');
@@ -184,8 +202,7 @@ const walk = (kind) => async () => {
   await d.press('ok');
   await sleep(300);
   const cfg = (await calls(page, 'startRace')).at(-1);
-  assert(cfg && cfg.bots === 6 && cfg.difficulty === 0 && cfg.fighting === false, `${kind}: race config ${JSON.stringify(cfg)}`);
-  // the first press left goes to the locked course, which must refuse to start; so the race runs on another one
+  assert(cfg && cfg.track === 'redwall' && cfg.bots === 6 && cfg.difficulty === 0 && cfg.fighting === false, `${kind}: race config ${JSON.stringify(cfg)}`);
   await d.expect('', 'racing');
   assert(await page.evaluate(() => document.querySelector('.hud.up .vp') !== null), `${kind}: HUD not shown`);
   await page.evaluate((p) => window.dev.pause(p ? 'pad:0' : 'kb1'), pad);
@@ -322,7 +339,7 @@ const odds = async () => {
   await sleep(250);
   const box = await page.locator('[data-i=fov] [data-track]').boundingBox();
   await page.mouse.click(box.x + box.width * 0.99, box.y + box.height / 2);
-  assert((await page.evaluate(() => window.dev.game.settings.graphics.fov)) >= 95, 'slider follows the mouse');
+  assert((await page.evaluate(() => window.dev.game.settings.graphics.fov)) >= 95, `slider follows the mouse: ${await page.evaluate(() => window.dev.game.settings.graphics.fov)}`);
   await page.locator('.tab', { hasText: 'How to ride' }).click();
   await page.locator('.pr[data-p=back]').click();
   assert((await st()) === 'menu', 'back by mouse');
@@ -335,6 +352,10 @@ const odds = async () => {
   await sleep(60);
   assert(await page.evaluate(() => !!document.querySelector('.prompts [data-g="ps:✕"]')), 'PlayStation glyph after a pad press');
   await page.evaluate(() => document.documentElement.classList.add('calm'));
+  await sleep(400);
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await sleep(30);
   const slow = await page.evaluate(() => document.getAnimations().filter((a) => a.effect.getComputedTiming().duration > 2).length);
   assert(slow === 0, `${slow} animations still run with less motion`);
   assert(!page.errors.length, `page errors ${page.errors.join(' | ')}`);

@@ -81,8 +81,9 @@ export class Scene {
   }
 
   private nearest(x: number, y: number, z: number, ears: Ear[]) {
-    let best = -1, b = 1e18;
     const n = Math.min(ears.length, MAX_E);
+    // a broken position still belongs to somebody
+    let best = n ? 0 : -1, b = 1e18;
     for (let i = 0; i < n; i++) {
       const e = ears[i];
       const d = (x - e.x) ** 2 + (y - e.y) ** 2 + (z - e.z) ** 2;
@@ -342,7 +343,7 @@ export class Scene {
         this.layers(crashLayers(e.impact, e.cause), local ? 1 : 1.15);
         return e.cause === 'reset' ? 0 : local ? 1 : near * 0.4;
       case 'respawn':
-        if (local) this.play('respawn', 0.45);
+        if (local) this.play('respawn', 1);
         return 0;
       case 'swing':
         if (local) this.mine(own, n, clamp(e.side, -1, 1) * 0.4);
@@ -377,7 +378,7 @@ export class Scene {
           // computer riders tap the button: one rush per burst is enough
           if (this.clock - t.boostAt > 0.7) this.play('boostOn', local ? 0.6 : 0.4);
           t.boostAt = this.clock;
-        } else if (local && this.clock - t.boostAt > 0.35) this.play('boostOff', 0.35);
+        } else if (local && this.clock - t.boostAt > 0.35) this.play('boostOff', 0.95);
         return 0;
       }
       case 'splash': {
@@ -389,26 +390,26 @@ export class Scene {
       case 'finish':
         if (local) {
           this.play('horn', 0.7, 1, 0, 20000, true);
-          this.play('fanfare', e.place <= 3 ? 0.6 : 0.35, e.place === 1 ? 1 : e.place <= 3 ? 0.891 : 0.75, 0.25, 20000, true);
+          this.play('fanfare', e.place <= 3 ? 0.8 : 0.45, e.place === 1 ? 1 : e.place <= 3 ? 0.891 : 0.75, 0.25, 20000, true);
           this.play('cheer', e.place === 1 ? 0.95 : e.place <= 3 ? 0.7 : 0.45, 1, 0.3);
           return 0.5;
         }
         this.play('cheer', 0.5);
         return 0;
       case 'pickup':
-        if (local) this.play(PICKUP[e.kind] ?? 'points', 0.6, 1, 0, 20000, true);
+        if (local) this.play(PICKUP[e.kind] ?? 'points', 0.85, 1, 0, 20000, true);
         return 0;
       case 'checkpoint':
-        if (local) this.play('checkpoint', 0.5, 1, 0, 20000, true);
+        if (local) this.play('checkpoint', 0.6, 1, 0, 20000, true);
         return 0;
       case 'trick':
         if (local) {
-          this.play('trick', 0.45 + 0.15 * clamp(e.points / 1000, 0, 1), comboRate(e.combo), 0, 20000, true);
+          this.play('trick', 0.7 + 0.15 * clamp(e.points / 1000, 0, 1), comboRate(e.combo), 0, 20000, true);
           if (e.points > 700) this.play('cheer', 0.18, 1.05, 0.1);
         }
         return 0;
       case 'trickFail':
-        if (local) this.play('fail', 0.5, 1, 0, 20000, true);
+        if (local) this.play('fail', 0.7, 1, 0, 20000, true);
         return 0;
     }
     return 0;

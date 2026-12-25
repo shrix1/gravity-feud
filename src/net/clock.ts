@@ -14,6 +14,8 @@ export class ClockSync {
   private shown = 0;
   private last = 0;
   private known = false;
+  /** no race clock is running: corrections may jump */
+  loose = false;
 
   constructor(local: () => number) {
     this.local = local;
@@ -31,7 +33,7 @@ export class ClockSync {
     let best = this.samples[0];
     for (const s of this.samples) if (cost(s) < cost(best)) best = s;
     this.target = best.off;
-    if (!this.known || Math.abs(this.target - this.shown) > 250) {
+    if (!this.known || this.loose || Math.abs(this.target - this.shown) > 250) {
       this.shown = this.target;
       this.known = true;
       this.last = now;

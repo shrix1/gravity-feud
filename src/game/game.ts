@@ -1,0 +1,723 @@
+/** The whole game: menus on top, one mountain underneath, races on the mountain. Implements what the menus need (GameApi). */
+import * as THREE from 'three/webgpu';
+import { emptyInput, type DeviceId, type GameEvent, type LocalPlayer, MAX_RIDERS, type RaceConfig, RiderMode, type RiderLook, Weapon } from '../../shared/types.ts';
+import { clamp } from '../../shared/math.ts';
+import { GameAudio, type Ear } from '../audio/audio.ts';
+import { InputManager, type PlayerExtras } from '../input/input.ts';
+import { NetClient, type RaceStart } from '../net/client.ts';
+import { attract, CAMERAS } from '../render/camera.ts';
+import { createGfx, type Gfx, type Level, LEVELS, type Quality } from '../render/gfx.ts';
+import { Dresser } from '../render/dress.ts';
+import { Loaders } from '../render/loaders.ts';
+import { Models } from '../render/models.ts';
+import { View } from '../render/view.ts';
+import type { CreateUi, GameApi, HudFrame, Profile, Settings, TrackInfo, UiApi } from '../ui/api.ts';
+import { Race3D } from './race3d.ts';
+import { ROSTER } from './roster.ts';
+import { Stage } from './stage.ts';
+import { loadSave, writeSave } from './store.ts';
+import { trackInfos } from './trackinfo.ts';
+
+const P = new THREE.Vector3();
+type Rect = { x: number; y: number; w: number; h: number };
+const LAYOUT: Rect[][] = [
+  [{ x: 0, y: 0, w: 1, h: 1 }],
+  [{ x: 0, y: 0, w: 1, h: 0.5 }, { x: 0, y: 0.5, w: 1, h: 0.5 }],
+  [{ x: 0, y: 0, w: 1, h: 0.5 }, { x: 0, y: 0.5, w: 0.5, h: 0.5 }, { x: 0.5, y: 0.5, w: 0.5, h: 0.5 }],
+  [{ x: 0, y: 0, w: 0.5, h: 0.5 }, { x: 0.5, y: 0, w: 0.5, h: 0.5 }, { x: 0, y: 0.5, w: 0.5, h: 0.5 }, { x: 0.5, y: 0.5, w: 0.5, h: 0.5 }],
+];
+
+export class Game implements GameApi {
+  readonly input: InputManager;
+  readonly net: NetClient;
+  readonly audio = new GameAudio();
+  tracks: TrackInfo[];
+  private readonly saved = loadSave();
+  private gfx!: Gfx;
+  private load!: Loaders;
+  private models!: Models;
+  private dresser!: Dresser;
+  private ui!: UiApi;
+  private stage: Stage | null = null;
+  private stageId = '';
+  race: Race3D | null = null;
+  private views: View[] = [];
+  private built = 0;
+  private rects: Rect[] = LAYOUT[0];
+  private level: Level = LEVELS.high;
+  private quality: Quality = 'high';
+  private scale = 1;
+  private phase: 'boot' | 'menu' | 'loading' | 'race' | 'results' = 'boot';
+  private paused = false;
+  private cfg: RaceConfig | null = null;
+  private raceNet: RaceStart | null = null;
+  private last = 0;
+  private time = 0;
+  private slowT = 0;
+  private overT = 0;
+  private resultsShown = false;
+  private showing: RiderLook | null = null;
+  private showcase: Race3D | null = null;
+  private readonly host: HTMLElement;
+  private readonly base: string;
+  private extras: PlayerExtras[] = [];
+  private pauseWas = false;
+  private busy: Promise<void> = Promise.resolve();
+  // frame pacing
+  private frames: number[] = [];
+  private tuneT = 0;
+  fps = 60;
+  gpuMs = 0;
+  private timer: { begin(): void; end(): Promise<{ delta: number } | null> } | null = null;
+  private timing = false;
+
+  constructor(host: HTMLElement, base: string) {
+    this.host = host;
+    this.base = base;
+    this.input = new InputManager(this.settings.controls);
+    this.net = new NetClient({ look: () => this.profile.look, settings: () => ({ track: this.profile.track, bots: this.profile.bots, difficulty: this.profile.difficulty, fighting: this.profile.fighting }) });
+    this.tracks = trackInfos(this.saved.best);
+    this.wireNet();
+  }
+
+  get settings(): Settings {
+    return this.saved.settings;
+  }
+  get profile(): Profile {
+    return this.saved.profile;
+  }
+
+  // ------------------------------------------------------------------ start-up
+  async boot(uiRoot: HTMLElement, createUi: CreateUi, forceWebGL: boolean) {
+    this.ui = createUi(uiRoot, this);
+    this.ui.loading(0.01, 'Starting');
+    this.gfx = await createGfx(document.createElement('canvas'), forceWebGL);
+    this.load = new Loaders(this.gfx, this.base);
+    this.models = new Models(this.load, this.base);
+    this.dresser = new Dresser(this.models, this.base);
+    try {
+      this.timer = new (THREE as unknown as { GPUTimer: new (r: unknown) => NonNullable<Game['timer']> }).GPUTimer(this.gfx.renderer);
+    } catch {
+      this.timer = null;
+    }
+    this.pickLevel();
+    this.addView();
+    for (const ev of ['pointerdown', 'keydown', 'touchend']) window.addEventListener(ev, () => void this.audio.unlock(), { passive: true });
+    void this.audio.preload(`${this.base}assets/audio/`).catch(() => {});
+    this.applyAudio();
+    addEventListener('resize', () => this.resize());
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden && this.phase === 'race' && !this.cfg?.online) this.setPaused(true, this.input.lastDevice);
+    });
+    this.input.onChange(() => this.padCheck());
+    await this.useStage(this.profile.track, (p, l) => this.ui.loading(p, l));
+    await this.demo();
+    this.ui.loading(1, 'Ready');
+    this.phase = 'menu';
+    this.last = performance.now();
+    this.gfx.renderer.setAnimationLoop((t: number) => this.frame(t));
+  }
+
+  private pickLevel() {
+    const q = this.settings.graphics.quality;
+    if (q !== 'auto') this.quality = q;
+    else {
+      const info = (this.gfx.renderer.backend as unknown as { device?: { adapterInfo?: { vendor?: string; architecture?: string } } }).device?.adapterInfo;
+      const weak = !this.gfx.webgpu || /intel|qualcomm|arm|img/i.test(info?.vendor ?? '');
+      this.quality = weak ? 'medium' : 'high';
+    }
+    this.level = LEVELS[this.quality];
+    this.scale = this.level.scale * this.settings.graphics.scale;
+  }
+
+  // ------------------------------------------------------------------ views
+  private addView() {
+    const c = document.createElement('canvas');
+    c.className = 'view';
+    this.host.append(c);
+    this.views.push(new View(this.gfx, c));
+  }
+  private async setViews(n: number) {
+    while (this.views.length < n) this.addView();
+    this.rects = LAYOUT[n - 1];
+    this.views.forEach((v, i) => (v.canvas.style.display = i < n ? 'block' : 'none'));
+    this.resize();
+    const l = this.splitLevel(n);
+    for (let i = 0; i < n; i++) {
+      const v = this.views[i];
+      if (i < this.built && !this.rebuild) continue;
+      this.stage!.aim(v.camera);
+      await v.build(this.stage!.scene, this.stage!.sky, l);
+      v.apply(this.stage!.look.grade);
+      if (v.shafts) v.shafts.density.value = this.stage!.look.shafts;
+    }
+    this.built = Math.max(this.built, n);
+    this.rebuild = false;
+    this.splitN = n;
+  }
+  private splitN = 1;
+  private rebuild = false;
+  /** four pictures of the same forest have to be cheaper than one */
+  private splitLevel(n: number): Level {
+    if (n === 1) return this.level;
+    const l = this.level;
+    return { ...l, aoSamples: n > 2 ? Math.min(8, l.aoSamples) : l.aoSamples, shaftSteps: n > 2 ? Math.min(14, l.shaftSteps) : l.shaftSteps, blurTaps: n > 2 ? Math.min(6, l.blurTaps) : l.blurTaps };
+  }
+  private resize() {
+    const W = innerWidth;
+    const H = innerHeight;
+    this.rects.forEach((r, i) => {
+      const v = this.views[i];
+      if (!v) return;
+      const w = Math.max(16, Math.floor(r.w * W) - (r.w < 1 ? 1 : 0));
+      const h = Math.max(16, Math.floor(r.h * H) - (r.h < 1 ? 1 : 0));
+      Object.assign(v.canvas.style, { left: `${Math.ceil(r.x * W)}px`, top: `${Math.ceil(r.y * H)}px`, width: `${w}px`, height: `${h}px` });
+      v.size(w, h, this.scale);
+    });
+  }
+
+  private async useStage(id: string, progress: (p: number, l: string) => void) {
+    if (this.stageId === id && this.stage) return;
+    this.dropRace();
+    const old = this.stage;
+    this.stage = await Stage.load(this.gfx, this.load, this.models, this.base, id, this.level, (p, l) => progress(p * 0.9, l));
+    this.stageId = id;
+    old?.dispose();
+    this.rebuild = true;
+    this.built = 0;
+  }
+
+  // ------------------------------------------------------------------ races
+  private dropRace() {
+    this.race?.dispose();
+    this.race = null;
+    this.showcase?.dispose();
+    this.showcase = null;
+  }
+
+  /** computer riders racing behind the menus */
+  private async demo() {
+    this.dropRace();
+    const n = 6;
+    const looks = ROSTER.slice(0, n);
+    const sets = await Race3D.sets(this.models, this.dresser, looks);
+    const cfg: RaceConfig = { mode: 'race', track: this.stageId, players: [], bots: n, difficulty: 2, fighting: true };
+    this.race = new Race3D(this.stage!, cfg, looks, looks.map(() => 'bot' as const), Math.floor(Math.random() * 1e6), sets);
+    this.race.sim.startCountdown(0.5);
+    // let them get going before anyone looks
+    for (let i = 0; i < 60 * 9; i++) this.race.update(1 / 60);
+    this.race.frame(this.views.slice(0, 1), 1 / 60);
+    await this.setViews(1);
+    await this.warm();
+  }
+
+  /** Draw a few real frames behind the loading screen: shaders for shadows and effects are only built when first used. */
+  private async warm() {
+    for (let i = 0; i < 3; i++) {
+      this.draw(1 / 60);
+      await new Promise((r) => setTimeout(r, 0));
+    }
+    await (this.gfx.renderer.backend as unknown as { device?: GPUDevice }).device?.queue.onSubmittedWorkDone();
+  }
+
+  startRace(cfg: RaceConfig): Promise<void> {
+    const run = this.busy.then(() => this.begin(cfg, null));
+    this.busy = run.catch(() => {});
+    return run;
+  }
+
+  private async begin(cfg: RaceConfig, net: RaceStart | null) {
+    this.phase = 'loading';
+    this.cfg = cfg;
+    this.raceNet = net;
+    this.paused = false;
+    this.resultsShown = false;
+    this.showing = null;
+    this.overT = 0;
+    this.audio.music('off');
+    this.ui.loading(0.03, 'Riding up');
+    await this.useStage(cfg.track, (p, l) => this.ui.loading(p, l));
+    this.dropRace();
+    let kinds: ('human' | 'bot' | 'remote')[];
+    let looks: RiderLook[];
+    let seed: number;
+    if (net) {
+      kinds = net.slots.map((s) => s.kind);
+      looks = net.slots.map((s, i) => (s.human ? s.look : { ...ROSTER[i % ROSTER.length], name: s.name }));
+      seed = net.seed;
+    } else {
+      const bots = cfg.mode === 'race' ? Math.min(cfg.bots, MAX_RIDERS - cfg.players.length) : 0;
+      kinds = [...cfg.players.map(() => 'human' as const), ...Array<'bot'>(bots).fill('bot')];
+      const pool = [...ROSTER].sort(() => Math.random() - 0.5);
+      looks = [...cfg.players.map((p) => p.look), ...pool.slice(0, bots)];
+      seed = Math.floor(Math.random() * 1e9);
+      // humans start from the back row when there is somebody to chase
+      if (bots >= 4) {
+        kinds = [...Array<'bot'>(bots).fill('bot'), ...cfg.players.map(() => 'human' as const)];
+        looks = [...pool.slice(0, bots), ...cfg.players.map((p) => p.look)];
+      }
+    }
+    const sets = await Race3D.sets(this.models, this.dresser, looks);
+    const race = new Race3D(this.stage!, cfg, looks, kinds, seed, sets);
+    this.race = race;
+    if (net) net.slots.forEach((s, i) => (race.sim.remote[i] = !s.mine));
+    race.sim.riders.forEach((r, i) => {
+      if (kinds[i] === 'human') r.assist = this.settings.assist;
+    });
+    race.cams.forEach((c, i) => {
+      c.shakeAmount = this.settings.reducedMotion ? 0.25 : this.settings.graphics.shake;
+      c.baseFov = this.settings.graphics.fov;
+      c.mode = this.camMode[i] ?? 'chase';
+    });
+    this.ui.loading(0.92, 'Checking tyre pressure');
+    race.update(1 / 120);
+    const views = Math.max(1, race.humans().length);
+    race.frame(this.views.slice(0, Math.min(views, this.views.length)), 1 / 60);
+    await this.setViews(views);
+    race.frame(this.views.slice(0, views), 1 / 60);
+    await this.warm();
+    this.audio.startRace(kinds.length, this.stage!.world.def.biome);
+    this.audio.music('race', 0.6);
+    const players: LocalPlayer[] = cfg.players;
+    this.ui.race(players, this.rects, cfg);
+    this.phase = 'race';
+    this.last = performance.now();
+    if (net) this.net.reportLoaded({ length: this.stage!.world.finishS, floor: 75000 });
+    else race.sim.startCountdown(4.2);
+  }
+  private camMode: ('chase' | 'far' | 'helmet')[] = [];
+
+  resume() {
+    this.setPaused(false);
+  }
+  restart() {
+    if (this.cfg) void this.startRace(this.cfg).catch(() => this.quitToMenu());
+  }
+  quitToMenu() {
+    this.phase = 'loading';
+    this.paused = false;
+    this.audio.stopRace();
+    this.audio.pause(false);
+    this.audio.music('menu');
+    this.cfg = null;
+    this.raceNet = null;
+    this.busy = this.busy
+      .then(() => this.demo())
+      .catch(() => {})
+      .then(() => {
+        this.phase = 'menu';
+        this.last = performance.now();
+        this.ui.menu();
+      });
+  }
+  private setPaused(on: boolean, by?: DeviceId) {
+    if (this.phase !== 'race' || on === this.paused) return;
+    this.paused = on;
+    // an online race goes on without you; only the menu opens
+    this.audio.pause(on && !this.cfg?.online);
+    this.ui.pause(on, by);
+    this.last = performance.now();
+  }
+  private padCheck() {
+    if (this.phase !== 'race' || !this.cfg) return;
+    for (const p of this.cfg.players)
+      if (p.device.startsWith('pad:') && !this.input.connected(p.device)) {
+        this.ui.notice('Controller disconnected. Plug it back in or use the keyboard.', 'warn');
+        if (!this.cfg.online) this.setPaused(true, p.device);
+        return;
+      }
+  }
+
+  // ------------------------------------------------------------------ settings
+  save() {
+    writeSave(this.saved);
+    this.applyAudio();
+    const g = this.settings.graphics;
+    if (this.race) this.race.cams.forEach((c) => {
+      c.shakeAmount = this.settings.reducedMotion ? 0.25 : g.shake;
+      c.baseFov = g.fov;
+    });
+    if (!this.gfx) return;
+    const before = this.quality;
+    this.pickLevel();
+    if (this.stage && before !== this.quality) {
+      this.stage.sky.setLevel(this.level);
+      this.stage.foliage.setLevel(this.level);
+      this.rebuild = true;
+      this.busy = this.busy.then(() => this.setViews(this.splitN)).catch(() => {});
+    } else this.resize();
+  }
+  private applyAudio() {
+    this.audio.setVolumes(this.settings.audio);
+  }
+  sound(name: 'move' | 'ok' | 'back' | 'error' | 'start' | 'tick') {
+    this.audio.ui(name);
+  }
+  preview(look: RiderLook | null) {
+    this.showing = look;
+  }
+
+  // ------------------------------------------------------------------ online
+  private wireNet() {
+    const net = this.net;
+    net.onRace((start) => {
+      const me = this.profile.look;
+      const cfg: RaceConfig = {
+        mode: 'race',
+        track: start.track,
+        players: [{ device: this.input.lastDevice, look: me }],
+        bots: start.slots.filter((s) => !s.human).length,
+        difficulty: start.difficulty,
+        fighting: start.fighting,
+        online: { room: net.room?.code ?? '', slot: start.slot, host: !!net.room?.amHost },
+      };
+      this.ui.loading(0.02, 'Everybody up the hill');
+      this.busy = this.busy.then(() => this.begin(cfg, start)).catch((e) => {
+        console.error(e);
+        this.ui.notice('The race could not be loaded.', 'warn');
+        this.quitToMenu();
+      });
+    });
+    net.onGo(() => {
+      const go = () => this.race?.sim.startCountdown(Math.max(0.05, -net.raceTime()));
+      // loading may still be finishing on this machine
+      void this.busy.then(go);
+    });
+    net.onTakeOver((slots, last) => {
+      slots.forEach((i, k) => {
+        const s = last[k];
+        this.race?.takeOver(i, s, i === this.raceNet?.slot);
+      });
+    });
+    net.onRelease((slots) => slots.forEach((i) => this.race && (this.race.sim.remote[i] = true)));
+    net.onEvent((e) => {
+      const r = this.race;
+      if (!r) return;
+      if (e.t === 'hit' && net.owns(e.id)) r.sim.takeHit(e.id, e.by, e.weapon, e.side);
+      else {
+        if (e.t === 'hit' && net.owns(e.by) && e.down) r.sim.reward(e.by, e.weapon, true);
+        if (e.t === 'pickup') r.hidePickup(e.id);
+        if (e.t === 'throw') r.ghostBottle(e.id);
+        this.happened(e);
+      }
+    });
+    net.onResults((list) => {
+      if (this.phase !== 'race' && this.phase !== 'results') return;
+      this.finish(list);
+    });
+  }
+
+  private finish(list: import('../../shared/types.ts').RaceResult[]) {
+    if (this.resultsShown || !this.cfg || !this.race) return;
+    this.resultsShown = true;
+    this.phase = 'results';
+    const cfg = this.cfg;
+    const me = this.race.humans()[0];
+    const mine = list.find((r) => r.id === me);
+    let best: { time: number; isNew: boolean } | null = null;
+    if (mine && mine.time > 0 && cfg.mode !== 'free') {
+      const old = this.saved.best[cfg.track];
+      const isNew = !old || mine.time < old;
+      if (isNew) this.saved.best[cfg.track] = mine.time;
+      best = { time: this.saved.best[cfg.track], isNew };
+      this.profile.races++;
+      if (mine.place === 1 && list.length > 1) this.profile.wins++;
+      const t = this.tracks.find((q) => q.id === cfg.track);
+      if (t) t.bestTime = this.saved.best[cfg.track];
+      writeSave(this.saved);
+    }
+    this.audio.music('results');
+    this.ui.results(list, cfg, best);
+  }
+
+  // ------------------------------------------------------------------ every frame
+  private frame(now: number) {
+    const dt = clamp((now - this.last) / 1000, 0, 0.1);
+    this.last = now;
+    this.input.poll(now / 1000);
+    const inMenu = this.ui.update(dt);
+    this.measure(dt);
+    if (this.phase === 'loading' || this.phase === 'boot' || !this.race || !this.stage) return;
+    this.time += dt;
+    if (this.phase === 'race') this.play(dt, inMenu);
+    else this.idle(dt);
+    this.draw(dt);
+    if (this.phase === 'race') this.instruments();
+  }
+
+  private play(dt: number, inMenu: boolean) {
+    const r = this.race!;
+    const cfg = this.cfg!;
+    const humans = r.humans();
+    const alone = humans.length === 1;
+    let pause = false;
+    humans.forEach((id, k) => {
+      const rider = r.sim.riders[id];
+      const air = rider.s.mode === RiderMode.AIR;
+      if (inMenu || this.paused) {
+        Object.assign(rider.in, emptyInput());
+        return;
+      }
+      const ex = this.input.read(cfg.players[k]?.device ?? 'kb1', rider.in, air, alone);
+      this.extras[k] = ex;
+      r.back[k] = ex.lookBack;
+      if (ex.camera) {
+        const c = r.cams[k];
+        c.mode = CAMERAS[(CAMERAS.indexOf(c.mode) + 1) % CAMERAS.length];
+        this.camMode[k] = c.mode;
+        c.cut();
+      }
+      if (ex.pause) pause = true;
+    });
+    if (pause && !this.pauseWas && !this.paused) this.setPaused(true, this.input.lastDevice);
+    this.pauseWas = pause;
+    if (this.paused && !cfg.online) return;
+
+    let events: GameEvent[];
+    if (this.raceNet) {
+      for (let i = 0; i < r.sim.riders.length; i++) if (r.sim.remote[i]) this.net.sample(i, r.sim.riders[i].s);
+      events = r.updateTo(this.net.goTime === null ? null : this.net.raceTime(), dt);
+      for (const e of events) this.net.sendEvent(e);
+      this.net.sendStates(r.sim.riders.map((q) => q.s), r.sim.time);
+    } else {
+      // the world holds its breath for a moment in really big air
+      this.slowT = Math.max(0, this.slowT - dt);
+      r.slow = 1;
+      events = r.update(dt);
+    }
+    for (const e of events) this.happened(e);
+    this.sounds(dt);
+    if (!this.raceNet && r.sim.phase === 'over') {
+      this.overT += dt;
+      if (this.overT > 0.8 && r.sim.results) this.finish(r.sim.results);
+    }
+  }
+
+  /** menus and results: the race goes on behind them, seen by a wandering camera */
+  private idle(dt: number) {
+    const r = this.race!;
+    if (r.sim.phase === 'over' && this.phase === 'menu') {
+      // start the next demo lap without a pause
+      void this.reDemo();
+    }
+    r.update(dt);
+    this.sounds(dt);
+  }
+  private redoing = false;
+  private async reDemo() {
+    if (this.redoing) return;
+    this.redoing = true;
+    try {
+      const r = this.race!;
+      const sets = await Race3D.sets(this.models, this.dresser, r.looks);
+      const n = new Race3D(this.stage!, r.cfg, r.looks, r.looks.map(() => 'bot' as const), Math.floor(Math.random() * 1e6), sets);
+      n.sim.startCountdown(0.3);
+      if (this.race === r && this.phase === 'menu') {
+        r.dispose();
+        this.race = n;
+      } else n.dispose();
+    } finally {
+      this.redoing = false;
+    }
+  }
+
+  private happened(e: GameEvent) {
+    const r = this.race!;
+    const humans = r.humans();
+    this.audio.event(e, r.shown, this.ears());
+    this.stage!.particles.event(e, r.shown);
+    if (!('id' in e)) {
+      this.ui.event(-1, e, false);
+      if (e.t === 'countdown') humans.forEach((_, k) => this.shake(k, 0.15, 0.3, 60));
+      if (e.t === 'go') humans.forEach((_, k) => this.shake(k, 0.5, 0.6, 180));
+      return;
+    }
+    const victim = humans.indexOf(e.id);
+    const doer = 'by' in e && e.by >= 0 ? humans.indexOf(e.by) : -1;
+    const nameOf = (i: number) => r.looks[i]?.name ?? 'Rider';
+    if (victim >= 0) this.ui.event(victim, e, false, 'by' in e && e.by >= 0 ? nameOf(e.by) : 'other' in e ? nameOf(e.other) : undefined);
+    if (doer >= 0 && doer !== victim) this.ui.event(doer, e, true, nameOf(e.id));
+    if (victim < 0 && doer < 0) return;
+    const cam = r.cams[victim];
+    if (victim >= 0) {
+      if (e.t === 'land') {
+        cam.hit(e.impact);
+        this.shake(victim, clamp(e.impact * 0.075, 0.1, 1), clamp(e.impact * 0.04, 0, 0.7), 90 + e.impact * 14);
+      } else if (e.t === 'crash') {
+        cam.hit(10);
+        this.shake(victim, 1, 1, 420);
+      } else if (e.t === 'hit') {
+        cam.hit(8);
+        this.shake(victim, 0.9, 0.8, 220);
+      } else if (e.t === 'clip' || e.t === 'bump') {
+        cam.hit(4);
+        this.shake(victim, 0.5, 0.6, 110);
+      } else if (e.t === 'boost' && e.on) this.shake(victim, 0.25, 0.7, 260, 0.7);
+      else if (e.t === 'hop') this.shake(victim, 0.1, 0.35, 60);
+      else if (e.t === 'pickup') this.shake(victim, 0.1, 0.5, 80);
+    }
+    if (doer >= 0 && e.t === 'hit') this.shake(doer, 0.55, 0.4, 120, 0.5);
+  }
+  private shake(k: number, strong: number, weak: number, ms: number, trig = 0) {
+    const d = this.cfg?.players[k]?.device;
+    if (!d) return;
+    if ((this.race?.humans().length ?? 0) === 1) this.input.rumble(this.input.lastDevice.startsWith('pad:') ? this.input.lastDevice : d, strong, weak, ms, trig);
+    else this.input.rumble(d, strong, weak, ms, trig);
+  }
+
+  private readonly earList: Ear[] = [];
+  private ears(): Ear[] {
+    const r = this.race!;
+    const h = r.humans();
+    const n = this.phase === 'race' ? h.length : 1;
+    this.earList.length = n;
+    for (let k = 0; k < n; k++) {
+      const c = this.views[k].camera;
+      const e = (this.earList[k] ??= { x: 0, y: 0, z: 0, yaw: 0, rider: -1 });
+      e.x = c.position.x;
+      e.y = c.position.y;
+      e.z = c.position.z;
+      c.getWorldDirection(P);
+      e.yaw = Math.atan2(P.x, P.z);
+      e.rider = this.phase === 'race' ? h[k] : -1;
+    }
+    return this.earList;
+  }
+  private readonly env = { canopy: 0, water: 0, crowd: 0, altitude: 0, biome: 'evergreen' as 'evergreen' | 'canyon' | 'highline' };
+  private sounds(dt: number) {
+    const st = this.stage!;
+    const ears = this.ears();
+    const e = ears[0];
+    const w = st.world;
+    const s = this.race!.shown[Math.max(0, e.rider)];
+    this.env.biome = w.def.biome;
+    this.env.canopy = st.canopyAt(e.x, e.z);
+    let water = 0;
+    for (const c of w.creeks) for (let i = 0; i < c.pts.length; i += 3) water = Math.max(water, 1 - Math.hypot(c.pts[i].x - e.x, c.pts[i].z - e.z) / 45);
+    this.env.water = water;
+    const near = (a: number, b: number) => (s.progress > a && s.progress < b ? Math.min(1, (s.progress - a) / 60, (b - s.progress) / 30 + 0.4) : 0);
+    this.env.crowd = Math.max(near(w.finishS - 230, w.finishS + 200), s.progress < 60 ? 0.6 : 0);
+    this.env.altitude = 1 - s.progress / w.finishS;
+    this.audio.update(dt, this.race!.shown, ears, this.env);
+  }
+
+  private draw(dt: number) {
+    const r = this.race!;
+    const st = this.stage!;
+    const n = this.phase === 'race' || this.phase === 'results' ? this.splitN : 1;
+    const views = this.views.slice(0, n);
+    st.particles.update(this.paused ? 0 : dt, r.shown);
+    st.props.update(this.time, r.sim.pickupT);
+    st.foliage.tick(this.time);
+    if (this.phase === 'race' || this.phase === 'results' || this.phase === 'loading') r.frame(views, dt);
+    if (this.phase === 'menu' || this.phase === 'boot') {
+      if (this.showing) r.portrait(this.views[0], this.time, dt);
+      else r.television(this.views[0], this.time, dt, () => attract(this.views[0].camera, st.ground, this.time));
+    }
+    const g = this.settings.graphics;
+    views.forEach((v, k) => {
+      const id = r.humans()[k] ?? 0;
+      const s = r.shown[id];
+      const c = r.cams[Math.min(k, r.cams.length - 1)];
+      v.u.shutter.value = this.settings.reducedMotion ? 0 : g.motionBlur * (this.phase === 'race' ? 0.85 : 0.35);
+      v.u.rush.value += ((this.phase === 'race' && s.boosting ? 1 : 0) - v.u.rush.value) * 0.12;
+      v.u.hurt.value += ((this.phase === 'race' ? clamp(0.75 - s.balance, 0, 0.7) * 0.8 : 0) - v.u.hurt.value) * 0.15;
+      void c;
+      st.aim(v.camera);
+      if (k === 0 && this.timer && !this.timing) {
+        this.timing = true;
+        this.timer.begin();
+      }
+      v.render();
+    });
+    if (this.timing && this.timer) {
+      const t = this.timer;
+      this.timing = true;
+      t.end()
+        .then((q) => {
+          if (q) this.gpuMs = this.gpuMs * 0.9 + q.delta * 0.1;
+        })
+        .catch(() => {})
+        .finally(() => (this.timing = false));
+    }
+  }
+
+  private readonly hud: HudFrame = { place: 1, total: 1, speed: 0, boost: 0, boosting: false, weapon: Weapon.FIST, ammo: 0, balance: 1, time: 0, progress: 0, riders: [], airTime: 0, score: 0, down: false, downLeft: 0, target: null, wrongWay: false, finished: false };
+  private wrongT: number[] = [];
+  private instruments() {
+    const r = this.race!;
+    const f = this.hud;
+    const fin = this.stage!.world.finishS;
+    const humans = r.humans();
+    f.total = r.sim.riders.length;
+    f.time = Math.max(0, r.sim.time);
+    f.fps = this.settings.graphics.showFps ? this.fps : undefined;
+    r.sim.riders.forEach((q, i) => {
+      const o = (f.riders[i] ??= { p: 0, colour: '#fff', me: false, name: '', human: false });
+      o.p = clamp(q.s.progress / fin, 0, 1);
+      o.colour = r.looks[i].primary;
+      o.name = r.looks[i].name;
+      o.human = r.sim.opts.riders[i] !== 'bot';
+    });
+    f.riders.length = r.sim.riders.length;
+    humans.forEach((id, k) => {
+      const s = r.shown[id];
+      const rd = r.sim.riders[id];
+      f.riders.forEach((o, i) => (o.me = i === id));
+      f.place = r.sim.place(id);
+      f.speed = Math.max(0, Math.hypot(s.vx, s.vz));
+      f.boost = s.boost;
+      f.boosting = s.boosting;
+      f.weapon = s.weapon;
+      f.ammo = s.ammo;
+      f.balance = s.balance;
+      f.progress = clamp(s.progress / fin, 0, 1);
+      f.airTime = s.mode === RiderMode.AIR ? s.airTime : 0;
+      f.score = s.score;
+      f.down = s.mode === RiderMode.CRASH;
+      f.downLeft = f.down ? Math.max(0, rd.crashFor - s.crashT) : 0;
+      f.finished = s.mode === RiderMode.FINISHED;
+      if (f.finished) f.time = s.finishTime;
+      const line = this.stage!.world.lines[s.line];
+      const facing = Math.cos(s.yaw - line.yaw[clamp(rd.t.i, 0, line.n - 1)]);
+      this.wrongT[k] = facing < -0.3 && s.speed > 1.5 && s.mode === RiderMode.RIDE ? (this.wrongT[k] ?? 0) + 1 / 60 : 0;
+      f.wrongWay = this.wrongT[k] > 0.8;
+      f.target = null;
+      if (s.weapon === Weapon.BOTTLE && s.ammo > 0 && this.cfg!.fighting) {
+        const t = r.sim.bottleTarget(id);
+        if (t >= 0) {
+          const o = r.shown[t];
+          P.set(o.x, o.y + 1.1, o.z).project(this.views[k].camera);
+          if (P.z < 1 && Math.abs(P.x) < 1 && Math.abs(P.y) < 1) f.target = { x: P.x * 0.5 + 0.5, y: 0.5 - P.y * 0.5, locked: true };
+        }
+      }
+      this.ui.hud(k, f);
+      f.time = Math.max(0, r.sim.time);
+    });
+  }
+
+  /** Keep it smooth: trade sharpness for speed when the machine cannot follow, and give it back when it can. */
+  private measure(dt: number) {
+    if (dt <= 0) return;
+    this.frames.push(dt);
+    if (this.frames.length > 90) this.frames.shift();
+    this.tuneT += dt;
+    if (this.tuneT < 1.5 || this.frames.length < 60) return;
+    this.tuneT = 0;
+    const s = [...this.frames].sort((a, b) => a - b);
+    const mid = s[Math.floor(s.length * 0.5)];
+    this.fps = 1 / mid;
+    if (this.settings.graphics.quality !== 'auto' || this.phase === 'loading' || document.hidden) return;
+    const max = this.level.scale * this.settings.graphics.scale * (this.splitN > 1 ? 1 : 1.25);
+    const min = 0.55;
+    let want = this.scale;
+    if (mid > 1 / 52) want = this.scale * (mid > 1 / 40 ? 0.82 : 0.91);
+    else if (mid < 1 / 57 && this.gpuMs > 0 && this.gpuMs < 8.5) want = this.scale * 1.08;
+    want = clamp(want, min, Math.min(max, devicePixelRatio * 1.0));
+    if (Math.abs(want - this.scale) > 0.035) {
+      this.scale = want;
+      this.frames.length = 0;
+      this.resize();
+    }
+  }
+}

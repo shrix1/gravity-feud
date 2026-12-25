@@ -256,7 +256,7 @@ def poses(rig):
     ft = []
     for sg in (1, -1):
         Rm = rot([1, 0, 0], np.radians(140))
-        ft.append(dict(R=Rm, P=np.array([sg * 0.16, 1.42, -1.42 + sg * 0.05])))
+        ft.append(dict(R=Rm, P=np.array([sg * 0.15, 1.50 + sg * 0.03, -1.74])))
     out["superman"] = solve(rig, (0, 1.42, -0.62), 84, spine=-4, chest=-6, neck=-28, head=-26,
                             hands=gs, feet=ft, elbow=((1, 0.2, 0), (-1, 0.2, 0)), knee=((0.2, -1, 0.1), (-0.2, -1, 0.1)),
                             clav=((10, 22), (10, 22)))

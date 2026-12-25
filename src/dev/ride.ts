@@ -1,5 +1,7 @@
 /** Development page: a whole race on autopilot, stepped by the test harness. */
 import { createGfx, LEVELS, type Quality } from '../render/gfx.ts';
+import { Dresser } from '../render/dress.ts';
+import { ROSTER } from '../game/roster.ts';
 import { Loaders } from '../render/loaders.ts';
 import { Models } from '../render/models.ts';
 import { View } from '../render/view.ts';
@@ -19,9 +21,9 @@ const load = new Loaders(gfx, '/');
 const models = new Models(load, '/');
 const stage = await Stage.load(gfx, load, models, '/', q.get('track') ?? 'blackpine', level, (p, l) => lap(`${Math.round(p * 100)}% ${l}`));
 const bots = Number(q.get('bots') ?? 7);
-const look = (i: number): RiderLook => ({ name: `R${i}`, number: i + 1, primary: '#d6401c', secondary: '#111', accent: '#fff', bikeA: '#d6401c', bikeB: '#111', helmet: '#eee' });
-const sets = await Race3D.sets(models, bots + 1);
-const race = new Race3D(stage, { mode: 'race', track: 'blackpine', players: [], bots, difficulty: 2, fighting: true }, Array.from({ length: bots + 1 }, (_, i) => look(i)), ['human', ...Array(bots).fill('bot')], Number(q.get('seed') ?? 1), sets);
+const looks: RiderLook[] = Array.from({ length: bots + 1 }, (_, i) => ROSTER[(i + Number(q.get('look') ?? 1)) % ROSTER.length]);
+const sets = await Race3D.sets(models, new Dresser(models, '/'), looks);
+const race = new Race3D(stage, { mode: 'race', track: 'blackpine', players: [], bots, difficulty: 2, fighting: true }, looks, ['human', ...Array(bots).fill('bot')], Number(q.get('seed') ?? 1), sets);
 race.autopilot(0);
 race.cams[0].mode = (q.get('cam') as CameraMode) ?? 'chase';
 const view = new View(gfx, canvas);

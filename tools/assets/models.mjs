@@ -73,7 +73,21 @@ export const ASSETS = {
     prop('megaphone', 'Megaphone_01', 'plastic', { col: 'none', prune: true, lods: [5000, 1600, 500] }),
     prop('generator', 'portable_generator', 'metal', { sloppy: true, lods: [5000, 1600, 400] }),
   ],
-  canyon: [],
+  canyon: [
+    rock('canyon_boulder_a', 'rockL', C, 'namaqualand_boulder_03', { scale: 1.3 }),
+    rock('canyon_boulder_b', 'rockL', C, 'namaqualand_boulder_04', { scale: 1.45 }),
+    rock('canyon_boulder_c', 'rockL', C, 'namaqualand_boulder_02', { scale: 1.6, reproject: [1, 2] }),
+    rock('canyon_cliff_a', 'cliff', C, 'namaqualand_cliff_01', { scale: 1.0, reproject: [1, 2] }),
+    rock('canyon_cliff_b', 'cliff', C, 'namaqualand_cliff_02', { scale: 0.85, lods: [7000, 1400, 260], reproject: [1, 2] }),
+    rock('canyon_med_a', 'rockM', C, 'namaqualand_boulder_03', { scale: 0.45, rot: ['y', 140] }),
+    rock('canyon_med_b', 'rockM', C, 'namaqualand_boulder_04', { scale: 0.5, rot: ['y', 200] }),
+    rock('canyon_med_c', 'rockM', C, 'namaqualand_boulder_02', { scale: 0.55, reproject: [1, 2] }),
+    rock('canyon_med_d', 'rockM', C, 'namaqualand_boulder_04', { scale: 0.34, rot: ['x', 90] }),
+    rock('canyon_small_a', 'rockS', C, 'namaqualand_rocks_01', { pick: /_a$/, scale: 1.8, set: 'namaqualand_rocks', size: 512 }),
+    rock('canyon_small_b', 'rockS', C, 'namaqualand_rocks_01', { pick: /_b$/, scale: 2.0, set: 'namaqualand_rocks', size: 512 }),
+    rock('canyon_small_c', 'rockS', C, 'namaqualand_rocks_01', { pick: /_c$/, scale: 2.1, set: 'namaqualand_rocks', size: 512 }),
+    rock('canyon_small_d', 'rockS', C, 'namaqualand_rocks_01', { pick: /_d$/, scale: 1.9, set: 'namaqualand_rocks', size: 512 }),
+  ],
   highline: [],
 };
 
@@ -272,7 +286,22 @@ function renormal(g, keep = 0.3) {
  */
 function reproject(lod, full) {
   const islands = new Map();
-  islandIds(full).forEach((r, i) => (islands.get(r) ?? islands.set(r, []).get(r)).push(i));
+  const island = islandIds(full);
+  island.forEach((r, i) => (islands.get(r) ?? islands.set(r, []).get(r)).push(i));
+  // vertex grid, so that big scans stay quick
+  let extent = 0;
+  for (const x of full.pos) extent = Math.max(extent, Math.abs(x));
+  const cell = extent / 24;
+  const grid = new Map();
+  for (let i = 0; i < full.pos.length / 3; i++) {
+    const k = [0, 1, 2].map((q) => Math.floor(full.pos[i * 3 + q] / cell)).join();
+    (grid.get(k) ?? grid.set(k, []).get(k)).push(i);
+  }
+  const near = (c, r, visit) => {
+    const lo = c.map((x) => Math.floor((x - r) / cell));
+    const hi = c.map((x) => Math.floor((x + r) / cell));
+    for (let x = lo[0]; x <= hi[0]; x++) for (let y = lo[1]; y <= hi[1]; y++) for (let z = lo[2]; z <= hi[2]; z++) for (const i of grid.get(`${x},${y},${z}`) ?? []) visit(i);
+  };
   const P = (g, i) => [g.pos[i * 3], g.pos[i * 3 + 1], g.pos[i * 3 + 2]];
   const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
   const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -291,25 +320,25 @@ function reproject(lod, full) {
     const y = cross(n, x);
     const r2 = Math.max(dot(sub(p[0], c), sub(p[0], c)), dot(sub(p[1], c), sub(p[1], c)), dot(sub(p[2], c), sub(p[2], c)), 1e-6);
     // score islands by how much of them lies within the triangle's reach, facing the same way
-    let best = null;
-    let score = 0;
-    let nearest = null;
-    let nd = Infinity;
-    for (const verts of islands.values()) {
-      let s = 0;
-      for (const i of verts) {
+    const count = new Map();
+    const facingOf = (i) => full.nrm[i * 3] * n[0] + full.nrm[i * 3 + 1] * n[1] + full.nrm[i * 3 + 2] * n[2];
+    const reach = Math.sqrt(r2 * 2);
+    near(c, reach, (i) => {
+      const d = sub(P(full, i), c);
+      if (dot(d, d) < r2 * 2 && facingOf(i) > 0.5) count.set(island[i], (count.get(island[i]) ?? 0) + 1);
+    });
+    let best = [...count].sort((u, v) => v[1] - u[1])[0]?.[0];
+    if (best === undefined) {
+      let nd = Infinity;
+      for (let i = 0; i < full.pos.length / 3; i++) {
         const d = sub(P(full, i), c);
-        const d2 = dot(d, d);
-        const facing = full.nrm[i * 3] * n[0] + full.nrm[i * 3 + 1] * n[1] + full.nrm[i * 3 + 2] * n[2];
-        if (d2 < nd) (nd = d2), (nearest = verts);
-        if (facing > 0.5 && d2 < r2 * 2) s++;
+        if (dot(d, d) < nd) (nd = dot(d, d)), (best = island[i]);
       }
-      if (s > score) (score = s), (best = verts);
     }
     // weighted least squares: uv = a*u + b*v + c in the triangle's plane
     const M = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
     const R = [[0, 0, 0], [0, 0, 0]];
-    for (const i of best ?? nearest) {
+    for (const i of islands.get(best)) {
       const d = sub(P(full, i), c);
       const facing = full.nrm[i * 3] * n[0] + full.nrm[i * 3 + 1] * n[1] + full.nrm[i * 3 + 2] * n[2];
       const w = Math.max(0.02, facing) ** 2 / (dot(d, d) / r2 + 0.1) ** 3;

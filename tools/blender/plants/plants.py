@@ -133,11 +133,11 @@ def sapling(at, seed, H, W):
         for i in range(min(n, len(B))):
             g = B[int(i * step):max(int((i + 1) * step), int(i * step) + 1)]; b = max(g, key=lambda q: q['L']); d = D(b['az']); s = np.cross(d, UP); o = ax(b['h']); L = b['L'] * (1 if lod < 2 else 1.05); l0 = at.length(b['nm']); up = nrm(UP + s * b['roll'])
             cv = lambda x: o + d * x * math.cos(b['pitch']) + UP * (x * math.sin(b['pitch']) - b['droop'] * x * x / L)
-            if lod == 0: roof(leaf, at, b['nm'], cv, up, 2, L / l0, b['fold'], 1.05 * wsc, colf(b['ph']), nf, b['m'])
+            if lod == 0: roof(leaf, at, b['nm'], cv, up, 2, L / l0, b['fold'], .86 * wsc, colf(b['ph']), nf, b['m'])
             elif lod == 1: roof(leaf, at, b['nm'], cv, up, 1, L / l0, b['fold'], wsc, colf(b['ph']), nf, b['m'])
             else: strip(leaf, at, b['nm'], cv, nrm(up + s * (.5 if i % 2 else -.5)), 1, L / l0, wsc, colf(b['ph']), nf, b['m'])
             if lod == 0 and b['L'] > .32 * W:   # side twigs break up the plane
-                for sg in (-1, 1): p0 = cv(L * .38); dd = nrm(d * .75 + s * sg * .75 + UP * (.18 + .25 * b['roll'] * sg)); l2 = L * .5; strip(leaf, at, 'small_top', lambda x: p0 + dd * x - UP * .12 * x * x / l2, nrm(UP + s * sg * .5), 1, l2 / at.length('small_top'), 1.1, colf(b['ph']), nf)
+                for sg in (-1, 1): p0 = cv(L * .38); dd = nrm(d * .75 + s * sg * .75 + UP * (.18 + .25 * b['roll'] * sg)); l2 = L * .5; strip(leaf, at, 'small_top', lambda x: p0 + dd * x - UP * .12 * x * x / l2, nrm(UP + s * sg * .5), 1, l2 / at.length('small_top'), .8, colf(b['ph']), nf)
             elif lod == 1 and i % 2: nm = 'spr0_side'; curtain(leaf, at, nm, cv, up, 1, L * .9 / at.length(nm), .9, colf(b['ph']), nf)
         k = [('small_top', 3)] if lod == 0 else [('small_top', 2)]   # leader: upright sprays around the tip
         for nm, m in k:

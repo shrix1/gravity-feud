@@ -16,7 +16,7 @@ const glow = ( rgb, c ) => vec3( new THREE.Color( c ) ).mul( rgb.dot( vec3( .25,
 // view-space sun direction (towards the sun), set by the page. The bent normals light a leaf as if it were seen from the
 // lit side; when we look towards the sun we see its back, which passes less light and a yellower one.
 export const sunView = uniform( new THREE.Vector3( 0, 1, 0 ) );
-const seenFromBehind = c => c.mul( mix( vec3( .52, .62, .16 ), vec3( 1 ), smoothstep( - .75, .25, positionViewDirection.dot( sunView ) ) ) );
+const seenFromBehind = c => c.mul( mix( vec3( .58, .66, .30 ), vec3( 1 ), smoothstep( - .75, .25, positionViewDirection.dot( sunView ) ) ) );
 export function leafMaterial( T, translucency, { normalScale = .55, alphaTest = .4 } = {} ) {
 	const m = new THREE.MeshSSSNodeMaterial( { side: THREE.DoubleSide, roughness: .8, metalness: 0 } ), t = texture( T.color, uv() );
 	m.colorNode = vec4( seenFromBehind( t.rgb ), t.a ); m.alphaTest = alphaTest;   // alpha must come through colorNode: the shadow pass ignores opacityNode
@@ -41,7 +41,7 @@ export function impostorMaterial( T, w, h, translucency, views = 8, alphaTest = 
 	const a = varying( fract( atan( to.x, to.y ).sub( sy.x ).div( TAU ) ).mul( views ) ), k0 = floor( a ), f = fract( a );
 	const cell = k => vec2( k.mod( views ).add( uv().x.clamp( .004, .996 ) ).div( views ), uv().y );
 	// one sharp view per pixel, dithered between neighbours: keeps the outline crisp
-	const ign = fract( fract( screenCoordinate.x.mul( .06711056 ).add( screenCoordinate.y.mul( .00583715 ) ) ).mul( 52.9829189 ) ), k = f.greaterThan( ign.mul( .5 ).add( .25 ) ).select( k0.add( 1 ), k0 ), t = texture( T.color, cell( k ) ), n = texture( T.normal, cell( k ) );
+	const ign = fract( fract( screenCoordinate.x.mul( .06711056 ).add( screenCoordinate.y.mul( .00583715 ) ) ).mul( 52.9829189 ) ), k = f.greaterThan( ign.mul( .24 ).add( .38 ) ).select( k0.add( 1 ), k0 ), t = texture( T.color, cell( k ) ), n = texture( T.normal, cell( k ) );
 	m.colorNode = vec4( seenFromBehind( t.rgb ), t.a ); m.alphaTest = alphaTest; m.aoNode = n.a; m.specularIntensityNode = smoothstep( - .1, .6, positionViewDirection.dot( sunView ) ).mul( .4 );
 	const R = varying( vec3( right.x, 0, right.y ) ), F = varying( vec3( to.x, 0, to.y ) ), nv = n.xyz.mul( 2 ).sub( 1 );
 	const nw = R.mul( nv.x ).add( vec3( 0, 1, 0 ).mul( nv.y ) ).add( F.mul( nv.z ) ); m.normalNode = cameraViewMatrix.mul( vec4( nw, 0 ) ).xyz.normalize();

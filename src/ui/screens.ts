@@ -507,7 +507,7 @@ const mixer = (c: Ctx, key: (typeof PARTS)[number]['key'], label: string, after:
     s.pop();
     after();
   };
-  return { name: 'mixer', el: h('section.dialog', null, h('div.board', null, h('h2', null, `${label} colour`), chip, h('div.rows', null, ...rows.map((r) => r.el)))), items: rows, back, prompts: () => [{ key: 'leftright', label: 'Change' }, { key: 'ok', label: 'Use it' }, { key: 'back', label: 'Keep the old one' }] };
+  return { name: 'mixer', el: h('section.dialog.aside', null, h('div.board', null, h('h2', null, `${label} colour`), chip, h('div.rows', null, ...rows.map((r) => r.el)))), items: rows, back, prompts: () => [{ key: 'leftright', label: 'Change' }, { key: 'ok', label: 'Use it' }, { key: 'back', label: 'Keep the old one' }] };
 };
 function toHsl(hex: string): [number, number, number] {
   const n = parseInt(hex.slice(1), 16);

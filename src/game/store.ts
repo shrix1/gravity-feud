@@ -1,0 +1,59 @@
+/** Settings, profile and best times in the browser. Works without storage too. */
+import { defaultControls } from '../input/input.ts';
+import type { Profile, Settings } from '../ui/api.ts';
+import { DEFAULT_LOOKS } from './roster.ts';
+
+const KEY = 'gravity-feud:1';
+interface Saved {
+  settings: Settings;
+  profile: Profile;
+  best: Record<string, number>;
+  id: string;
+}
+const fresh = (): Saved => ({
+  settings: {
+    graphics: { quality: 'auto', scale: 1, motionBlur: 0.6, shake: 1, fov: 68, units: 'kmh', showFps: false },
+    audio: { master: 0.85, sfx: 1, music: 0.6, ambience: 0.8 },
+    controls: defaultControls(),
+    assist: 0.7,
+    reducedMotion: typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches,
+  },
+  profile: { look: { ...DEFAULT_LOOKS[0] }, others: DEFAULT_LOOKS.slice(1).map((l) => ({ ...l })), difficulty: 1, bots: 7, fighting: true, track: 'blackpine', wins: 0, races: 0 },
+  best: {},
+  id: Array.from({ length: 20 }, () => 'abcdefghjkmnpqrstuvwxyz23456789'[Math.floor(Math.random() * 31)]).join(''),
+});
+/** keep only what still has the right shape, so an old save never breaks a new version */
+function merge<T>(def: T, got: unknown): T {
+  if (got === null || got === undefined) return def;
+  if (Array.isArray(def)) return (Array.isArray(got) ? got : def) as T;
+  if (typeof def === 'object' && def !== null) {
+    const o: Record<string, unknown> = { ...(def as Record<string, unknown>) };
+    if (typeof got !== 'object') return def;
+    for (const k of Object.keys(o)) if (k in (got as object)) o[k] = merge(o[k], (got as Record<string, unknown>)[k]);
+    if (Object.keys(o).length === 0) return got as T;
+    return o as T;
+  }
+  return typeof got === typeof def ? (got as T) : def;
+}
+export function loadSave(): Saved {
+  const d = fresh();
+  try {
+    const t = localStorage.getItem(KEY);
+    if (t) {
+      const g = JSON.parse(t);
+      const m = merge(d, g);
+      m.best = typeof g.best === 'object' && g.best ? g.best : {};
+      return m;
+    }
+  } catch {
+    // private mode or damaged data: start fresh
+  }
+  return d;
+}
+export function writeSave(s: Saved) {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(s));
+  } catch {
+    // nothing to do: the game works without it
+  }
+}

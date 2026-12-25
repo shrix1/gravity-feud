@@ -136,7 +136,7 @@ def build():
     lowv = np.interp(np.abs(cols), [0, .060, .077, .088, .0935, .095], [-.095, -.0925, -.083, -.068, -.050, -.035]); topv = np.interp(np.abs(cols), [0, .060, .077, .088, .0935, .095], [.095, .0945, .0935, .0895, .0820, .0740])
     for i, u in enumerate(cols):
         for j in range(rows + 1):
-            v = lowv[i] + (topv[i] - lowv[i]) * j / rows; vs.append(plate3(u, v)); uv.append(((.095 - u) / .19, (v + .095) / .19))  # u runs left to right for somebody facing the bike
+            v = lowv[i] + (topv[i] - lowv[i]) * j / rows; vs.append(plate3(u, v)); uv.append(((u + .095) / .19, (v + .095) / .19))  # +X is on the right for somebody facing the bike
     for i in range(10):
         for j in range(rows):
             a = i * (rows + 1) + j; f.append((a, a + rows + 1, a + rows + 2, a + 1))

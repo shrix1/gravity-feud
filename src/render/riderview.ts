@@ -24,6 +24,38 @@ export interface BikeParts {
   steerAt: THREE.Vector3;
   /** radians of swingarm rotation for full travel, sign included */
   swing: number;
+  /** the rest of the rear linkage, if the model has one */
+  link: Record<string, THREE.Object3D>;
+}
+/** positions of all linkage parts for a given rear wheel travel, from the bike's own table */
+let table: { col: Record<string, number>; rows: number[][] } | null = null;
+export function setLinkage(t: unknown) {
+  const q = t as { columns?: string[]; rows?: number[][] } | null;
+  if (!q?.columns || !q.rows?.length) return;
+  table = { col: Object.fromEntries(q.columns.map((c, i) => [c, i])), rows: q.rows };
+}
+function rear(p: BikeParts, comp: number) {
+  const has = table && p.link.rocker;
+  if (!has) {
+    p.swingarm.rotation.x = comp * p.swing;
+    return;
+  }
+  const { rows, col } = table!;
+  const u = clamp(comp, 0, 1) * (rows.length - 1);
+  const i = Math.min(rows.length - 2, u | 0);
+  const f = u - i;
+  const at = (n: string) => rows[i][col[n]] + (rows[i + 1][col[n]] - rows[i][col[n]]) * f;
+  p.swingarm.rotation.x = at('swingarm');
+  const L = p.link;
+  if (L.link) L.link.rotation.x = at('link');
+  L.rocker.rotation.x = at('rocker');
+  if (L.shock) L.shock.rotation.x = at('shock');
+  if (L.shock_shaft) L.shock_shaft.position.z = at('shock_shaft_z');
+  if (L.shock_coil) L.shock_coil.scale.z = at('shock_coil_sz');
+  if (L.chain_lower) {
+    L.chain_lower.rotation.x = at('chain_lower');
+    L.chain_lower.scale.z = at('chain_lower_sz');
+  }
 }
 
 export function bikeParts(root: THREE.Object3D): BikeParts {
@@ -49,7 +81,12 @@ export function bikeParts(root: THREE.Object3D): BikeParts {
   const dy = (at() - y0) / 0.1;
   p.swingarm.rotation.x = 0;
   root.updateMatrixWorld(true);
-  return { ...p, steerRest, steerAxis, steerAt: p.steer.position.clone(), swing: TRAVEL / dy };
+  const link: Record<string, THREE.Object3D> = {};
+  for (const n of ['link', 'rocker', 'shock', 'shock_shaft', 'shock_coil', 'chain_lower']) {
+    const o = root.getObjectByName(n);
+    if (o) link[n] = o;
+  }
+  return { ...p, steerRest, steerAxis, steerAt: p.steer.position.clone(), swing: TRAVEL / dy, link };
 }
 
 const v = () => new THREE.Vector3();
@@ -154,7 +191,7 @@ export class RiderView {
     const w = spin ? 0 : smoothstep(0, 1, s.trickT);
     const turn = spin ? smoothstep(0.05, 0.92, s.trickT) * Math.PI * 2 : 0;
     p.forkLower.position.y = s.compF * TRAVEL;
-    p.swingarm.rotation.x = s.compR * p.swing;
+    rear(p, s.compR);
     p.wheelF.rotation.x = s.wheelF % (Math.PI * 2);
     p.wheelR.rotation.x = s.wheelR % (Math.PI * 2);
     p.crank.rotation.x = s.crank % (Math.PI * 2);
