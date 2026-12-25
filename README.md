@@ -8,7 +8,8 @@ shortcuts, and rivals who hit back. Made in the spirit of the PS2 downhill games
   raced at midday, in the evening, or in the storm its mountain is known for: rain, sand, snow. Three medals per course.
 - **Watch:** a short film before the start, and a replay with television cameras after the finish.
 - **Controllers:** Xbox and PlayStation, with rumble; every button can be changed. Two people also fit on one keyboard.
-- **Needs:** a browser with WebGPU (current Chrome, Edge, Firefox, or Safari 26 and newer).
+- **Needs:** a browser with WebGPU: current Chrome or Edge, or Safari 26 and newer. Tested in Chrome and in Safari's engine; Firefox should
+  work, but has not been tried with a graphics card. Anything older gets a page that says what to do.
 
 ## Controls
 
@@ -54,6 +55,7 @@ Small helpers, all in `tools/`:
 | `node tools/camcheck.ts 2` | whether the camera ever ends up in a rock, in the ground, or loses its rider |
 | `node tools/casual.ts blackpine` | how made-up beginners and regulars do against the rivals |
 | `node tools/shot.mjs`, `film.mjs`, `gamefilm.mjs` | pictures and films |
+| `node tests/e2e/other.mjs webkit` | whether it runs in another browser engine (fetch it first: `npx playwright-core install webkit`) |
 
 `camcheck` and `casual` run by themselves; the others need `npm run dev` (or, for `gamefilm`, a build) beside them.
 
