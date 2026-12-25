@@ -18,7 +18,7 @@ export const stretch = (dt: number): number => (dt > 0 ? Math.min(2.5, 1 / 60 / 
 const paths = (vel: N, shutter: N): N => T.vec2(vel.size()).mul(T.vec2(0.5, -0.5)).mul(shutter);
 const short = (v: N, most: N): N => v.mul(T.min(1, most.div(v.length().max(0.001))));
 /** share of the picture's size that half the longest smear and a tile take up: a wheel right at the lens must not wipe out everything */
-const TILE = 1 / 37.5;
+const TILE = 1 / 56;
 const longest = (size: N): N => size.x.mul(size.y).sqrt().mul(TILE * 2);
 
 /** looks per tile, across and down */

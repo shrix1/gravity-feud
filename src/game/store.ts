@@ -14,10 +14,13 @@ interface Saved {
   /** steps below the usual quality, found out by measuring; only for the automatic setting */
   slower: number;
   id: string;
+  /** which defaults this was saved under: whoever never touched a value gets the better one */
+  version: number;
 }
+const VERSION = 2;
 const fresh = (): Saved => ({
   settings: {
-    graphics: { quality: 'auto', scale: 1, motionBlur: 0.6, shake: 1, fov: 63, units: 'kmh', showFps: false },
+    graphics: { quality: 'auto', scale: 1, motionBlur: 0.2, shake: 1, fov: 63, units: 'kmh', showFps: false },
     audio: { master: 0.85, sfx: 1, music: 0.6, ambience: 0.8 },
     controls: defaultControls(),
     assist: 0.7,
@@ -29,6 +32,7 @@ const fresh = (): Saved => ({
   best: {},
   learned: {},
   slower: 0,
+  version: VERSION,
   id: Array.from({ length: 20 }, () => 'abcdefghjkmnpqrstuvwxyz23456789'[Math.floor(Math.random() * 31)]).join(''),
 });
 /** keep only what still has the right shape, so an old save never breaks a new version */
@@ -52,6 +56,12 @@ export function loadSave(): Saved {
       const g = JSON.parse(t);
       const m = merge(d, g);
       m.best = typeof g.best === 'object' && g.best ? g.best : {};
+      if (g.version !== VERSION) {
+        const p = m.settings.graphics;
+        if (p.motionBlur === 0.6) p.motionBlur = d.settings.graphics.motionBlur;
+        if (p.fov === 68) p.fov = d.settings.graphics.fov;
+        m.version = VERSION;
+      }
       m.learned = typeof g.learned === 'object' && g.learned ? g.learned : {};
       // a course that has been taken out or renamed since
       if (!TRACKS.some((t) => t.id === m.profile.track)) m.profile.track = d.profile.track;
