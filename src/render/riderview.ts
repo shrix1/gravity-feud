@@ -100,6 +100,9 @@ const Q1 = q(), Q2 = q(), Q3 = q(), QC = q(), QH = q();
 const M1 = new THREE.Matrix4(), M2 = new THREE.Matrix4();
 const BACK = new THREE.Vector3(0, 0, -1);
 const FRONT = new THREE.Vector3(0, 0, 1);
+const N3 = { x: 0, y: 1, z: 0 };
+/** from shoulder to bar with a nearly straight arm */
+const REACH = 0.6;
 
 /** quick out, short hold, softer return; 0..1 over the 0.46 s of a swing */
 const strikeCurve = (t: number) => (t < 0 ? 0 : t < 0.07 ? -0.35 * smoothstep(0, 0.07, t) : t < 0.17 ? lerp(-0.35, 1, smoothstep(0.07, 0.17, t)) : 1 - smoothstep(0.22, 0.46, t));
@@ -130,6 +133,13 @@ export class RiderView {
   private bobV = 0;
   private look = 0;
   private torso = 1;
+  /** how far the bike lies against the ground it is on, positive to the right: in a banked corner nearly nothing */
+  private tilt = 0;
+  /** -1 weight on the right foot, its pedal at the bottom … 1 on the left one */
+  private weight = 0;
+  /** the cranks as you see them, and where the race had them a picture ago */
+  private turn = 0;
+  private wasCrank = 0;
   private rag: Verlet | null = null;
   private wreck: Verlet | null = null;
   private wreckRest: THREE.Vector3[] = [];
@@ -264,8 +274,12 @@ export class RiderView {
     rear(p, s.compR);
     p.wheelF.rotation.x = s.wheelF % (Math.PI * 2);
     p.wheelR.rotation.x = s.wheelR % (Math.PI * 2);
-    p.crank.rotation.x = s.crank % (Math.PI * 2);
-    p.pedalL.rotation.x = p.pedalR.rotation.x = -(s.crank % (Math.PI * 2));
+    const k = Math.min(dt, 0.05);
+    const ease = (rate: number) => 1 - Math.exp(-k * rate);
+    this.corner(s, less, ease);
+    const crank = this.cranks(s, k);
+    p.crank.rotation.x = crank % (Math.PI * 2);
+    p.pedalL.rotation.x = p.pedalR.rotation.x = -(crank % (Math.PI * 2));
     let bar = s.steer;
     if (tr === Trick.X_UP) bar += 1.9 * w;
     if (tr === Trick.BARSPIN) bar += turn;
@@ -285,7 +299,7 @@ export class RiderView {
       bar -= 0.7 * w;
     } else if (s.pedal > 0.4 && s.boosting) {
       // sprinting rocks the bike from side to side
-      this.bikeRoot.quaternion.setFromAxisAngle(Z, Math.sin(s.crank) * 0.07);
+      this.bikeRoot.quaternion.setFromAxisAngle(Z, Math.sin(crank) * 0.07);
     }
     p.steer.quaternion.copy(p.steerRest).multiply(Q1.setFromAxisAngle(Y, bar));
     this.bikeRoot.updateMatrixWorld(true);
@@ -299,9 +313,12 @@ export class RiderView {
     const side = -s.attackSide; // model x of the attacked side
     const slope = air ? 0 : clamp(s.pitch * 0.5, -0.3, 0.16);
     const wob = (1 - s.balance) * Math.sin(s.progress * 1.7 + s.wheelF * 0.21) * 0.14;
+    // in a corner the bike is pushed down and the rider stays above it: hips to the outside, over the foot that carries the weight
+    const lie = Math.sin(this.tilt);
+    const deep = Math.abs(lie);
     T1.set(
-      -s.bodyX * 0.13 + wob + Math.sin(s.crank) * 0.028 * s.pedal + e * side * (s.weapon === Weapon.SHOVE ? 0.3 : 0.1),
-      1.1 - 0.31 * cr + 0.03 * s.pedal,
+      0.29 * lie + wob + Math.sin(crank) * 0.028 * s.pedal + e * side * (s.weapon === Weapon.SHOVE ? 0.3 : 0.1),
+      1.1 - 0.29 * cr + 0.03 * s.pedal - 0.03 * deep,
       -0.43 - 0.13 * cr + 0.2 * s.bodyZ + slope + 0.13 * s.pedal,
     );
     if (tr === Trick.SUPERMAN) T1.lerp(T2.set(0, 1.4, -0.95), w);
@@ -312,7 +329,6 @@ export class RiderView {
     else if (tr === Trick.TABLETOP) T1.lerp(T2.set(-0.16, 1.1, -0.34), w);
     if (st) T1.lerp(T2.set(0.08, 0.93, -0.27), st);
     // legs are springs: the hips lag behind when the bike is kicked up or dropped
-    const k = Math.min(dt, 0.05);
     if (k > 0) {
       const vy = (s.y - this.lastY) / k;
       const jump = Math.abs(s.y - this.lastY) > 2;
@@ -328,36 +344,52 @@ export class RiderView {
     hip.y += this.bob;
 
     // ------------------------------------------------ torso
-    const lean = clamp(s.roll + less, -0.9, 0.9);
-    let bend = 1.13 + 0.16 * cr + 0.1 * s.bodyZ - 0.22 * s.pedal + 0.1 * clamp01(s.speed / 26);
+    const lean = clamp(s.roll + less, -1.05, 1.05);
+    let bend = 0.98 + 0.2 * cr + 0.1 * s.bodyZ - 0.16 * s.pedal + 0.1 * clamp01(s.speed / 26);
     if (st) bend = lerp(bend, 0.72, st);
     if (tr === Trick.NO_HANDER) bend = lerp(bend, 0.42, w);
     if (tr === Trick.SUPERMAN) bend = lerp(bend, 1.52, w);
     if (tr === Trick.TABLETOP) bend = lerp(bend, 0.8, w);
     if (this.celebrate > 0) bend = lerp(bend, 0.25, this.celebrate);
     this.torso += (bend - this.torso) * (1 - Math.exp(-k * 14));
-    const twist = -s.steer * 0.35 + e * side * 0.42;
+    const twist = -0.08 * lie - s.steer * 0.1 + e * side * 0.42;
+    // chest and hips turn about the spine towards the exit: that brings the outer elbow up and makes the inner arm long
+    const wind = -0.34 * lie;
     // the body stays more upright than the bike in corners
-    const stand = lean * 0.42 - e * side * (s.weapon === Weapon.SHOVE ? 0.5 : 0.2) - s.bodyX * 0.06;
-    const pose = (out: THREE.Quaternion, pitch: number, roll: number, yaw: number) => out.setFromAxisAngle(Z, -roll * -1).multiply(Q2.setFromAxisAngle(Y, yaw)).multiply(Q3.setFromAxisAngle(X, pitch));
+    const stand = this.tilt * 0.62 - e * side * (s.weapon === Weapon.SHOVE ? 0.5 : 0.2);
+    const pose = (out: THREE.Quaternion, pitch: number, roll: number, yaw: number, spin = 0) => out.setFromAxisAngle(Z, roll).multiply(Q2.setFromAxisAngle(Y, yaw)).multiply(Q3.setFromAxisAngle(X, pitch)).multiply(Q2.setFromAxisAngle(Y, spin));
     const root = rig.j.root;
     root.r.identity();
     root.q.copy(root.q0);
     root.p.copy(root.p0);
     const H = rig.j.hips;
     H.p.copy(hip);
-    pose(Q1, this.torso * 0.62, -stand * 0.35, twist * 0.3);
+    pose(Q1, this.torso * 0.62, -stand * 0.35, twist * 0.3, wind * 0.5);
     H.r.copy(Q1);
     H.q.copy(Q1).multiply(H.q0);
-    pose(Q1, this.torso * 0.84, -stand * 0.65, twist * 0.6);
+    pose(Q1, this.torso * 0.84, -stand * 0.65, twist * 0.6, wind * 0.8);
     rig.set('spine', Q1);
-    pose(QC, this.torso * 1.02, -stand, twist);
+    pose(QC, this.torso * 1.02, -stand, twist, wind);
     rig.set('chest', QC);
-    // ------------------------------------------------ head: eyes on the trail ahead, into the corner
-    const want = clamp(s.yawRate * 0.32, -0.6, 0.6) + e * side * 0.55;
+    // both fists stay on the bar: where an arm is too short, the body gives way
+    const pull = T3.set(0, 0, 0);
+    if (!tr && !this.celebrate) for (const sd of [1, -1, 1] as const) {
+      const n = sd === 1 ? 'l' : 'r';
+      if (e !== 0 && sd === side) continue;
+      rig.set(`clavicle_${n}` as BoneName, QC);
+      rig.at(`upperarm_${n}` as BoneName, T4).add(pull);
+      const d = local(sd === 1 ? p.gripL : p.gripR, T1).sub(T4);
+      const far = d.length();
+      if (far > REACH) pull.addScaledVector(d, 1 - REACH / far);
+    }
+    H.p.add(pull);
+    rig.place('spine');
+    rig.place('chest');
+    // ------------------------------------------------ head: level, eyes on the way out of the corner
+    const want = clamp(s.yawRate * 0.42 - 0.12 * lie, -0.55, 0.55) + e * side * 0.55;
     this.look += (want - this.look) * (1 - Math.exp(-k * 7));
     const gaze = clamp(-s.pitch * (air ? 0.55 : 0.35), -0.5, 0.55) + 0.05;
-    pose(QH, gaze + 0.02 * Math.sin(s.progress * 3) * clamp01(s.speed / 15), -lean * 0.55, this.look);
+    pose(QH, gaze + 0.02 * Math.sin(s.progress * 3) * clamp01(s.speed / 15), -lean * (air ? 0.55 : 0.82), this.look);
     Q1.copy(QC).slerp(QH, 0.45);
     rig.set('neck', Q1);
     rig.set('head', QH);
@@ -413,7 +445,8 @@ export class RiderView {
       }
       const wrist = T4.copy(at ? at.local : v0).applyQuaternion(hand.r).negate();
       const target = T5.copy(g).lerp(free, off).add(wrist);
-      const pole = T1.set(sd, lerp(-0.62 + 0.25 * cr, -0.35, off), lerp(-0.4, -0.6, off));
+      // elbows out and up as seen from the ground, the outer one highest; an arm that lets go hangs from its shoulder
+      const pole = T1.set(sd, lerp(0.22 + 0.3 * sd * lie, -0.35, off), lerp(-0.35, -0.6, off)).applyAxisAngle(Z, -this.tilt * 0.9 * (1 - off));
       rig.limb(`upperarm_${n}` as BoneName, `forearm_${n}` as BoneName, `hand_${n}` as BoneName, target, pole, BACK);
       hand.q.copy(hand.r).multiply(hand.q0);
     }
@@ -456,14 +489,14 @@ export class RiderView {
         off = clamp01(Math.abs(e) * 1.5);
         free.set(sd * (0.35 + 0.72 * e), 0.66 + 0.1 * e, 0.06);
       }
-      const heel = -0.14 + 0.24 * s.pedal * Math.sin(s.crank + (sd === 1 ? 0 : Math.PI)) - 0.1 * cr;
+      const heel = -0.14 + 0.24 * s.pedal * Math.sin(crank + (sd === 1 ? 0 : Math.PI)) - 0.1 * cr;
       pose(Q1, lerp(heel, point, off), 0, sd * 0.12);
       if (tr === Trick.TABLETOP) Q1.premultiply(Q3.copy(this.bikeRoot.quaternion).slerp(q0, 0.45));
       foot.r.copy(Q1);
       const ank = T4.copy(sole ? sole.local : v0).applyQuaternion(Q1).negate();
       const target = T5.copy(ped).add(T3.set(0, 0.012, 0)).lerp(free, off).add(ank);
-      const open = sd === -Math.sign(s.steer) ? Math.abs(s.steer) : 0;
-      const pole = T1.set(sd * (0.3 + 0.25 * cr + open * 0.5), 0.12, 1);
+      // the inner knee points where the corner goes
+      const pole = T1.set(sd * (0.3 + 0.25 * cr + 0.9 * Math.max(0, -sd * lie)), 0.12, 1);
       rig.limb(`thigh_${n}` as BoneName, `shin_${n}` as BoneName, `foot_${n}` as BoneName, target, pole, FRONT);
       foot.q.copy(foot.r).multiply(foot.q0);
     }
@@ -475,6 +508,36 @@ export class RiderView {
       this.eye.copy(ey.local).applyQuaternion(rig.j.head.r).add(rig.j.head.p).applyMatrix4(this.group.matrixWorld);
       this.eyeQ.copy(this.group.quaternion).multiply(rig.j.head.r);
     }
+  }
+
+  /** How far the bike lies against the ground, and which foot carries the weight. */
+  private corner(s: BikeState, less: number, ease: (rate: number) => number) {
+    const roll = s.roll + less;
+    let bank = 0;
+    if (s.onF || s.onR) {
+      this.ground.height(s.x, s.z, s.y + 0.4);
+      if (this.ground.hit !== 3) {
+        this.ground.normal(s.x, s.z, N3);
+        bank = Math.atan2(N3.z * Math.sin(s.yaw) - N3.x * Math.cos(s.yaw), N3.y);
+      }
+    }
+    // the part of the lean that a berm takes over; a slope to the wrong side takes over nothing
+    const flat = roll - clamp(bank, Math.min(0, roll), Math.max(0, roll));
+    this.tilt += (clamp(flat, -0.9, 0.9) - this.tilt) * ease(9);
+    const want = s.mode === RiderMode.AIR ? 0 : Math.sign(roll) * smoothstep(0.24, 0.5, Math.abs(roll)) * lerp(0.35, 1, smoothstep(0.08, 0.35, Math.abs(this.tilt)));
+    this.weight += (want - this.weight) * ease(9);
+  }
+
+  /** The cranks as you see them: they turn with the race, but in a corner nobody pedals, and the outer foot goes down. */
+  private cranks(s: BikeState, k: number) {
+    const TWO = Math.PI * 2;
+    const d = s.crank - this.wasCrank;
+    this.wasCrank = s.crank;
+    const hold = Math.max(smoothstep(0.15, 0.5, Math.abs(this.weight)), 1 - smoothstep(0.05, 0.2, s.pedal));
+    if (Math.abs(d) < 2) this.turn += d * (1 - hold);
+    const level = Math.round(this.turn / TWO) * TWO;
+    this.turn += clamp((level + (this.weight * Math.PI) / 2 - this.turn) * (1 - Math.exp(-k * 9)), -10 * k, 10 * k) * hold;
+    return this.turn;
   }
 
   private props(s: BikeState, e: number, side: number) {
