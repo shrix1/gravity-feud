@@ -17,7 +17,7 @@ interface Saved {
 }
 const fresh = (): Saved => ({
   settings: {
-    graphics: { quality: 'auto', scale: 1, motionBlur: 0.6, shake: 1, fov: 68, units: 'kmh', showFps: false },
+    graphics: { quality: 'auto', scale: 1, motionBlur: 0.6, shake: 1, fov: 66, units: 'kmh', showFps: false },
     audio: { master: 0.85, sfx: 1, music: 0.6, ambience: 0.8 },
     controls: defaultControls(),
     assist: 0.7,

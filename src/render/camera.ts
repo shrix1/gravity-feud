@@ -16,7 +16,7 @@ const Qr = new THREE.Quaternion();
 export class RideCamera {
   mode: CameraMode = 'chase';
   shakeAmount = 1;
-  baseFov = 68;
+  baseFov = 66;
   private yaw = 0;
   private pitch = 0;
   private dist = 4;
@@ -30,7 +30,7 @@ export class RideCamera {
   /** was the rider on the ground in the last picture? */
   private lay = false;
   private roll = 0;
-  private fov = 68;
+  private fov = 66;
   private kick = 0;
   private kickV = 0;
   private rumble = 0;
@@ -130,7 +130,8 @@ export class RideCamera {
     this.focus.z += C.z * (1 - Math.exp(-k * 26));
     this.focus.y += C.y * (1 - Math.exp(-k * (air ? 13 : 17)));
 
-    const want = (far ? 6.2 : 3.75) + this.speedFeel * 0.65 + (s.boosting ? 0.5 : 0) + 1.6 * fell + (air ? clamp01(s.airTime - 0.4) * 1.1 : 0) + (cam.aspect > 2.05 ? 1.15 : 0);
+    // As the lens opens with speed the camera does not fall back: the rider stays big in the picture and the ground rushes by closer
+    const want = (far ? 6.2 : 3.72) + this.speedFeel * (far ? 0.5 : 0.12) + (s.boosting ? 0.18 : 0) + 1.6 * fell + (air ? clamp01(s.airTime - 0.4) * 1.1 : 0) + (cam.aspect > 2.05 ? 1.15 : 0);
     this.dist += (want - this.dist) * (1 - Math.exp(-k * 3.2));
     const yaw = this.yaw + (back ? Math.PI : 0);
     const up = (far ? 1.55 : 0.82) + 0.6 * fell + (cam.aspect > 2.05 ? 0.14 : 0);
@@ -171,7 +172,7 @@ export class RideCamera {
     this.roll += (roll - this.roll) * (1 - Math.exp(-k * 5));
     cam.rotateZ(-this.roll);
     this.noise(cam, s, k, 1);
-    this.setFov(cam, this.baseFov + 15 * smoothstep(0, 1, this.speedFeel) + (s.boosting ? 7 : 0), k);
+    this.setFov(cam, this.baseFov + 11 * smoothstep(0, 1, this.speedFeel) + (s.boosting ? 5 : 0), k);
   }
 
   private setFov(cam: THREE.PerspectiveCamera, f: number, k: number) {
