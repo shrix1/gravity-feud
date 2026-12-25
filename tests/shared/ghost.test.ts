@@ -4,7 +4,7 @@ import { newBrain, think } from '../../shared/ai.ts';
 import { DT } from '../../shared/bike.ts';
 import { MAX_GHOST } from '../../shared/protocol.ts';
 import { Sim } from '../../shared/race.ts';
-import { TRACKS } from '../../shared/tracks/index.ts';
+import { markOf, TRACKS } from '../../shared/tracks/index.ts';
 import { RiderMode } from '../../shared/types.ts';
 import { buildWorld } from '../../shared/world.ts';
 import { Ghost, packRun, Recorder, unpackRun } from '../../src/game/ghost.ts';
@@ -65,4 +65,19 @@ it('records a run and plays it back within centimetres', async () => {
   expect(await unpackRun(bad)).toBeNull();
   expect(await unpackRun(new Uint8Array([1, 2, 3]))).toBeNull();
   expect(await unpackRun(new Uint8Array(0))).toBeNull();
+
+  // a run from before the course was rebuilt would go through the air and through the ground
+  const pipe = async (b: Uint8Array, s: ReadableWritablePair) => new Uint8Array(await new Response(new Blob([b as never]).stream().pipeThrough(s)).arrayBuffer());
+  const raw = await pipe(z, new DecompressionStream('deflate-raw'));
+  const mark = new TextEncoder().encode(markOf('blackpine'));
+  const at = raw.findIndex((_, i) => mark.every((c, n) => raw[i + n] === c));
+  expect(at).toBeGreaterThan(0);
+  raw[at] ^= 1;
+  expect(await unpackRun(await pipe(raw, new CompressionStream('deflate-raw')))).toBeNull();
 }, 30000);
+
+it('marks every layout of a course differently', () => {
+  expect(new Set(TRACKS.map((t) => markOf(t.id))).size).toBe(TRACKS.length);
+  // it is part of an address of the board, which takes 24 characters
+  for (const t of TRACKS) expect(`${t.id}-${markOf(t.id)}`).toMatch(/^[a-z0-9][a-z0-9_-]{0,23}$/);
+});

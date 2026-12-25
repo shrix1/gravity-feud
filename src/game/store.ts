@@ -26,6 +26,11 @@ interface Saved {
 const VERSION = 2;
 /** the computer has been told to keep still */
 const CALM = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+/** Nobody is asked for a name before the first race: friends who open the same link, and strangers on the public list, get different ones. */
+const newcomer = () => {
+  const number = 10 + Math.floor(Math.random() * 90);
+  return { ...DEFAULT_LOOKS[0], name: `Rider ${number}`, number };
+};
 const fresh = (): Saved => ({
   settings: {
     graphics: { quality: 'auto', scale: 1, motionBlur: CALM ? 0 : 0.2, shake: CALM ? 0.2 : 1, fov: 63, units: 'kmh', showFps: false, drops: !CALM, camera: 'normal', hud: 'all', hudSize: 1 },
@@ -36,7 +41,7 @@ const fresh = (): Saved => ({
     ghost: 'mine',
     shareTimes: true,
   },
-  profile: { look: { ...DEFAULT_LOOKS[0] }, others: DEFAULT_LOOKS.slice(1).map((l) => ({ ...l })), difficulty: 1, bots: 7, fighting: true, track: 'blackpine', light: 'day', cup: 'first', wins: 0, races: 0 },
+  profile: { look: newcomer(), others: DEFAULT_LOOKS.slice(1).map((l) => ({ ...l })), difficulty: 1, bots: 7, fighting: true, track: 'blackpine', light: 'day', cup: 'first', wins: 0, races: 0 },
   best: {},
   learned: {},
   done: {},

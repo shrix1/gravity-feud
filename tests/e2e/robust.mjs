@@ -100,6 +100,18 @@ const what = {
     checks.push(['and says why', await says(/has been updated/)]);
     const mine = p.errors.filter((e) => !/world worker|could not be loaded|ERR_FAILED/i.test(e));
     await p.close();
+    // an old page in a room: it renews itself before the race, or two versions of the course would be in one race
+    const host = await open(ctx, srv.url, { quality: 'low' });
+    const guest = await open(ctx, srv.url, { quality: 'low' });
+    await guest.evaluate((c) => window.__game.net.join(c), await host.evaluate(async () => (await window.__game.net.create({ public: false })).code));
+    let stale = true;
+    await guest.route(srv.url, (r) => (r.request().resourceType() === 'fetch' && stale ? r.fulfill({ status: 200, contentType: 'text/html', body: '<script type="module" src="./assets/index-NEWBUILD.js"></script>' }) : r.continue()));
+    guest.on('request', (r) => (stale &&= r.resourceType() !== 'document'));
+    await guest.evaluate(() => (window.__before = true));
+    await host.evaluate(() => window.__game.net.start());
+    checks.push(['an old page in a room renews itself and rides along', await guest.waitForFunction('!window.__before && window.__game && window.__game.phase === "race" && !!window.__game.raceNet', null, { timeout: 60000 }).then(() => true, () => false)]);
+    await host.close();
+    await guest.close();
     // the page arrives, its script does not
     const q = await ctx.newPage();
     await q.route(/assets\/index-.*\.js/, (r) => r.fulfill({ status: 404, body: '' }));
@@ -118,6 +130,30 @@ const what = {
     await q.close();
     return report('update', checks, mine);
   },
+  /** one file gets lost on the way: it is asked for again, nobody rides as a stand-in and nothing solid is invisible */
+  async lost() {
+    const checks = [];
+    const errors = [];
+    for (const re of [/rider\/rider\.glb/, /bike_rig\.json/, /basis_transcoder\.wasm/, /assets\/rocks\.json/, /props\/crate_a\.glb/, /audio\/sfx/]) {
+      let left = 1;
+      const once = (r) => (left-- > 0 ? r.abort('connectionreset') : r.continue());
+      await ctx.route(re, once);
+      const p = await open(ctx, srv.url, { quality: 'low' }).catch((e) => (errors.push(`${re.source}: ${String(e).slice(0, 200)}`), null));
+      if (p) {
+        const good = await p.waitForFunction(() => {
+          const g = window.__game;
+          let balls = 0;
+          g.stage.scene.traverse((o) => (balls += o.isMesh && o.geometry.type === 'IcosahedronGeometry' ? 1 : 0));
+          return g.models.real.rider && g.models.real.bike && !!g.dresser.rig && !balls && g.stage.foliage.group.children.some((o) => /^stone/.test(o.name)) && g.audio.unpacked;
+        }, null, { timeout: 15000 }).then(() => true, () => false);
+        checks.push([`${re.source.replaceAll('\\', '')} lost once: everything is there all the same`, good && left < 1]);
+        errors.push(...p.errors.filter((e) => !/ERR_CONNECTION_RESET/.test(e)));
+        await p.close();
+      }
+      await ctx.unroute(re, once);
+    }
+    return report('lost', checks, errors);
+  },
   /** a browser without WebGPU gets a clear answer instead of a black page */
   async oldbrowser() {
     const p = await ctx.newPage();
@@ -129,7 +165,14 @@ const what = {
     const r = await p.evaluate(() => ({ menu: window.__game?.phase, sorry: document.getElementById('sorry').hidden ? '' : document.getElementById('sorry').innerText }));
     const n = report('without WebGPU', [['either plays or explains', r.menu === 'menu' || r.sorry.length > 20, r.sorry.replace(/\s+/g, ' ').slice(0, 160) || r.menu]], errors);
     await p.close();
-    return n;
+    // one from before 2022 cannot even read the script
+    const q = await ctx.newPage();
+    await q.addInitScript(() => delete Navigator.prototype.gpu);
+    await q.route(/assets\/index-.*\.js/, (r) => r.fulfill({ contentType: 'text/javascript', body: 'class A { static ~{ } }' }));
+    await q.goto(srv.url, { waitUntil: 'load' });
+    const text = await q.evaluate(() => (document.getElementById('sorry').hidden ? '' : document.getElementById('sorry').innerText));
+    await q.close();
+    return n + report('without WebGPU', [['also when the script cannot be read', /WebGPU/.test(text), text.replace(/\s+/g, ' ').slice(0, 60)]]);
   },
 };
 let bad = 0;

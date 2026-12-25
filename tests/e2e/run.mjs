@@ -26,7 +26,7 @@ const e = (n, ...a) => [`tests/e2e/${n}.mjs`, ...a];
 // measured alone: other tests would steal its frames
 let failed = await run(e('split'));
 // the rest three at a time, the longest first, so that nobody waits for a slow neighbour
-const queue = [e('settings', 'race'), e('settings', 'rows'), e('settings', 'hands'), e('skies'), e('race'), e('modes'), e('robust', 'leaks'), e('online'), e('pause'), e('pads'), e('lobby'), e('robust', 'window', 'oldbrowser', 'update')];
+const queue = [e('settings', 'race'), e('settings', 'rows'), e('settings', 'hands'), e('skies'), e('race'), e('modes'), e('robust', 'leaks'), e('online'), e('pause'), e('pads'), e('lobby'), e('robust', 'window', 'oldbrowser', 'update'), e('robust', 'lost')];
 await Promise.all(
   Array.from({ length: Number(process.env.AT_ONCE ?? 3) }, async () => {
     for (let q; (q = queue.shift()); ) {

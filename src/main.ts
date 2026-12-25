@@ -9,6 +9,8 @@ const base = new URL('./', location.href).pathname;
 
 function sorry(title: string, text: string) {
   const b = document.getElementById('sorry')!;
+  // the page itself knows better when there is no WebGPU at all, see index.html
+  if (!b.hidden) return;
   b.hidden = false;
   b.querySelector('strong')!.textContent = title;
   b.querySelector('p')!.textContent = text;
@@ -31,6 +33,7 @@ if (lack) sorry(...lack);
 else
   game.boot(ui, createUi, q.has('webgl')).catch((e: unknown) => {
     console.error(e);
-    const offline = e instanceof TypeError && /fetch|network|load/i.test(e.message);
+    // a picture that does not arrive is reported by an event, not by an error
+    const offline = e instanceof Event || (e instanceof Error && /fetch|network|load/i.test(e.message));
     sorry('The game could not start.', offline ? 'A part of it could not be downloaded. Check the connection and reload.' : `Reload the page to try again. (${e instanceof Error ? e.message : String(e)})`);
   });

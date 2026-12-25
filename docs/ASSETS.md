@@ -45,6 +45,33 @@
 | leafy_grass | Poly Haven | CC0-1.0 | https://polyhaven.com/a/leafy_grass |
 | rocks_ground_01 | Poly Haven | CC0-1.0 | https://polyhaven.com/a/rocks_ground_01 |
 | rock_ground | Poly Haven | CC0-1.0 | https://polyhaven.com/a/rock_ground |
+| rocky_trail_02 | Poly Haven | CC0-1.0 | https://polyhaven.com/a/rocky_trail_02 |
+| forest_leaves_04 | Poly Haven | CC0-1.0 | https://polyhaven.com/a/forest_leaves_04 |
+| forrest_ground_01 | Poly Haven | CC0-1.0 | https://polyhaven.com/a/forrest_ground_01 |
+| mossy_rock | Poly Haven | CC0-1.0 | https://polyhaven.com/a/mossy_rock |
+| mud_forest | Poly Haven | CC0-1.0 | https://polyhaven.com/a/mud_forest |
+
+## Trees, plants and dead wood (tools/blender/plants, how they were made: PLANTS.md)
+
+| id | source | licence | url |
+|---|---|---|---|
+| fir_tree_01 | Poly Haven | CC0-1.0 | https://polyhaven.com/a/fir_tree_01 |
+| pine_tree_01 | Poly Haven | CC0-1.0 | https://polyhaven.com/a/pine_tree_01 |
+| fern_02 | Poly Haven | CC0-1.0 | https://polyhaven.com/a/fern_02 |
+| grass_medium_01 | Poly Haven | CC0-1.0 | https://polyhaven.com/a/grass_medium_01 |
+| grass_medium_02 | Poly Haven | CC0-1.0 | https://polyhaven.com/a/grass_medium_02 |
+| shrub_02 | Poly Haven | CC0-1.0 | https://polyhaven.com/a/shrub_02 |
+| shrub_03 | Poly Haven | CC0-1.0 | https://polyhaven.com/a/shrub_03 |
+| shrub_sorrel_01 | Poly Haven | CC0-1.0 | https://polyhaven.com/a/shrub_sorrel_01 |
+| periwinkle_plant | Poly Haven | CC0-1.0 | https://polyhaven.com/a/periwinkle_plant |
+| dandelion_01 | Poly Haven | CC0-1.0 | https://polyhaven.com/a/dandelion_01 |
+| flower_ursinia | Poly Haven | CC0-1.0 | https://polyhaven.com/a/flower_ursinia |
+| tree_stump_01 | Poly Haven | CC0-1.0 | https://polyhaven.com/a/tree_stump_01 |
+| tree_stump_02 | Poly Haven | CC0-1.0 | https://polyhaven.com/a/tree_stump_02 |
+| dead_tree_trunk | Poly Haven | CC0-1.0 | https://polyhaven.com/a/dead_tree_trunk |
+| dead_tree_trunk_02 | Poly Haven | CC0-1.0 | https://polyhaven.com/a/dead_tree_trunk_02 |
+| quiver_tree_02 | Poly Haven | CC0-1.0 | https://polyhaven.com/a/quiver_tree_02 |
+| searsia_burchellii | Poly Haven | CC0-1.0 | https://polyhaven.com/a/searsia_burchellii |
 
 ## Rider
 
@@ -70,6 +97,18 @@
 | overcast_soil_puresky | https://polyhaven.com/a/overcast_soil_puresky | CC0 1.0 | rain |
 | kloofendal_misty_morning_puresky | https://polyhaven.com/a/kloofendal_misty_morning_puresky | CC0 1.0 | sandstorm |
 | mud_road_puresky | https://polyhaven.com/a/mud_road_puresky | CC0 1.0 | snowstorm |
+
+## Made for this game
+
+| File | How |
+|---|---|
+| `scene/crowd.webp`, `banners.webp`, `range_*.webp` | generated from the prompts in `docs/generated-images/prompts.txt`; people and sponsors are invented |
+| `bike/`, helmet, clothing, `ui/*.webp`, `ui/tracks/` | own models and drawings, and pictures of the game itself |
+
+## Program code inside the game
+
+three.js, meshoptimizer, ktx-parse, zstddec (MIT), Zstandard (BSD), Basis Universal (Apache 2.0). Their licences ask to be passed on with
+the game: every build writes them to `licences.txt` (`vite.config.ts`). Fonts: SIL Open Font License, texts in `public/fonts/`.
 
 ## Storm sounds
 

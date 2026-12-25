@@ -71,20 +71,33 @@
       }
     </style>
     <script>
-      // The page arrived but the game did not: an update is being rolled out at this moment, or the line broke.
-      addEventListener(
-        'error',
-        (e) => {
-          if (e.target.tagName !== 'SCRIPT') return;
-          const say = () => {
+      (() => {
+        const say = (title, text) => {
+          const show = () => {
             const box = document.getElementById('sorry');
-            box.querySelector('p').textContent = 'A part of it could not be downloaded. Wait a moment, then reload the page.';
+            box.querySelector('strong').textContent = title;
+            box.querySelector('p').textContent = text;
             box.hidden = false;
           };
-          document.readyState === 'loading' ? addEventListener('DOMContentLoaded', say) : say();
-        },
-        true,
-      );
+          document.readyState === 'loading' ? addEventListener('DOMContentLoaded', show) : show();
+        };
+        // The page arrived but the game did not: an update is being rolled out at this moment, or the line broke.
+        addEventListener(
+          'error',
+          (e) => {
+            if (e.target.tagName === 'SCRIPT') say('The game could not start.', 'A part of it could not be downloaded. Wait a moment, then reload the page.');
+          },
+          true,
+        );
+        if (navigator.gpu || /[?&]webgl\b/.test(location.search)) return;
+        // a plain http address: there browsers keep the graphics card from every page, however new they are
+        if (!isSecureContext) {
+          if (/\.(?!local$)[a-z]{2,}$/i.test(location.hostname)) location.replace(location.href.replace(/^http:/, 'https:'));
+          say('This address is not secure.', 'Browsers let a page use the graphics card only over https. Put https:// in front of the address.');
+        }
+        // browsers from before WebGPU may not even be able to read the game's script, so they are told from here, in words they know
+        else say('This browser cannot draw the game.', 'It needs WebGPU. Open this page in a current Chrome, Edge or Firefox, or in Safari 26 or newer.');
+      })();
     </script>
   </head>
   <body>

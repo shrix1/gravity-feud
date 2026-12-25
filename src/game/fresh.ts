@@ -8,7 +8,7 @@ export async function outdated(): Promise<boolean> {
   const mine = document.querySelector<HTMLScriptElement>('script[type="module"][src*="assets/"]')?.src.split('/').pop();
   if (!mine) return false; // the development server has no builds
   try {
-    const r = await fetch('./', { cache: 'no-store' });
+    const r = await fetch('./', { cache: 'no-store', signal: AbortSignal.timeout(4000) });
     return r.ok && !(await r.text()).includes(mine);
   } catch {
     return false; // no connection: that is a different trouble

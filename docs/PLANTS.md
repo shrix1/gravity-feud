@@ -69,4 +69,4 @@ ORM: R = occlusion, G = roughness, B = metalness = 0.
 Shipped content derives from: `fir_tree_01` and `pine_tree_01` (twig maps only), `fern_02`, `grass_medium_01`, `grass_medium_02`, `shrub_02`,
 `shrub_03`, `shrub_sorrel_01`, `periwinkle_plant`, `dandelion_01`, `flower_ursinia`, `tree_stump_01`, `tree_stump_02`, `dead_tree_trunk`,
 `dead_tree_trunk_02`, `forrest_ground_01` (moss), `quiver_tree_02`, `searsia_burchellii`, and two bark textures that are not in the research
-manifest: `bark_brown_02` and `pine_bark` (`https://polyhaven.com/a/<id>`). These still have to be added to `docs/ASSETS.md`.
+manifest: `bark_brown_02` and `pine_bark` (`https://polyhaven.com/a/<id>`).

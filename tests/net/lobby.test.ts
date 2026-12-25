@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, expect, test, vi } from 'vitest';
-import { Player, Raw, newRoom, until, wait } from './player.ts';
+import { look, Player, Raw, newRoom, until, wait } from './player.ts';
 import { startServer, type TestServer } from './server.ts';
 
 // several builders share this machine
@@ -49,6 +49,27 @@ test('create, join by code, settings, ready flags', async () => {
   expect(a.net.room).toMatchObject({ track: 'otherhill', phase: 'lobby' });
   expect(b.net.shareUrl()).toContain(room.code);
   await until('clock', () => b.net.ping >= 0 && Math.abs(b.net.serverNow() - Date.now()) < 30);
+});
+
+test('friends who have chosen nothing can be told apart', async () => {
+  const say = async (code: string, name: string, extra = {}) => {
+    const r = new Raw(srv.base, code);
+    const w = await r.hello(name, { look: { ...look(name), primary: '#e8431a', ...extra } });
+    return { r, code, seats: (w.room as { players: { look: { name: string; primary: string } }[] }).players };
+  };
+  const code = await newRoom(srv.base);
+  const list = [];
+  for (let i = 0; i < 8; i++) list.push(await say(code, `Rider ${20 + i}`));
+  const kits = list[7].seats.map((p) => p.look.primary);
+  expect(kits[0]).toBe('#e8431a');
+  expect(new Set(kits).size).toBe(8);
+  for (const q of list) q.r.ws.close();
+  // a kit somebody has chosen on purpose stays: a team may ride in one colour
+  const other = await newRoom(srv.base);
+  const a = await say(other, 'Asha');
+  const b = await say(other, 'Ben');
+  expect(b.seats.map((p) => p.look.primary)).toEqual(['#e8431a', '#e8431a']);
+  for (const q of [a, b]) q.r.ws.close();
 });
 
 test('wrong codes say so', async () => {

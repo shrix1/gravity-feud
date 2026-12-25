@@ -13,7 +13,7 @@ import {
 } from '../shared/protocol.ts';
 import { mulberry32 } from '../shared/math.ts';
 import { RiderMode, Weapon, type GameEvent, type RaceResult, type RiderLook } from '../shared/types.ts';
-import { botLooks } from './bots.ts';
+import { botLooks, spareKit } from './bots.ts';
 import { timing, type Env, type Timing } from './env.ts';
 
 interface Seat {
@@ -309,7 +309,11 @@ export class Room extends DurableObject<Env> {
       this.holds.shift();
       let slot = 0;
       while (this.seat(slot)) slot++;
-      s = { slot, token: hex(16), look: cleanLook(m.look), order: r.joined++, ready: false, ping: 0, lostAt: 0 };
+      const look = cleanLook(m.look);
+      const worn = r.seats.map((q) => q.look.primary);
+      // whoever comes through a link has never been asked for a kit: in somebody else's colours nobody could tell the two apart
+      if (/^Rider \d+$/.test(look.name) && worn.includes(look.primary)) Object.assign(look, spareKit(worn));
+      s = { slot, token: hex(16), look, order: r.joined++, ready: false, ping: 0, lostAt: 0 };
       r.seats.push(s);
       if (r.phase === 'lobby') r.until = 0;
       if (r.host < 0) {
@@ -567,7 +571,7 @@ export class Room extends DurableObject<Env> {
       goAt: null, loaded: [], lens: [], floors: [], len: 0, floor: 0, firstHuman: 0,
       riders: [
         ...grid.map((s): Racer => ({ kind: 'human', player: s.slot, owner: s.slot, look: s.look, ...blank })),
-        ...botLooks(seed, bots).map((look): Racer => ({ kind: 'bot', player: -1, owner: r.host, look, ...blank })),
+        ...botLooks(seed, bots, people.map((s) => s.look.primary)).map((look): Racer => ({ kind: 'bot', player: -1, owner: r.host, look, ...blank })),
       ],
     };
     this.live = r.race.riders.map(newLive);

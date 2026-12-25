@@ -1,5 +1,6 @@
 /** Recorded runs: kept small enough for the browser's storage and the board, played back smoothly as a see-through rider. */
 import { cleanLook, cleanName, fromBase64, isTrackId, MAX_GHOST, REC, toBase64, validRecord, writeRecord } from '../../shared/protocol.ts';
+import { markOf } from '../../shared/tracks/index.ts';
 import { type BikeState, newBikeState, type RiderLook, RiderMode } from '../../shared/types.ts';
 import { RemoteRider } from '../net/remote.ts';
 
@@ -127,7 +128,7 @@ const through = async (b: Uint8Array, s: { readable: ReadableStream; writable: W
 
 /** u8 version, u16 length of the header, header as JSON, records; all of it compressed */
 export async function packRun(r: Run): Promise<Uint8Array | null> {
-  const head = new TextEncoder().encode(JSON.stringify({ track: r.track, name: r.name, look: r.look, time: r.time }));
+  const head = new TextEncoder().encode(JSON.stringify({ track: r.track, mark: markOf(r.track), name: r.name, look: r.look, time: r.time }));
   const b = new Uint8Array(3 + head.length + r.recs.length);
   b[0] = 1;
   new DataView(b.buffer).setUint16(1, head.length, true);
@@ -136,7 +137,7 @@ export async function packRun(r: Run): Promise<Uint8Array | null> {
   const z = await through(b, new CompressionStream('deflate-raw'), 1 << 24);
   return z.length <= MAX_GHOST ? z : null;
 }
-/** Anything may come from the internet: check every byte of it. */
+/** Anything may come from the internet: check every byte of it. A run on another layout of the course is no use either. */
 export async function unpackRun(z: Uint8Array): Promise<Run | null> {
   try {
     const b = await through(z, new DecompressionStream('deflate-raw'), LONGEST * HZ * REC + 4096);
@@ -145,7 +146,7 @@ export async function unpackRun(z: Uint8Array): Promise<Run | null> {
     const n = v.getUint16(1, true);
     const h = JSON.parse(new TextDecoder().decode(b.subarray(3, 3 + n))) as Record<string, unknown>;
     const recs = b.slice(3 + n);
-    if (!isTrackId(h.track) || typeof h.time !== 'number' || !(h.time > 20 && h.time < LONGEST) || recs.length % REC || recs.length < REC * HZ * 10) return null;
+    if (!isTrackId(h.track) || h.mark !== markOf(h.track) || typeof h.time !== 'number' || !(h.time > 20 && h.time < LONGEST) || recs.length % REC || recs.length < REC * HZ * 10) return null;
     const d = new DataView(recs.buffer);
     for (let o = 0; o < recs.length; o += REC) if (!validRecord(d, o)) return null;
     return { track: h.track, name: cleanName(h.name), look: cleanLook(h.look), time: h.time, recs };

@@ -14,10 +14,15 @@ const ALIAS: Record<string, Record<string, string>> = {
   canyon: { quiver: 'treeC', searsia: 'treeC', dryshrub: 'bush', meadow: 'grass' },
   highline: { alpine: 'flower', meadow: 'grass' },
 };
-/** Is the file really there? Servers for single-page apps answer unknown paths with the home page and a cheerful 200. */
+/**
+ * Is the file really there? Only asked while things are being made. The finished game has all its files, and there a line that breaks
+ * for a moment looks just like a missing file: everybody would ride as a stand-in until the page is reloaded.
+ */
 const exists = async (url: string) => {
+  if (!import.meta.env?.DEV) return true;
   try {
     const r = await fetch(url, { method: 'HEAD' });
+    // servers for single-page apps answer unknown paths with the home page and a cheerful 200
     const type = r.headers.get('content-type') ?? '';
     return r.ok && !type.includes('html') && !(type === '' && !r.headers.get('content-length'));
   } catch {
@@ -165,7 +170,11 @@ export class Models {
   /** by id from props.json or rocks.json */
   item(id: string): Promise<Item | null> {
     let p = this.items.get(id);
-    if (!p) this.items.set(id, (p = this.loadItem(id).catch(() => (this.items.delete(id), null))));
+    if (!p) {
+      this.items.set(id, (p = this.loadItem(id)));
+      // asked for again next time; until then the mountain is not ready, or there would be things in the way that nobody sees
+      p.catch(() => this.items.delete(id));
+    }
     return p;
   }
   private async loadItem(id: string): Promise<Item | null> {

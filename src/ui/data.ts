@@ -66,10 +66,11 @@ export const TIPS = [
 
 export const CREDITS: [string, string][] = [
   ['Game', 'Gravity Feud, 2026'],
-  ['Textures, skies and models', 'Poly Haven and ambientCG, CC0'],
+  ['Textures, skies and models', 'Poly Haven and MakeHuman, CC0'],
   ['Sound', 'CC0 recordings and our own synthesis'],
   ['Lettering', 'Saira, Barlow Condensed and Big Shoulders Stencil, SIL Open Font License'],
   ['3D engine', 'three.js, MIT licence'],
+  ['Licence texts', 'licences.txt at the address of the game'],
 ];
 
 /** The cups: which courses, by their place in the list. */

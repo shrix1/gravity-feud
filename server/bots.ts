@@ -14,13 +14,19 @@ const PAINT: [string, string, string][] = [
   ['#5a6470', '#101214', '#c6f135'],
 ];
 
-export function botLooks(seed: number, n: number): RiderLook[] {
+const kit = ([a, b, c]: [string, string, string]) => ({ primary: a, secondary: b, accent: c, bikeA: a, bikeB: b, helmet: c, rims: c });
+
+/** Colours nobody wears yet, for somebody who has not chosen any. */
+export const spareKit = (worn: string[]): Partial<RiderLook> => {
+  const p = PAINT.find((q) => !worn.includes(q[0]));
+  return p ? kit(p) : {};
+};
+
+/** `worn`: main colours of the people, which computer riders leave alone */
+export function botLooks(seed: number, n: number, worn: string[] = []): RiderLook[] {
   const rnd = mulberry32(seed ^ 0x5bd1e995);
   const pick = <T>(list: T[]) => list.splice(Math.floor(rnd() * list.length), 1)[0];
   const names = [...NAMES];
-  const paint = [...PAINT];
-  return Array.from({ length: n }, () => {
-    const [a, b, c] = pick(paint);
-    return { name: pick(names), number: 10 + Math.floor(rnd() * 90), primary: a, secondary: b, accent: c, bikeA: a, bikeB: b, helmet: c, rims: c, tyres: 1, suspension: 1 };
-  });
+  const paint = PAINT.filter((q) => !worn.includes(q[0]));
+  return Array.from({ length: n }, () => ({ ...kit(pick(paint)), name: pick(names), number: 10 + Math.floor(rnd() * 90), tyres: 1, suspension: 1 }));
 }

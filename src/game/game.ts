@@ -20,7 +20,7 @@ import { RiderView } from '../render/riderview.ts';
 import { View } from '../render/view.ts';
 import { uWet } from '../render/weather.ts';
 import { type BoardEntry, type BoardSubmit, toBase64 } from '../../shared/protocol.ts';
-import { TRACKS } from '../../shared/tracks/index.ts';
+import { markOf, TRACKS } from '../../shared/tracks/index.ts';
 import type { BoardRow, CreateUi, CupState, GameApi, HudFrame, PhotoApi, Profile, RaceReport, Settings, TrackInfo, UiApi } from '../ui/api.ts';
 import { CHALLENGES, news, wording, type Challenge } from './challenges.ts';
 import { Coach } from './coach.ts';
@@ -121,13 +121,25 @@ export class Game implements GameApi {
     return this.saved.profile;
   }
 
+  /** The loading bar goes in a few steps. In between it follows the files that arrive, or it would stand still for ten seconds on a slow line. */
+  private bar: { p: number; label: string; n: number } | null = null;
+  private step(p: number, label: string) {
+    this.bar = { p, label, n: 0 };
+    this.ui.loading(p, label);
+  }
+  private arrived() {
+    // never as far as the next step
+    if (this.bar) this.ui.loading(this.bar.p + 0.17 * (1 - 0.975 ** ++this.bar.n), this.bar.label);
+  }
+
   // ------------------------------------------------------------------ start-up
   /** the graphics device is gone for good */
   onLost: () => void = () => {};
 
   async boot(uiRoot: HTMLElement, createUi: CreateUi, forceWebGL: boolean) {
     this.ui = createUi(uiRoot, this);
-    this.ui.loading(0.01, 'Starting');
+    this.step(0.01, 'Starting');
+    THREE.DefaultLoadingManager.onProgress = () => this.arrived();
     this.gfx = await createGfx(document.createElement('canvas'), forceWebGL);
     void (this.gfx.renderer.backend as unknown as { device?: GPUDevice }).device?.lost.then((i) => {
       if (i.reason === 'destroyed') return;
@@ -165,8 +177,12 @@ export class Game implements GameApi {
       if (document.hidden && this.phase === 'race' && !this.cfg?.online) this.setPaused(true, this.input.lastDevice);
     });
     this.input.onChange(() => this.padCheck());
-    await this.useStage(this.profile.track, this.profile.light, (p, l) => this.ui.loading(p, l));
-    await this.demo();
+    const up = async () => {
+      await this.useStage(this.profile.track, this.profile.light, (p, l) => this.step(p, l));
+      await this.demo();
+    };
+    await up().catch((e: unknown) => this.breathe(e).then(up));
+    this.bar = null;
     this.ui.loading(1, 'Ready');
     this.phase = 'menu';
     this.last = performance.now();
@@ -446,7 +462,7 @@ export class Game implements GameApi {
   async board(track: string): Promise<BoardRow[] | null> {
     await this.sending;
     try {
-      const r = await fetch(`/api/board/${encodeURIComponent(track)}?player=${encodeURIComponent(this.saved.id)}`, { signal: AbortSignal.timeout(6000) });
+      const r = await fetch(`/api/board/${track}-${markOf(track)}?player=${encodeURIComponent(this.saved.id)}`, { signal: AbortSignal.timeout(6000) });
       if (!r.ok) return null;
       const j = (await r.json()) as { list?: BoardEntry[] };
       return (j.list ?? []).map((e) => ({ rank: e.rank, name: e.name, time: e.time / 1000, me: e.me }));
@@ -460,7 +476,7 @@ export class Game implements GameApi {
     if (want === 'off') return null;
     if (want === 'best')
       try {
-        const r = await fetch(`/api/board/${encodeURIComponent(track)}`, { signal: AbortSignal.timeout(4000) });
+        const r = await fetch(`/api/board/${track}-${markOf(track)}`, { signal: AbortSignal.timeout(4000) });
         const top = r.ok ? ((await r.json()) as { list?: BoardEntry[] }).list?.find((e) => e.ghost) : null;
         if (top) {
           const g = await fetch(`/api/ghost/${encodeURIComponent(top.ghost!)}`, { signal: AbortSignal.timeout(6000) });
@@ -485,7 +501,7 @@ export class Game implements GameApi {
       if (z && (isNew || !had || time < had.time)) await saveGhost(z, cfg.track);
       if (!this.settings.shareTimes) return;
       const b: BoardSubmit = { player: this.saved.id, name: run.name, time: Math.round(time * 1000), difficulty: cfg.difficulty, mode: 'trial', floor: Math.round((world.finishS / 38) * 1000), ghost: z ? toBase64(z) : undefined };
-      await fetch(`/api/board/${encodeURIComponent(cfg.track)}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b), signal: AbortSignal.timeout(8000) });
+      await fetch(`/api/board/${cfg.track}-${markOf(cfg.track)}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b), signal: AbortSignal.timeout(8000) });
     })().catch(() => {});
   }
 
@@ -495,12 +511,26 @@ export class Game implements GameApi {
     return run;
   }
 
+  /** A mountain is more than a hundred files. If one gets lost on the way, everything is asked for once more before anybody is sent back. */
+  private breathe(e: unknown): Promise<void> {
+    console.warn('second try', e);
+    return new Promise((r) => setTimeout(r, 1000));
+  }
   private async begin(cfg: RaceConfig, net: RaceStart | null) {
+    // Two versions of a course in one race: everybody would see the others ride through the air and through the ground. The seat is kept
+    // over the reload, and the new page goes straight back into this race
+    if (net && !net.resumed && (await outdated())) await renew();
     try {
-      await this.prepare(cfg, net);
+      await this.prepare(cfg, net).catch(async (e: unknown) => {
+        if (await outdated()) await renew();
+        await this.breathe(e);
+        // left in the meantime
+        if (this.cfg !== cfg) throw e;
+        await this.prepare(cfg, net);
+      });
     } catch (e) {
+      this.bar = null;
       console.error(e);
-      if (await outdated()) await renew();
       throw new Error('The race could not be loaded. Check the connection and try again.', { cause: e });
     }
   }
@@ -520,12 +550,12 @@ export class Game implements GameApi {
     this.showing = null;
     this.overT = 0;
     this.audio.music('off');
-    this.ui.loading(0.03, 'Riding up');
+    this.step(0.03, 'Riding up');
     if (this.stepDown) {
       this.stepDown = false;
       this.relevel();
     }
-    await this.useStage(cfg.track, cfg.light ?? 'day', (p, l) => this.ui.loading(p, l));
+    await this.useStage(cfg.track, cfg.light ?? 'day', (p, l) => this.step(p, l));
     this.dropRace();
     let kinds: ('human' | 'bot' | 'remote')[];
     let looks: RiderLook[];
@@ -584,6 +614,7 @@ export class Game implements GameApi {
     });
     this.tuneCams(race);
     race.cams.forEach((c, i) => (c.mode = this.camMode[i] ?? 'chase'));
+    this.bar = null;
     this.ui.loading(0.92, 'Checking tyre pressure');
     race.update(1 / 120);
     const views = Math.max(1, race.humans().length);

@@ -179,33 +179,40 @@ export class GameAudio {
         this.songs.set(name, file);
         this.graph?.box.add(name, file);
       } catch {
-        // stays silent
+        // stays silent until the next more()
+      }
+    };
+    const missing = new Set(need);
+    const sound = async (name: string) => {
+      try {
+        const data = await this.decode(await get(name));
+        if (name === 'sfx') this.unpack(data);
+        else {
+          this.places.set(name as Place, data);
+          this.startLoops();
+        }
+        missing.delete(name);
+      } catch {
+        // the made-up sounds stay until the next more()
       }
     };
     const menu = song('menu');
-    await Promise.all(
-      need.map(async (name) => {
-        try {
-          const data = await this.decode(await get(name));
-          if (name === 'sfx') this.unpack(data);
-          else {
-            this.places.set(name as Place, data);
-            this.startLoops();
-          }
-        } catch {
-          // the made-up sounds stay
-        }
-        step(name);
-      }),
-    );
+    await Promise.all(need.map((name) => sound(name).then(() => step(name))));
+    let busy = false;
     this.others = async () => {
-      this.others = null;
+      if (busy) return;
+      busy = true;
       await menu;
-      for (const n of ['race_dnb', 'race_punk', 'race_break', 'results'] as const) await song(n);
+      for (const n of missing) await sound(n);
+      for (const n of ['menu', 'race_dnb', 'race_punk', 'race_break', 'results'] as const) if (!this.songs.has(n)) await song(n);
+      busy = false;
     };
   }
   private others: (() => Promise<void>) | null = null;
-  /** The songs of the races, one after the other. Call it once the first picture is up, so that they do not hold it back. */
+  /**
+   * The songs of the races, one after the other, and whatever got lost on the way before. Call it once the first picture is up, so that
+   * they do not hold it back; every race asks again, and nothing happens when everything is there.
+   */
   more() {
     void this.others?.();
   }
@@ -224,6 +231,7 @@ export class GameAudio {
     this.setSpace();
     this.startLoops();
     this.applySong();
+    this.more();
   }
 
   stopRace(): void {

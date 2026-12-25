@@ -10,6 +10,14 @@ export class Loaders {
   readonly gltf: GLTFLoader;
   constructor(gfx: Gfx, base: string) {
     this.ktx2 = new KTX2Loader().setTranscoderPath(`${base}basis/`).detectSupport(gfx.renderer as never);
+    // three.js remembers for ever that its transcoder did not arrive, and with it every other picture fails, however often one tries again
+    const k = this.ktx2 as unknown as { init(): Promise<void>; transcoderPending: Promise<void> | null };
+    const init = k.init.bind(k);
+    k.init = () => {
+      const p = init();
+      p.catch(() => (k.transcoderPending = null));
+      return p;
+    };
     this.gltf = new GLTFLoader().setKTX2Loader(this.ktx2).setMeshoptDecoder(MeshoptDecoder);
   }
   async ground(base: string, biome: string): Promise<GroundLayers> {

@@ -85,5 +85,6 @@ tools/deploy.sh                     # builds, checks the account, deploys to htt
 | `tools/` | asset pipeline, pictures, measurements, deploy |
 | `docs/` | notes on models, sound, network, menus, licences (`ASSETS.md`) |
 
-A new course is one file in `shared/tracks/` plus a picture in `public/ui/tracks/`; then `node tools/bake-speeds.ts <id> 3` measures how fast it is ridden so that the
+A new course is one file in `shared/tracks/`, its line in the list in `shared/tracks/index.ts`, its medal times in `src/game/trackinfo.ts`
+and a picture in `public/ui/tracks/`; then `node tools/bake-speeds.ts <id> 3` measures how fast it is ridden so that the
 landings fit, a three-line test file in `tests/shared/` checks the rules, and `node tools/plan.ts <id> map.png` draws it from above.

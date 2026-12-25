@@ -2,11 +2,13 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { Sim } from '../shared/race.ts';
 import { SPEEDS } from '../shared/tracks/speeds.ts';
-import { trackById } from '../shared/tracks/index.ts';
+import { trackById, TRACKS } from '../shared/tracks/index.ts';
 import { RiderMode } from '../shared/types.ts';
 import { buildWorld } from '../shared/world.ts';
 
 const id = process.argv[2] ?? 'blackpine';
+// trackById() answers an unknown name with the first course, and that one would be measured
+if (!TRACKS.some((t) => t.id === id)) throw new Error(`"${id}" is not in the list in shared/tracks/index.ts`);
 const rounds = Number(process.argv[3] ?? 3);
 const all: typeof SPEEDS = JSON.parse(JSON.stringify(SPEEDS));
 for (let k = 0; k < rounds; k++) {

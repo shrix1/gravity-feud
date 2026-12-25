@@ -273,7 +273,7 @@ export class Dresser {
       this.models.texture(`${p}tyre_surface.png`, false),
       this.models.texture(`${p}bike_chain.png`, true),
     ]);
-    this.rig = await fetch(`${this.base}${p}bike_rig.json`).then((r) => r.json()).catch(() => null);
+    this.rig = await fetch(`${this.base}${p}bike_rig.json`).then((r) => r.json());
     //                 colour     rough metal coat
     const LOOK: Record<(typeof PARTS)[number], [number, number, number, number]> = {
       paint: [0xffffff, 0.34, 0.15, 1],
@@ -387,12 +387,11 @@ export class Dresser {
   async bodyMaterials(meta: { back?: [number, number, number, number] }): Promise<Record<string, THREE.Material>> {
     if (this.body) return this.body;
     const p = 'assets/rider/';
-    const ext = async (n: string) => ((await head(`${this.base}${p}${n}.webp`)) ? `${p}${n}.webp` : `${p}${n}.png`);
     const [base, normal, orm, mask] = await Promise.all([
-      this.models.texture(await ext('rider_base'), true),
-      this.models.texture(await ext('rider_normal'), false),
-      this.models.texture(await ext('rider_orm'), false),
-      this.models.texture(await ext('rider_mask'), false),
+      this.models.texture(`${p}rider_base.webp`, true),
+      this.models.texture(`${p}rider_normal.webp`, false),
+      this.models.texture(`${p}rider_orm.webp`, false),
+      this.models.texture(`${p}rider_mask.webp`, false),
     ]);
     //        main colour: 0 jersey, 1 helmet, 2 second colour, 3 accent; clearcoat; sheen; how fast mud builds up
     const LOOK: Record<(typeof CLOTHES)[number], [number, number, number, number]> = {
@@ -519,13 +518,4 @@ export class Dresser {
     });
   }
 }
-const head = async (u: string) => {
-  try {
-    const r = await fetch(u, { method: 'HEAD' });
-    return r.ok && !(r.headers.get('content-type') ?? '').includes('html');
-  } catch {
-    return false;
-  }
-};
-
 export type LinkageTable = Record<string, unknown>;
