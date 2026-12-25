@@ -441,6 +441,9 @@ nav .btn.on::after { right: .7rem; }
 .results .won { align-self: flex-start; display: flex; align-items: center; gap: 1rem; margin-top: 1rem; padding: .7rem 1.5rem .7rem 1rem; color: var(--ink); background: var(--plate); rotate: -.8deg; animation: slam 180ms 420ms var(--snap) backwards; }
 .results .won i { width: 3.4rem; height: 3.4rem; border-width: .3rem; box-shadow: 0 .2rem .5rem #0005; }
 .results .won b { font: 800 2.4rem/1 'GF Stencil'; text-transform: uppercase; }
+.results .won:has(small) { display: grid; grid-template-columns: auto auto; gap: .2rem 1rem; }
+.results .won:has(small) i { grid-row: span 2; }
+.results .won small { font-size: 1.15rem; }
 .results .goal { align-self: flex-start; margin-top: .8rem; font-size: 1.3rem; font-weight: 700; color: var(--plate); opacity: .8; }
 .results .best.new { background: var(--acid); color: var(--ink); rotate: 1.2deg; animation: slam 180ms 260ms var(--snap) backwards; }
 .results .slip { position: absolute; left: 31rem; right: 4rem; top: 3.4rem; font-size: 1.3rem; animation: print 420ms steps(9) 80ms backwards; }

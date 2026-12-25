@@ -22,18 +22,23 @@ export interface Kit {
   dirt: number;
   /** 0 solid … 1 gone; for whoever gets in the way of the camera */
   clear: number;
+  /** 1: the frame is bare metal in the colour bikeA */
+  metal: number;
 }
+/** bronze, silver, gold: what light does to them, not what they look like on paper */
+const METAL = [0xffffff, 0xc0703a, 0xe4e8ec, 0xffbe3c];
 export const kitOf = (l: RiderLook): Kit => ({
   primary: new THREE.Color(l.primary),
   secondary: new THREE.Color(l.secondary),
   accent: new THREE.Color(l.accent),
-  bikeA: new THREE.Color(l.bikeA),
+  bikeA: new THREE.Color(l.frame ? METAL[l.frame] : l.bikeA),
   bikeB: new THREE.Color(l.bikeB),
   helmet: new THREE.Color(l.helmet),
   rims: new THREE.Color(l.rims ?? l.accent),
   number: l.number,
   dirt: 0.18,
   clear: 0,
+  metal: l.frame ? 1 : 0,
 });
 
 const colour = (k: keyof Kit) => T.uniform(new THREE.Color(1, 1, 1)).onObjectUpdate(({ object }: { object: THREE.Object3D }, self: { value: THREE.Color }) => self.value.copy(((object.userData.kit as Kit | undefined)?.[k] as THREE.Color | undefined) ?? WHITE));
@@ -232,8 +237,10 @@ export class Dresser {
     m.maskNode = links;
     // rain runs over paint, cloth and mud alike
     const damp = uWet.mul(0.48).oneMinus();
-    m.roughnessNode = T.mix(a1.w, T.float(0.94), d).mul(damp).max(0.05);
-    m.metalnessNode = a2.x.mul(d.oneMinus());
+    // where the frame would be painted in its main colour; the second colour and the lettering stay paint
+    const bare = T.select(is('paint'), mk3.g.oneMinus().mul(mk3.b.oneMinus()), T.float(0)).mul(value('metal', 0)).toVar();
+    m.roughnessNode = T.mix(T.mix(a1.w, T.float(0.21), bare), T.float(0.94), d).mul(damp).max(0.05);
+    m.metalnessNode = T.mix(a2.x, T.float(1), bare).mul(d.oneMinus());
     m.aoNode = T.select(is('chain').or(is('plate')), T.float(1), surf.r);
     m.clearcoatNode = a2.y.mul(d.oneMinus());
     m.clearcoatRoughnessNode = T.float(0.08);

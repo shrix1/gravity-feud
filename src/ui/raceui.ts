@@ -7,6 +7,7 @@ import { coursePicture, courseMap } from './course.ts';
 import { askLeave } from './cup.ts';
 import type { Ctx } from './ctx.ts';
 import { TIPS } from './data.ts';
+import { openFrames } from './rewards.ts';
 import { MEDAL, medalFor, clock, h, inkOn, listed, ordinal, raw, thousands } from './dom.ts';
 import { logoSvg } from './logo.ts';
 import { options } from './options.ts';
@@ -170,6 +171,10 @@ export const results = (c: Ctx, r: RaceResult[], cfg: RaceConfig, best: { time: 
   // a medal is announced once, on the day it is won; after that it hangs on the course page
   const medal = best ? medalFor(track?.medals, best.time) : 3;
   const won = best?.isNew && medal < medalFor(track?.medals, best.before) ? h(`div.won.m${medal}`, null, h('i'), h('b', null, `${MEDAL[medal]} medal`)) : null;
+  // and with it, sometimes, something for the bike
+  const had = track && won ? openFrames(game.tracks.map((t) => (t === track ? { ...t, bestTime: best!.before } : t))).length : 0;
+  const prize = track && won ? openFrames(game.tracks).slice(had).at(-1) : undefined;
+  if (won && prize) won.append(h('small', null, `${prize.name} frame for your bike. Put it on under Rider`));
   const next = medal > 0 && medal <= 3 && best && track?.medals ? h('div.goal', null, `${MEDAL[medal - 1]} at ${clock(track.medals[medal - 1]).replace(/\.\d+$/, '')}`) : null;
   const gap = (q: RaceResult) => (!q.time ? 'Not finished' : q.time === lead ? clock(q.time) : `+${(q.time - lead).toFixed(2)}`);
 

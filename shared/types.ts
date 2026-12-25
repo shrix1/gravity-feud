@@ -249,7 +249,11 @@ export interface RiderLook {
   rims: string;
   tyres: TyreId;
   suspension: SuspensionId;
+  /** bare metal instead of paint on the frame, earned with medals; looks only */
+  frame?: FrameId;
 }
+/** 0 paint, 1 bronze, 2 silver, 3 gold */
+export type FrameId = 0 | 1 | 2 | 3;
 /** 0 mud spikes: bite in soft ground, roll slower. 1 all-round. 2 semi-slick: fast, nervous on loose ground. */
 export type TyreId = 0 | 1 | 2;
 /** 0 plush: forgives hard landings, hops less. 1 balanced. 2 firm: pops off lips, punishes flat landings. */

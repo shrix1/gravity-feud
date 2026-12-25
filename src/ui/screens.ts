@@ -2,12 +2,13 @@
 import type { MenuPress } from '../input/input.ts';
 import type { Daylight, DeviceId, Difficulty, LocalPlayer, RaceConfig, RiderLook } from '../../shared/types.ts';
 import type { TrackInfo } from './api.ts';
-import { MAX_RIDERS, SUSPENSION, TYRES } from '../../shared/types.ts';
+import { type FrameId, MAX_RIDERS, SUSPENSION, TYRES } from '../../shared/types.ts';
 import { button, choice, plate, sign, slam, slider, ties, toggle, type Item, type Make, type Row } from './core.ts';
 import { courseMap, coursePicture, courseProfile } from './course.ts';
 import { bestTimes } from './board.ts';
 import { cupSetup } from './cup.ts';
 import type { Ctx, JoinSlot, SetupMode } from './ctx.ts';
+import { nextFrame, openFrames } from './rewards.ts';
 import { CREDITS, DIFFICULTY, DIFFICULTY_NOTE, KITS, PAINT, PARTS, type PaintKey } from './data.ts';
 import { MEDAL, medalFor, clamp, clock, h, inkOn, listed, raw, thousands, wrap } from './dom.ts';
 import { letterEntry } from './entry.ts';
@@ -523,7 +524,13 @@ export const rider = (c: Ctx): Make => () => {
     row.sync();
     return row;
   };
-  pages.bike.push(tune('tyres', 'Tyres', TYRES), tune('suspension', 'Suspension', SUSPENSION));
+  // paint, or the metal that medals have earned
+  const open = openFrames(game.tracks);
+  const next = nextFrame(game.tracks);
+  const frame = choice<number>(s, 'frame', 'Frame finish', open.map((f) => [f.id, f.name]), () => (open.some((f) => f.id === look.frame) ? look.frame! : 0), (v) => ((look.frame = v as FrameId), all()), { ends: true }) as Row;
+  frame.el.classList.add('tune');
+  frame.el.append(h('small.does', null, next ? `${next.frame.name}: for ${next.frame.ask}${next.have ? `. You have ${next.have}` : ''}` : 'You have earned them all'));
+  pages.bike.push(tune('tyres', 'Tyres', TYRES), tune('suspension', 'Suspension', SUSPENSION), frame);
   const shuffle = () => {
     const pick = () => PAINT[Math.floor(Math.random() * PAINT.length)];
     wear(Math.floor(Math.random() * KITS.length));

@@ -4,7 +4,7 @@
  * All times called `t` or `at` inside a race are milliseconds since GO on the server's clock (negative before GO).
  */
 import { clamp, TAU, wrapAngle } from './math.ts';
-import {
+import { type FrameId,
   MAX_RIDERS, RiderMode, SURF_COUNT, Weapon,
   type BikeState, type Difficulty, type GameEvent, type RaceResult, type RiderLook, type Surf,
 } from './types.ts';
@@ -395,6 +395,7 @@ export function cleanLook(v: unknown): RiderLook {
     rims: colour(o.rims, accent),
     tyres: part(o.tyres),
     suspension: part(o.suspension),
+    frame: isInt(o.frame, 0, 3) ? (o.frame as FrameId) : 0,
   };
 }
 
