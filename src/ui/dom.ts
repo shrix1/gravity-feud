@@ -58,3 +58,6 @@ export const medalFor = (goals: readonly number[] | undefined, time: number | un
   const i = goals && time ? goals.findIndex((g) => time <= g) : -1;
   return i < 0 ? 3 : i;
 };
+
+/** the sign of a challenge that is done */
+export const TICK = '<svg class="tk" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.500 22.500 12 12 22.500 1.500 12z"/><path class="tick" d="M6.800 12.300l3.600 3.800 6.900-8"/></svg>';

@@ -7,7 +7,7 @@
 import { isClassic, type InputManager } from '../input/input.ts';
 import type { DeviceId, FlowKind, GameEvent, LocalPlayer, RaceConfig } from '../../shared/types.ts';
 import type { GameApi, HudFrame } from './api.ts';
-import { clock, h, inkOn, ordinal, raw, thousands } from './dom.ts';
+import { clock, h, inkOn, ordinal, raw, thousands, TICK } from './dom.ts';
 import { actionGlyph, padGlyph, stickGlyph, WAKE, weaponIcon, WEAPON_NAMES } from './glyphs.ts';
 
 const DIGIT = Array.from({ length: 11 }, (_, i) => `translateY(${-i}em)`);
@@ -17,6 +17,8 @@ const SCALEY = Array.from({ length: 401 }, (_, i) => `scaleY(${i / 400})`);
 const DROP = Array.from({ length: 401 }, (_, i) => `translateY(${i / 4}%)`);
 const BLANK = 10;
 const calm = () => document.documentElement.classList.contains('calm');
+/** seconds a challenge is shown */
+const DEED = 4;
 
 /** One figure: a strip of 0-9 and a blank behind a slot. */
 class Wheel {
@@ -76,6 +78,8 @@ class View {
   private airT = [new Wheel(), new Wheel()];
   private airName = document.createTextNode('Air');
   private lee = h('div.lee', null, raw(WAKE), 'Slipstream');
+  /** one of the two: in the air there is nobody to sit behind */
+  private nowEl = h('div.now', null, this.lee, this.air);
   private chain = h('div.chn');
   private chainN = document.createTextNode('');
   private chainFill = h('i');
@@ -104,6 +108,10 @@ class View {
   private deed = h('div.deed');
   private deeds: string[] = [];
   private deedUntil = 0;
+  private deedText = '';
+  /** since when nothing else has been said */
+  private quiet = 0;
+  private splitHeld = false;
   private fps = document.createTextNode('');
   private fpsEl = h('div.fps');
   private clockEl: HTMLElement;
@@ -171,7 +179,7 @@ class View {
     this.down.append(h('b', null, 'Down'), h('p', null, 'Mash ', this.downGlyph, ' to get up'), h('div', null, this.downFill));
     this.fpsEl.append(this.fps, h('small', null, 'fps'));
     const tag = many ? h('div.hname', null, h('b', null, player.look.number), h('span', null, player.look.name || `Player ${index + 1}`)) : null;
-    this.el.append(this.bar, h('div.c-tl', null, this.place, tag ?? '', this.deed), h('div.c-tr', null, this.clockEl, this.dlt, trial && best ? h('div.ref', null, h('small', null, 'Best'), clock(best)) : '', this.ptsEl, this.split, this.fpsEl), h('div.c-bl', null, this.toast, this.lad), h('div.c-br', null, this.feed, h('div.now', null, this.lee, this.air), this.spd), this.bal, this.tgt, this.wrong, this.call, this.count, this.tip, this.down, this.fin);
+    this.el.append(this.bar, h('div.c-tl', null, this.place, tag ?? '', this.deed), h('div.c-tr', null, this.clockEl, this.dlt, trial && best ? h('div.ref', null, h('small', null, 'Best'), clock(best)) : '', this.ptsEl, this.split, this.fpsEl), h('div.c-bl', null, this.toast, this.lad), h('div.c-br', null, this.feed, this.nowEl, this.spd), this.bal, this.tgt, this.wrong, this.call, this.count, this.tip, this.down, this.fin);
     for (let i = 0; i < 3; i++) this.speed[i].set(i === 2 ? 0 : BLANK);
     this.time[0].set(BLANK);
     for (let i = 1; i < 5; i++) this.time[i].set(0);
@@ -184,6 +192,7 @@ class View {
     this.tipText = text;
     this.tipDev = dev;
     this.tip.classList.toggle('on', text !== null);
+    this.tip.classList.toggle('wait', (this.tipHeld = text !== null && this.room <= 0));
     if (text === null) return;
     const pad = dev.startsWith('pad:');
     const kind = this.input.kindOf(dev);
@@ -221,7 +230,75 @@ class View {
     this.el.classList.toggle('short', hh < 420);
   }
 
+  /** room for how much more? A hint asks this before it comes. */
+  private room = 2;
+  get busy() {
+    return this.room + +(this.tipText !== null && !this.tipHeld) <= 0;
+  }
+  private tipHeld = false;
+  private nowHeld = false;
+  /**
+   * Besides place, clock and speed (with the chain at its side) two things may show at the same moment, no more. The order is what a
+   * rider needs first: the middle (the start, a fall, balance, who put whom down), what he has just earned, the time at a gate, air and slipstream,
+   * words about blows and pickups, a hint, a challenge. What finds no room waits when it can, and goes without when it is stale by then.
+   */
+  private makeRoom(now: number, dt: number) {
+    const L = this.L;
+    const [old, mid, last] = this.rows;
+    let left = 2;
+    const row = (r: FeedRow) => {
+      if (!r.until) return;
+      if (left > 0) left--;
+      else r.el.classList.remove('on'), (r.until = 0);
+    };
+    if (L.down || L.wrong || L.fin || this.countUntil) left--;
+    if (L.balOn) left--;
+    if (this.callUntil) {
+      if (left > 0) left--;
+      else this.call.classList.remove('on'), (this.callUntil = 0);
+    }
+    row(last);
+    if (this.splitUntil) {
+      const hold = left <= 0;
+      if (hold !== this.splitHeld) this.split.classList.toggle('wait', (this.splitHeld = hold));
+      if (hold) this.splitUntil += dt;
+      else left--;
+    }
+    if (L.airOn || L.lee) {
+      const hold = left <= 0;
+      if (hold !== this.nowHeld) this.nowEl.classList.toggle('wait', (this.nowHeld = hold));
+      if (!hold) left--;
+    }
+    row(mid);
+    row(old);
+    if (this.toastUntil) {
+      if (left > 0) left--;
+      else this.toast.classList.remove('on'), (this.toastUntil = 0);
+    }
+    if (this.tipText !== null) {
+      const hold = left <= 0;
+      if (hold !== this.tipHeld) this.tip.classList.toggle('wait', (this.tipHeld = hold));
+      if (!hold) left--;
+    }
+    const alone = left === 2;
+    if (this.deedUntil) {
+      if (left > 0) left--;
+      else {
+        // too short to be read: once more later
+        if (this.deedUntil - now > DEED - 2) this.deeds.unshift(this.deedText);
+        this.deed.classList.remove('on');
+        this.deedUntil = 0;
+      }
+    }
+    this.room = left;
+    if (!alone) this.quiet = now;
+    // a challenge comes in a calm moment, or beside one other thing when there is no calm for a while
+    if (!this.deedUntil && this.deeds.length && left > 0 && (now - this.quiet > 0.5 || now - this.deedAsked > 9)) this.praise(this.deeds.shift()!);
+  }
+  private deedAsked = 0;
+
   frame(f: HudFrame, now: number) {
+    const dt = Math.min(0.1, Math.max(0, now - this.now));
     this.now = now;
     const L = this.L;
     // ---- place
@@ -326,7 +403,7 @@ class View {
       }
     }
     // (comes a little late and goes a little late, so that it does not flicker behind somebody who weaves)
-    const lee = f.lee > (L.lee ? 0.2 : 0.4) && !f.down && !f.finished;
+    const lee = f.lee > (L.lee ? 0.2 : 0.4) && !ao && !f.down && !f.finished;
     if (lee !== L.lee) {
       this.lee.classList.toggle('on', (L.lee = lee));
       if (lee && !calm()) this.lee.animate(IN_RIGHT, 150);
@@ -412,16 +489,18 @@ class View {
     if (this.splitUntil && now > this.splitUntil) this.split.classList.remove('on'), (this.splitUntil = 0);
     if (this.countUntil && now > this.countUntil) this.count.classList.remove('on'), (this.countUntil = 0);
     if (this.deedUntil && now > this.deedUntil) this.deed.classList.remove('on'), (this.deedUntil = 0);
-    if (!this.deedUntil && this.deeds.length) this.praise(this.deeds.shift()!);
+    this.makeRoom(now, dt);
   }
   /** a challenge is done; two at once are shown one after the other */
   achieved(text: string) {
+    if (!this.deeds.length) this.deedAsked = this.now;
     this.deeds.push(text);
   }
   private praise(text: string) {
-    this.deed.replaceChildren(raw('<svg viewBox="0 0 24 24"><path d="M12 1.500 22.500 12 12 22.500 1.500 12z"/><path class="tick" d="M6.800 12.300l3.600 3.800 6.900-8"/></svg>'), h('span', null, h('small', null, 'Challenge done'), text));
+    this.deedText = text;
+    this.deed.replaceChildren(raw(TICK), h('span', null, h('small', null, 'Challenge done'), text));
     this.deed.classList.add('on');
-    this.deedUntil = this.now + 4.5;
+    this.deedUntil = this.now + DEED;
     if (!calm()) this.deed.animate(IN_LEFT, { duration: 190, easing: 'cubic-bezier(.2,1.4,.4,1)' });
   }
 
@@ -441,6 +520,9 @@ class View {
     const text = top + name;
     if (text === this.callText && this.callUntil) return;
     this.callText = text;
+    // the words about the blow itself have been overtaken
+    this.toast.classList.remove('on');
+    this.toastUntil = 0;
     this.callTop.data = top;
     this.callName.data = name;
     this.call.className = `call on ${cls}`;
@@ -474,11 +556,12 @@ class View {
         return;
       }
       case 'trick':
-        return this.feedRow(e.name, `+${thousands(e.points)}${e.combo > 1 ? `  ×${e.combo}` : ''}`, 'tk');
+        // the chain at the speed says how many times it counts
+        return this.feedRow(e.name, `+${thousands(e.points)}`, 'tk');
       case 'trickFail':
         return this.feedRow('Trick lost', '', 'bad');
       case 'flow':
-        return this.feedRow(e.kind === 'manual' ? `Manual ${e.time.toFixed(1)} s` : FLOWS[e.kind], `+${thousands(e.points)}${e.combo > 1 ? `  ×${e.combo}` : ''}`, 'fl', 1.9);
+        return this.feedRow(e.kind === 'manual' ? `Manual ${e.time.toFixed(1)} s` : FLOWS[e.kind], `+${thousands(e.points)}`, 'fl', 1.9);
       case 'land':
         if (byMe && e.quality === 'perfect' && e.airTime > 0.8) this.feedRow('Perfect landing', '', 'perf', 1.6);
         else if (byMe && e.quality === 'sketchy' && e.airTime > 0.7) this.feedRow('Sketchy', '', 'dim', 1.1);
@@ -497,9 +580,10 @@ class View {
         this.splitTime.data = clock(e.time);
         const ref = this.bestSplits?.[e.index];
         const d = ref ? e.time - ref : 0;
-        this.splitGap.data = ref ? signed(d) : `Split ${e.index}`;
+        this.splitGap.data = ref ? signed(d) : `Gate ${e.index}`;
         this.split.className = `spl on${ref ? (d < 0 ? ' up' : ' dn') : ''}`;
-        this.splitUntil = this.now + 3.2;
+        this.splitHeld = false;
+        this.splitUntil = this.now + 2.6;
         if (!calm()) this.split.animate(PRINT, 180);
         return;
       }
@@ -574,6 +658,10 @@ export class Hud {
   }
   hint(i: number, text: string | null) {
     this.views[i]?.hint(text);
+  }
+  /** there is no room for a hint now */
+  busy(i: number) {
+    return this.views[i]?.busy ?? false;
   }
   achieved(i: number, text: string) {
     this.views[i]?.achieved(text);

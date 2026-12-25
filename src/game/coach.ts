@@ -17,9 +17,11 @@ const TEXT: Record<LessonId, string> = {
   brake: 'Tight corner: {brake} to brake',
   flip: 'Big air: {flip} for a backflip',
   reset: '{respawn} puts you back on the trail',
-  draft: 'Less wind right behind others. Then swing out and pass',
+  draft: 'Slipstream: less wind behind others. Swing out and pass',
 };
 const ENOUGH = 2;
+/** how often one race may repeat itself; behind somebody one is all the time */
+const OFTEN: Partial<Record<LessonId, number>> = { draft: 2 };
 
 export class Coach {
   private now: LessonId | null = null;
@@ -46,8 +48,8 @@ export class Coach {
     this.done[l] = (this.done[l] ?? 0) + 1;
   }
 
-  /** `racing`: after GO. Returns the hint to show now, or null. */
-  step(dt: number, racing: boolean, r: Rider, others: Rider[], w: World, fighting: boolean): string | null {
+  /** `racing`: after GO. `busy`: enough is moving on the instruments. Returns the hint to show now, or null. */
+  step(dt: number, racing: boolean, r: Rider, others: Rider[], w: World, fighting: boolean, busy = false): string | null {
     const s = r.s;
     const i = r.in;
     const air = s.mode === RiderMode.AIR;
@@ -74,7 +76,7 @@ export class Coach {
     this.wasAir = air;
     this.idle = racing && i.throttle < 0.2 && s.speed < 2.5 && s.mode === RiderMode.RIDE ? this.idle + dt : 0;
 
-    const want = this.pick(racing, r, others, w, fighting, air);
+    const want = busy ? null : this.pick(racing, r, others, w, fighting, air);
     this.since += dt;
     this.rest = Math.max(0, this.rest - dt);
     if (this.now) {
@@ -84,7 +86,7 @@ export class Coach {
         this.now = null;
         this.rest = 1.6;
       }
-    } else if (want && (this.rest <= 0 || want === 'pedal' || want === 'trick') && (this.shown[want] ?? 0) < 6) {
+    } else if (want && (this.rest <= 0 || want === 'pedal' || want === 'trick') && (this.shown[want] ?? 0) < (OFTEN[want] ?? 6)) {
       this.now = want;
       this.since = 0;
       this.shown[want] = (this.shown[want] ?? 0) + 1;

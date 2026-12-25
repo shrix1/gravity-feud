@@ -164,9 +164,11 @@ export const createUi: CreateUi = (root, game) => {
     },
     hud: (i, f) => hud.frame(i, f),
     hint: (i, t) => hud.hint(i, t),
+    busy: (i) => hud.busy(i),
     achieved(i, t) {
       if (racing && hud.on) hud.achieved(i, t);
-      else s.notice(`Challenge done: ${t}`);
+      // the page with the results names them itself
+      else if (s.top?.name !== 'results' || !game.report?.done.includes(t)) s.notice(`Challenge done: ${t}`);
       game.sound('start');
     },
     event: (i, e, byMe, other) => hud.event(i, e, byMe, other),

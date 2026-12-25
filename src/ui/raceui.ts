@@ -8,7 +8,7 @@ import { askLeave } from './cup.ts';
 import type { Ctx } from './ctx.ts';
 import { TIPS } from './data.ts';
 import { openFrames } from './rewards.ts';
-import { MEDAL, medalFor, clock, h, inkOn, listed, ordinal, raw, thousands } from './dom.ts';
+import { MEDAL, TICK, medalFor, clock, h, inkOn, listed, ordinal, raw, thousands } from './dom.ts';
 import { logoSvg } from './logo.ts';
 import { options } from './options.ts';
 import { photo, photoPrompt } from './photo.ts';
@@ -104,7 +104,7 @@ export const pause = (c: Ctx, cfg: RaceConfig, by: DeviceId | undefined, done: (
     items,
     back: resume,
     devices: say,
-    prompts: () => [{ key: 'ok', label: 'Choose' }, ...(cfg.online ? [] : [photoPrompt(shoot)]), { key: 'start', label: 'Back to the race', run: resume, padOnly: true }, { key: 'back', label: 'Back to the race' }],
+    prompts: () => [{ key: 'ok', label: 'Choose' }, ...(cfg.online ? [] : [photoPrompt(shoot)]), { key: 'start', label: '', run: resume, padOnly: true }, { key: 'back', label: 'Back to the race' }],
   };
 };
 
@@ -181,6 +181,9 @@ export const results = (c: Ctx, r: RaceResult[], cfg: RaceConfig, best: { time: 
   const had = track && won ? openFrames(game.tracks.map((t) => (t === track ? { ...t, bestTime: best!.before } : t))).length : 0;
   const prize = track && won ? openFrames(game.tracks).slice(had).at(-1) : undefined;
   if (won && prize) won.append(h('small', null, `${prize.name} frame for your bike. Put it on under Rider`));
+  // the sign on the instruments is gone in a moment, or never came because too much was going on
+  const told = game.report;
+  const did = told?.done.length ? h('div.did', null, raw(TICK), h('span', null, h('small', null, told.done.length > 1 ? `${told.done.length} challenges done` : 'Challenge done'), told.done.length > 2 ? 'Your race and the board name them' : told.done.join('. '))) : null;
   const next = medal > 0 && medal <= 3 && best && track?.medals ? h('div.goal', null, `${MEDAL[medal - 1]} at ${clock(track.medals[medal - 1]).replace(/\.\d+$/, '')}`) : null;
   const gap = (q: RaceResult) => (!q.time ? 'Not finished' : q.time === lead ? clock(q.time) : `+${(q.time - lead).toFixed(2)}`);
 
@@ -200,19 +203,18 @@ export const results = (c: Ctx, r: RaceResult[], cfg: RaceConfig, best: { time: 
   public10?.load(cfg.track, track?.name ?? '');
   const figures =
     trial && me
-      ? h('div.slip.figures', null, h('div.cap', null, h('h2', null, 'This run')), h('dl', null, ...([['Points', thousands(me.score)], ['Best trick', me.bestTrick || 'None'], ['Biggest air', `${me.biggestAir.toFixed(1)} s`], ['Top speed', `${spd(me.topSpeed)} ${mph ? 'mph' : 'km/h'}`], ['Crashes', String(me.crashes)]] as [string, string][]).flatMap(([k, v]) => [h('dt', null, k), h('dd', null, v)])))
+      ? h('div.slip.figures', null, h('div.cap', null, h('h2', null, 'This run')), h('dl', null, ...([['Points', thousands(me.score)], ['Best trick', me.bestTrick || 'None'], ['Biggest air', `${me.biggestAir.toFixed(1)} s`], ['Top speed', `${spd(me.topSpeed)} ${mph ? 'mph' : 'km/h'}`], ['Falls', String(me.crashes)]] as [string, string][]).flatMap(([k, v]) => [h('dt', null, k), h('dd', null, v)])))
       : null;
 
   const act = (id: string, label: string, what: 'again' | 'course' | 'menu' | 'room' | 'standings', cls = 'line') => button(id, label, () => (game.sound(what === 'again' ? 'start' : 'ok'), done(what)), cls);
   const leave = () => (game.sound('ok'), s.push(askLeave(c, () => done('menu')), true));
   const items: Item[] = cup ? [act('standings', cup.over ? 'Final standings' : 'Cup standings', 'standings', 'big'), ...(cup.over ? [] : [button('leave', 'Leave cup', leave, 'line')])] : cfg.online ? [act('room', 'Back to the room', 'room', 'big'), act('menu', 'Leave', 'menu')] : [act('again', trial ? 'Go again' : 'Race again', 'again', 'big'), act('course', 'Change course', 'course'), act('menu', 'Main menu', 'menu')];
-  const told = game.report;
   const tell = () => (game.sound('ok'), s.push(report(c, cfg, told!)));
   if (game.canWatch) items.splice(1, 0, button('watch', 'Replay', () => (game.sound('ok'), s.push(replay(c))), 'line'));
   if (told) items.splice(1, 0, button('report', trial ? 'Your run' : 'Your race', tell, 'line'));
   return {
     name: 'results',
-    el: h('section.results' + (trial ? '.timed' : ''), null, h('div.left', null, sign(cup ? `Race ${cup.round} of ${cup.rounds}` : 'Finish'), boards, line, won, next), ...(trial ? [figures, public10!.el] : [table]), h('div.acts', null, ...items.map((i) => i.el))),
+    el: h('section.results' + (trial ? '.timed' : ''), null, h('div.left', null, sign(cup ? `Race ${cup.round} of ${cup.rounds}` : 'Finish'), boards, line, won, next, did), ...(trial ? [figures, public10!.el] : [table]), h('div.acts', null, ...items.map((i) => i.el))),
     items,
     // after the last cup race the replay is the last item, and there is nothing to leave
     back: () => (cup?.over ? items[0] : items.at(-1)!).ok!({ device: 'kb1', mouse: false }),

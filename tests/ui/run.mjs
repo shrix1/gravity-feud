@@ -97,7 +97,7 @@ const walk = (kind) => async () => {
   // options: all pages, rebinding, conflicts
   await d.to('options');
   await d.press('ok');
-  for (const p of ['picture', 'sound', 'trial', 'controls', 'ride']) {
+  for (const p of ['picture', 'instruments', 'sound', 'trial', 'controls', 'ride']) {
     assert(await page.evaluate((p) => !!document.querySelector(`.page.${p}`), p), `${kind}: options page ${p} missing`);
     if (p === 'ride') await d.glyphs();
     if (p === 'controls') {
@@ -859,7 +859,7 @@ const fits = (size) => async () => {
     await look('title' + tag, long);
     await k('Enter');
     await look('menu' + tag, long);
-    const open = { race: [], split: ['Enter', 'Space'], online: [], trial: ['e', 'e'], rider: ['e', 'ArrowUp', 'ArrowUp', 'd'], options: ['e', 'e', 'e', 'e'], credits: [], cup: [], challenges: [] };
+    const open = { race: [], split: ['Enter', 'Space'], online: [], trial: ['e', 'e'], rider: ['e', 'ArrowUp', 'ArrowUp', 'd'], options: ['e', 'e', 'e', 'e', 'e'], credits: [], cup: [], challenges: [] };
     for (const id in open) {
       await page.evaluate((id) => { const i = document.querySelector(`[data-i=${id}]`); i.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 })); }, id);
       await look(id + tag, long);
@@ -873,7 +873,7 @@ const fits = (size) => async () => {
     }
     // the pad drawing in every shape and layout
     await page.evaluate(() => document.querySelector('[data-i=options]').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 })));
-    await page.evaluate(() => [...document.querySelectorAll('.tab')][3].click());
+    await page.evaluate(() => [...document.querySelectorAll('.tab')][4].click());
     for (let i = 0; i < 6; i++) {
       await look(`controls ${i}` + tag, long);
       await k('ArrowRight');
@@ -1012,6 +1012,65 @@ const fits = (size) => async () => {
 };
 
 // ------------------------------------------------------------------ cost
+// whatever happens at the same moment: besides place, clock and speed never more than two things on the instruments, and nothing is lost
+const twoAtOnce = async () => {
+  for (const [n, size] of [[1, [1280, 720]], [4, [1440, 900]]]) {
+    const page = await app.open('', size);
+    await page.evaluate((n) => { const d = window.dev; d.startHud(d.cfg(n)); d.over = {}; }, n);
+    const r = await page.evaluate((n) => new Promise((done) => {
+      const d = window.dev;
+      const vps = [...document.querySelectorAll('.vp')];
+      const seen = { most: 0, which: '', deed: false, hint: 0 };
+      const showing = (v) => ['.down', '.wrong', '.call', '.cnt', '.bal', '.fin', '.toast', '.spl', '.lee', '.air', '.fr', '.hint', '.deed'].flatMap((q) => [...v.querySelectorAll(q)].filter((e) => { const c = getComputedStyle(e); return c.visibility === 'visible' && c.display !== 'none'; }).map(() => q));
+      // the same dice every time
+      let dice = 7;
+      const roll = () => (dice = (dice * 16807) % 2147483647) / 2147483647;
+      const who = { a: 'Oskar Lindqvist', b: 'Tamsin Vale' };
+      const t0 = performance.now();
+      let next = 0;
+      for (let v = 0; v < n; v++) d.ui.achieved(v, 'Win without a fall');
+      const look = () => {
+        // what the last picture showed: by now the instruments have dealt with everything from the round before
+        for (const v of vps) {
+          const on = showing(v);
+          if (on.length > seen.most) (seen.most = on.length), (seen.which = on.join(' '));
+          if (on.includes('.deed')) seen.deed = true;
+          if (on.includes('.hint')) seen.hint++;
+        }
+        const t = (performance.now() - t0) / 1000;
+        const calm = t > 9;
+        if (t > next && !calm) {
+          next = t + 0.12;
+          Object.assign(d.over, { airTime: roll() < 0.4 ? 1.2 : 0, lee: roll() < 0.6 ? 1 : 0, manual: 0, chain: 1 + Math.floor(roll() * 4), chainLeft: 0.8, balance: roll() < 0.15 ? 0.2 : 1 });
+          const v = Math.floor(roll() * n);
+          const e = [
+            [{ t: 'trick', id: 0, name: 'Superman', points: 1350, combo: 2 }, true],
+            [{ t: 'flow', id: 0, kind: 'sling', points: 170, combo: 2, time: 0 }, true],
+            [{ t: 'land', id: 0, quality: 'perfect', airTime: 1.4 }, true],
+            [{ t: 'hit', id: 1, by: 0, weapon: 3, down: false }, true, who.a],
+            [{ t: 'hit', id: 1, by: 0, weapon: 3, down: true }, true, who.b],
+            [{ t: 'hit', id: 0, by: 1, weapon: 1, down: false }, false, who.b],
+            [{ t: 'checkpoint', id: 0, index: 2, time: 87.93 }, true],
+            [{ t: 'pickup', id: 0, kind: 'rush' }, true],
+          ][Math.floor(roll() * 8)];
+          d.ui.event(v, ...e);
+          // as the coach does it: only when there is room
+          d.ui.hint(v, roll() < 0.5 && !d.ui.busy(v) ? 'Tight corner: {brake} to brake' : null);
+        }
+        if (calm) {
+          Object.assign(d.over, { airTime: 0, lee: 0, manual: 0, chain: 0, balance: 1 });
+          for (let v = 0; v < n; v++) d.ui.hint(v, t > 13.4 && !d.ui.busy(v) ? 'Tight corner: {brake} to brake' : null);
+        }
+        t < 14.5 ? requestAnimationFrame(look) : done(seen);
+      };
+      requestAnimationFrame(look);
+    }), n);
+    assert(r.most === 2, `${n} players: ${r.most} things at once: ${r.which}`);
+    assert(r.deed, `${n} players: the challenge is told in the end`);
+    assert(r.hint > 0, `${n} players: a hint comes when it is calm`);
+    await page.close();
+  }
+};
 const cost = async () => {
   const page = await app.open('', [1512, 982]);
   const cdp = await page.context().newCDPSession(page);
@@ -1037,7 +1096,7 @@ const cost = async () => {
   }
 };
 
-const tests = { 'xbox pad only': walk('xbox'), 'ps4 pad only': walk('ps4'), 'keyboard only': walk('keyboard'), 'cup, xbox pad': cup('xbox'), 'cup, ps4 pad': cup('ps4'), 'cup, keyboard': cup('keyboard'), 'extras, xbox pad': extras('xbox'), 'extras, ps4 pad': extras('ps4'), 'extras, keyboard': extras('keyboard'), 'extras by mouse': photoByMouse, 'times, ghost, cup for four': timesAndGhost, 'four devices': four, 'links, mouse, devices': odds, 'courses, bike by mouse': courses, 'fits 1280x720': fits([1280, 720]), 'fits 1512x982': fits([1512, 982]), 'fits 1920x1080': fits([1920, 1080]), 'fits a phone 844x390': fits([844, 390]), 'fits half a window 820x720': fits([820, 720]) };
+const tests = { 'two at once': twoAtOnce, 'xbox pad only': walk('xbox'), 'ps4 pad only': walk('ps4'), 'keyboard only': walk('keyboard'), 'cup, xbox pad': cup('xbox'), 'cup, ps4 pad': cup('ps4'), 'cup, keyboard': cup('keyboard'), 'extras, xbox pad': extras('xbox'), 'extras, ps4 pad': extras('ps4'), 'extras, keyboard': extras('keyboard'), 'extras by mouse': photoByMouse, 'times, ghost, cup for four': timesAndGhost, 'four devices': four, 'links, mouse, devices': odds, 'courses, bike by mouse': courses, 'fits 1280x720': fits([1280, 720]), 'fits 1512x982': fits([1512, 982]), 'fits 1920x1080': fits([1920, 1080]), 'fits a phone 844x390': fits([844, 390]), 'fits half a window 820x720': fits([820, 720]) };
 const only = process.argv[2];
 const t0 = Date.now();
 let failed = 0;

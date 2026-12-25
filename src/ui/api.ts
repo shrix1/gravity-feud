@@ -303,6 +303,8 @@ export interface UiApi {
   opening(o: { name: string; place: string; light: Daylight; lengthM: number; dropM: number; biome: string } | null): void;
   /** a short hint for a new rider, or null; {hop}, {steer}, {trick} and the like stand for this player's buttons */
   hint(viewport: number, text: string | null): void;
+  /** two things are moving on the instruments already: a hint has to wait */
+  busy(viewport: number): boolean;
   pause(on: boolean, by?: DeviceId): void;
   results(r: RaceResult[], cfg: RaceConfig, best: { time: number; isNew: boolean; /** the best time here before this race */ before?: number } | null): void;
   /** network trouble, controller unplugged, ... */

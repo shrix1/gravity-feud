@@ -79,7 +79,8 @@ try {
     assist: () => g(() => window.__game.race.sim.riders[window.__game.race.humans()[0]].assist),
   };
   const pages = {
-    Picture: ['quality', 'scale', 'fov', 'camera', 'blur', 'shake', 'drops', 'hud', 'hudsize', 'units', 'fps', 'calm'],
+    Picture: ['quality', 'scale', 'fov', 'camera', 'shake', 'blur', 'drops', 'calm'],
+    Instruments: ['hud', 'hudsize', 'units', 'fps'],
     Sound: ['master', 'sfx', 'music', 'ambience'],
     'Time trial': ['ghost', 'share'],
     Controls: ['preset', 'dead', 'sens', 'invert', 'assist', 'rumble'],
@@ -153,8 +154,8 @@ try {
       ['Picture', 'blur', 'low', 'high'],
       ['Picture', 'shake', 'low', 'high'],
       ['Picture', 'scale', 'low', 'high'],
-      ['Picture', 'camera', 'Close', 'Far'], ['Picture', 'drops', 'Off', 'On'], ['Picture', 'hud', 'None', 'All'], ['Picture', 'hudsize', 'low', 'high'], ['Picture', 'units', 'mph', 'km/h'],
-      ['Picture', 'fps', 'Off', 'On'],
+      ['Picture', 'camera', 'Close', 'Far'], ['Picture', 'drops', 'Off', 'On'], 
+      ['Instruments', 'hud', 'None', 'All'], ['Instruments', 'hudsize', 'low', 'high'], ['Instruments', 'units', 'mph', 'km/h'], ['Instruments', 'fps', 'Off', 'On'],
       ['Sound', 'master', 'low', 'high'],
       ['Sound', 'sfx', 'low', 'high'],
       ['Sound', 'music', 'low', 'high'],

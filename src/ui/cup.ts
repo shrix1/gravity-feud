@@ -130,7 +130,7 @@ function standingsTable(cup: CupState, moving: boolean): HTMLElement {
       el.animate([{ transform: `translateY(${from * 100}%)` }, { transform: `translateY(${from * 100}%)`, offset: 0.4 }, { transform: 'none' }], { duration: 760, easing: 'cubic-bezier(.3,.9,.3,1)', fill: 'backwards' });
     return el;
   });
-  return h('div.slip.cuptable', null, h('div.cap', null, h('h2', null, cup.over ? 'Final table' : 'Standings'), h('span', null, `After race ${cup.round} of ${cup.rounds}`)), h('div.srow.hd', null, h('b'), h('i'), h('i'), h('span', null, 'Rider'), h('em', null, 'This race'), h('strong', null, 'Total')), ...rows);
+  return h('div.slip.cuptable', null, h('div.cap', null, h('h2', null, cup.over ? 'Final standings' : 'Standings'), h('span', null, `After race ${cup.round} of ${cup.rounds}`)), h('div.srow.hd', null, h('b'), h('i'), h('i'), h('span', null, 'Rider'), h('em', null, 'This race'), h('strong', null, 'Total')), ...rows);
 }
 
 export const standings = (c: Ctx, cup: CupState, done: (what: 'next' | 'menu') => void): Make => () => {

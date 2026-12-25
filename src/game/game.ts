@@ -1379,7 +1379,7 @@ export class Game implements GameApi {
         }
       }
       this.ui.hud(k, f);
-      if (this.phase === 'race' && r.sim.phase !== 'grid') this.ui.hint(k, this.coaches[k]?.step(this.paused ? 0 : this.lastDt, r.sim.phase === 'race', rd, r.sim.riders, this.stage!.world, this.cfg!.fighting) ?? null);
+      if (this.phase === 'race' && r.sim.phase !== 'grid') this.ui.hint(k, this.coaches[k]?.step(this.paused ? 0 : this.lastDt, r.sim.phase === 'race', rd, r.sim.riders, this.stage!.world, this.cfg!.fighting, this.ui.busy(k)) ?? null);
       f.time = Math.max(0, r.sim.time);
     });
   }

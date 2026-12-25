@@ -385,7 +385,8 @@ export class Shell {
       const el = h('div.pr', { 'data-p': p.key });
       if (p.key === 'tabs') el.append(raw(menuGlyph(kind, 'tabL')), raw(menuGlyph(kind, 'tabR')));
       else el.innerHTML = menuGlyph(kind, p.key, 'kb2');
-      el.append(h('span', null, p.label));
+      // two buttons for the same thing stand side by side and share the words
+      if (p.label) el.append(h('span', null, p.label));
       const run = p.run ?? (p.key === 'back' ? () => this.goBack() : null);
       if (run) {
         el.classList.add('go');

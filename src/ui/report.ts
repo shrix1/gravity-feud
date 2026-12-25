@@ -88,7 +88,7 @@ export const report = (c: Ctx, cfg: RaceConfig, r: RaceReport): Make => () => {
     'div.tiles',
     null,
     tile('Top speed', spd(me.topSpeed), unit),
-    tile('Longest flight', flight(me), me.flight ? `${Math.round(me.flight.metres)} m` : null),
+    tile('Biggest air', flight(me), me.flight ? `${Math.round(me.flight.metres)} m` : null),
     h('div.tl.trick', null, h('span', null, 'Best trick'), h('b' + (parts(me).join('').length > 26 ? '.long' : ''), null, me.trick?.name ?? 'None', me.trick ? h('small', null, `${thousands(me.trick.points)} points`) : null)),
     ...(cfg.fighting && !alone ? [tile('Hits given', me.given), tile('Hits taken', me.taken), tile('Knock-downs', me.downs)] : []),
     tile('Falls', me.falls),

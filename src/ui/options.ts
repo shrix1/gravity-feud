@@ -1,4 +1,4 @@
-/** Options in five pages: picture, sound, time trial, controls, how to ride. And the page where buttons are changed. */
+/** Options in six pages: picture, instruments, sound, time trial, controls, how to ride. And the page where buttons are changed. */
 import { ACTIONS, isClassic, KEY_PRESETS, type Action, type KeyMap, type PadKind } from '../input/input.ts';
 import type { GraphicsSettings } from './api.ts';
 import { button, choice, sign, slider, toggle, type Item, type Make, type Row, type Shell } from './core.ts';
@@ -9,7 +9,7 @@ import { actionGlyph, keyGlyph, padGlyph, stickGlyph, WAKE, weaponIcon, WEAPON_N
 import { keyDrawing, padDrawing } from './padart.ts';
 import { ghostRow } from './screens.ts';
 
-const PAGES = ['Picture', 'Sound', 'Time trial', 'Controls', 'How to ride'] as const;
+const PAGES = ['Picture', 'Instruments', 'Sound', 'Time trial', 'Controls', 'How to ride'] as const;
 const RIDE = PAGES.length - 1;
 const pct = (v: number) => `${Math.round(v * 100)}%`;
 let lastPage = 0;
@@ -35,12 +35,13 @@ export const options = (c: Ctx, page?: number): Make => () => {
   const fill = () => {
     tabs.forEach((t, i) => t.classList.toggle('on', i === at));
     refresh = null;
-    const cls = ['picture', 'sound', 'trial', 'controls', 'ride'][at];
+    const cls = ['picture', 'instruments', 'sound', 'trial', 'controls', 'ride'][at];
     body.className = `page ${cls}`;
     if (at === 0) items = picture();
-    else if (at === 1) items = sound();
-    else if (at === 2) items = rowsIn([ghostRow(c), toggle(s, 'share', 'Share my best times', () => set.shareTimes, (v) => ((set.shareTimes = v), c.save()), 'Your best times and your rider name go on the public list.')]);
-    else if (at === 3) items = controls();
+    else if (at === 1) items = instruments();
+    else if (at === 2) items = sound();
+    else if (at === 3) items = rowsIn([ghostRow(c), toggle(s, 'share', 'Share my best times', () => set.shareTimes, (v) => ((set.shareTimes = v), c.save()), 'Your best times and your rider name go on the public list.')]);
+    else if (at === 4) items = controls();
     else items = ride();
   };
   const rowsIn = (rows: Item[], ...rest: Node[]) => {
@@ -58,13 +59,9 @@ export const options = (c: Ctx, page?: number): Make => () => {
       slider(s, 'scale', 'Resolution', { min: 0.5, max: 1.5, step: 0.05, show: pct }, () => g.scale, put('scale'), 'Lower is faster, higher is sharper'),
       slider(s, 'fov', 'Field of view', { min: 60, max: 100, step: 1, show: (v) => `${v}°` }, () => g.fov, put('fov')),
       choice(s, 'camera', 'Camera distance', [['close', 'Close'], ['normal', 'Normal'], ['far', 'Far']], () => g.camera, put('camera'), { ends: true }),
-      slider(s, 'blur', 'Motion blur', { min: 0, max: 1, step: 0.1, show: off }, () => g.motionBlur, put('motionBlur'), 'Only what rushes past gets soft, you stay sharp', () => (g.quality === 'low' || (g.quality === 'auto' && !game.blurs) ? 'Not at Low' : null)),
       slider(s, 'shake', 'Camera shake', { min: 0, max: 1, step: 0.1, show: off }, () => g.shake, put('shake')),
+      slider(s, 'blur', 'Motion blur', { min: 0, max: 1, step: 0.1, show: off }, () => g.motionBlur, put('motionBlur'), 'Only what rushes past gets soft, you stay sharp', () => (g.quality === 'low' || (g.quality === 'auto' && !game.blurs) ? 'Not at Low' : null)),
       toggle(s, 'drops', 'Drops on the lens', () => g.drops, put('drops'), 'Water and mud, gone after a moment'),
-      choice(s, 'hud', 'Instruments', [['all', 'All'], ['few', 'Only the main ones'], ['none', 'None']], () => g.hud, put('hud'), { ends: true, note: 'The main ones are place, clock and speed' }),
-      slider(s, 'hudsize', 'Size of the instruments', { min: 0.8, max: 1.3, step: 0.05, show: pct }, () => g.hudSize, put('hudSize')),
-      choice(s, 'units', 'Speed in', [['kmh', 'km/h'], ['mph', 'mph']], () => g.units, put('units')),
-      toggle(s, 'fps', 'Frame counter', () => g.showFps, put('showFps')),
       toggle(s, 'calm', 'Less motion', () => set.reducedMotion, (v) => {
         set.reducedMotion = v;
         // it turns the rows above, so that they always tell the truth and can still be changed
@@ -76,6 +73,17 @@ export const options = (c: Ctx, page?: number): Make => () => {
       }, 'No blur, hardly any shake, calm menus'),
     ];
     return rowsIn(rows);
+  };
+  /** what stands on the glass while riding */
+  const instruments = (): Item[] => {
+    const g = set.graphics;
+    const put = <K extends keyof GraphicsSettings>(k: K) => (v: GraphicsSettings[K]) => ((g[k] = v), c.save());
+    return rowsIn([
+      choice(s, 'hud', 'Show', [['all', 'All'], ['few', 'Only the main ones'], ['none', 'None']], () => g.hud, put('hud'), { ends: true, note: 'The main ones are place, clock and speed' }),
+      slider(s, 'hudsize', 'Size', { min: 0.8, max: 1.3, step: 0.05, show: pct }, () => g.hudSize, put('hudSize')),
+      choice(s, 'units', 'Speed in', [['kmh', 'km/h'], ['mph', 'mph']], () => g.units, put('units')),
+      toggle(s, 'fps', 'Frame counter', () => g.showFps, put('showFps'), 'Pictures a second, under the clock'),
+    ]);
   };
   const sound = (): Item[] => {
     const a = set.audio;
