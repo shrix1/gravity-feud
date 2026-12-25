@@ -275,6 +275,23 @@ export class Terrain {
             const pz = (v: N) => T.vec2(v.x, v.y.negate()).mul(s);
             c.assign(layer(A, l, px).mul(b.x).add(layer(A, l, py).mul(b.y)).add(layer(A, l, pz).mul(b.z)));
             n.assign(layer(Nn, l, px).mul(b.x).add(layer(Nn, l, py).mul(b.y)).add(layer(Nn, l, pz).mul(b.z)));
+            // Stretched like that, a wall one rides along is only blotches: up close the same photo lends it its grain once more, three
+            // times finer, from the one side the wall faces most
+            const close = falloff(10, 38, dist).toVar();
+            T.If(close.greaterThan(0.01), () => {
+              const top = T.step(b.x.max(b.z), b.y).toVar();
+              const east = T.step(b.z, b.x).toVar();
+              const fine = (v: N) => T.mix(T.mix(T.vec2(v.x, v.y.negate()), T.vec2(v.z, v.y.negate()), east), v.xz, top).mul(1.3 / info[l].tile);
+              const at = fine(p).toVar();
+              const gx = fine(dx).toVar();
+              const gy = fine(dy).toVar();
+              const mean = info[l].mean.reduce((q, v, i) => q + (v / 255) ** 2.2 * [0.3, 0.59, 0.11][i], 0);
+              const g = T.texture(A, at).depth(T.int(l)).grad(gx, gy);
+              const grain = g.rgb.dot(T.vec3(0.3, 0.59, 0.11)).div(mean).clamp(0.35, 1.8);
+              c.assign(T.vec4(c.rgb.mul(T.mix(T.float(1), grain, close.mul(0.75))), c.a));
+              const lean = T.texture(Nn, at).depth(T.int(l)).grad(gx, gy).xy.sub(0.5);
+              n.assign(T.vec4(n.xy.add(lean.mul(close).mul(0.9)), n.zw));
+            });
           } else {
             const f = (v: N) => v.xz.mul(s);
             c.assign(layer(A, l, f));
