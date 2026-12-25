@@ -562,6 +562,9 @@ export class Terrain {
     renderer.setRenderTarget(rt);
     renderer.render(scene, cam);
     renderer.setRenderTarget(before);
+    // three.js remembers everything it has drawn until it is told to forget
+    mesh.dispose();
+    g.dispose();
     m.dispose();
   }
 

@@ -27,10 +27,10 @@ const what = {
     const pairs = [[3, 6], [4, 7], [5, 8]].map(([a, b]) => [rows[a], rows[b]]);
     console.log(rows.map((r, i) => `     ${i + 1}: ${say(r)}`).join('\n'));
     const n = report('leaks', [
-      ['heap does not grow', pairs.every(([a, b]) => b.heap < a.heap * 1.12 + 6), pairs.map(([a, b]) => `${a.heap.toFixed(0)}->${b.heap.toFixed(0)}`).join(' ')],
-      ['graphics memory does not grow', pairs.every(([a, b]) => b.total <= a.total * 1.04 + 4), pairs.map(([a, b]) => `${a.total.toFixed(0)}->${b.total.toFixed(0)}`).join(' ')],
-      ['geometries do not pile up', pairs.every(([a, b]) => b.geo <= a.geo + 4), pairs.map(([a, b]) => `${a.geo}->${b.geo}`).join(' ')],
-      ['textures do not pile up', pairs.every(([a, b]) => b.tex <= a.tex + 4), pairs.map(([a, b]) => `${a.tex}->${b.tex}`).join(' ')],
+      ['heap does not grow', pairs.every(([a, b]) => b.heap < a.heap * 1.03 + 6), pairs.map(([a, b]) => `${a.heap.toFixed(0)}->${b.heap.toFixed(0)}`).join(' ')],
+      ['graphics memory does not grow', pairs.every(([a, b]) => b.total <= a.total * 1.01 + 3), pairs.map(([a, b]) => `${a.total.toFixed(0)}->${b.total.toFixed(0)}`).join(' ')],
+      ['geometries do not pile up', pairs.every(([a, b]) => b.geo <= a.geo + 1), pairs.map(([a, b]) => `${a.geo}->${b.geo}`).join(' ')],
+      ['textures do not pile up', pairs.every(([a, b]) => b.tex <= a.tex + 1), pairs.map(([a, b]) => `${a.tex}->${b.tex}`).join(' ')],
     ], p.errors);
     await p.close();
     return n;
