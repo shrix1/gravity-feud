@@ -94,6 +94,45 @@ export const fakePads = (kinds) => `(() => {
   navigator.getGamepads = () => window.__pads;
 })()`;
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+/**
+ * Let the race on this page run on by so many milliseconds of ITS time, and by three pictures at least. On a slow or busy machine that
+ * takes longer than by the clock on the wall, and a button held "for a moment" is really seen by the game.
+ */
+export const ride = (p, ms) => p.evaluate((s) => new Promise((done) => {
+  const g = window.__game;
+  const from = g.race.sim.time;
+  const late = performance.now() + 90000;
+  let seen = 0;
+  const look = () => ((++seen > 3 && g.race.sim.time >= from + s) || performance.now() > late ? done() : requestAnimationFrame(look));
+  look();
+}), ms / 1000);
+/**
+ * One move, played and watched inside the page: as soon as the rider is ready the buttons go down one after the other, by the race's own
+ * clock, and every picture is looked at until the result shows. Sent from outside, step by step, a busy machine lets him fall over
+ * before the next command arrives. All of it is source text: `r` is the rider, `g` the game.
+ * steps: [seconds from the start, what to do][]; answers with what `see` found, or null
+ */
+export const move = (p, { ready = 'r.s.mode === 0 && r.s.speed > 2', before = '', steps, see, within = 3 }) => p.evaluate(`new Promise((done) => {
+  const g = window.__game;
+  const r = g.race.sim.riders[g.race.humans()[0]];
+  const pad = window.__pads[0];
+  const steps = [${steps.map(([t, what]) => `[${t}, () => { ${what} }]`).join(', ')}];
+  const late = performance.now() + 60000;
+  let from = -1;
+  const look = () => {
+    const now = g.race.sim.time;
+    if (from < 0 && (${ready})) { ${before}; from = now; }
+    if (from >= 0) {
+      while (steps.length && now - from >= steps[0][0]) steps.shift()[1]();
+      const seen = ${see};
+      if (seen) { steps.forEach((q) => q[1]()); return done(seen); }
+      if (!steps.length && now - from > ${within}) return done(null);
+    }
+    if (performance.now() > late) { steps.forEach((q) => q[1]()); return done(null); }
+    requestAnimationFrame(look);
+  };
+  look();
+})`);
 export function report(name, checks, errors = []) {
   let bad = 0;
   for (const [what, ok, extra] of checks) {

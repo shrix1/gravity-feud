@@ -1,7 +1,7 @@
 /** The whole game with nothing but a controller: menus, riding, jumping, tricks, hitting, pausing. Once per controller family. */
-import { chrome, fakePads, open, report, servers, sleep } from './lib.mjs';
+import { chrome, fakePads, move, open, report, ride, servers, sleep } from './lib.mjs';
 
-const srv = await servers();
+const srv = process.env.URL ? { url: process.env.URL, stop: () => {} } : await servers();
 const { ctx, close } = await chrome({ width: 800, height: 500 });
 let bad = 0;
 /** where things are on a pad that reports its raw order instead of the standard one */
@@ -22,7 +22,6 @@ async function run(kind) {
     await frames(6);
   };
   const stick = (x, y) => p.evaluate(([q, r]) => Object.assign(window.__pads[0].axes, { 0: q, 1: r }), [x, y]);
-  const right = (x, y) => p.evaluate(([q, r, raw]) => Object.assign(window.__pads[0].axes, raw ? { 2: q, 5: r } : { 2: q, 3: r }), [x, y, kind === 'ps-raw']);
   const me = () => p.evaluate(() => {
     const g = window.__game;
     const i = g.race.humans()[0];
@@ -53,62 +52,35 @@ async function run(kind) {
   await p.waitForFunction('window.__game.race.sim.phase === "race"', null, { timeout: 15000 });
   // pedal with the right trigger
   await set(7, 1);
-  await sleep(2600);
+  await ride(p, 2600);
   const a = await me();
   checks.push(['right trigger pedals', a.v > 5 && a.in.throttle > 0.9, `${(a.v * 3.6).toFixed(0)} km/h`]);
   await stick(-1, 0);
-  await sleep(420);
+  await ride(p, 420);
   const l = await me();
   await stick(1, 0);
-  await sleep(700);
+  await ride(p, 700);
   const r = await me();
   await stick(0, 0);
   checks.push(['stick steers left and right', l.yaw > a.yaw + 0.05 && r.yaw < l.yaw - 0.05, `${a.yaw.toFixed(2)} ${l.yaw.toFixed(2)} ${r.yaw.toFixed(2)}`]);
-  // hop: hold and release; then a trick on the right stick, then a flip
-  const before = await me();
-  await set(0, 1);
-  await sleep(480);
-  await set(0, 0);
-  await p.waitForFunction(() => { const g = window.__game; return g.race.sim.riders[g.race.humans()[0]].s.mode === 1; }, null, { timeout: 1500 }).catch(() => {});
-  const up = await me();
-  checks.push(['bottom button hops', up.mode === 1, `mode ${up.mode}`]);
-  await right(0, 1);
-  await sleep(160);
-  const t = await me();
-  await right(0, 0);
-  checks.push(['right stick does a trick in the air', t.in.trick === 1 || t.trick === 1, `trick ${t.in.trick}/${t.trick}`]);
-  void before;
-  await sleep(1400);
+  // every move in one go inside the page; the rider starts each of them upright, on the trail and with some speed
+  const btn = (n, v) => `window.__press(0, ${b(n)}, ${v})`;
+  const lift = 'r.s.y += 7; r.s.vy = 5; r.s.pitchRate = 0';
+  const hop = await move(p, { steps: [[0, btn(0, 1)], [0.48, btn(0, 0)]], see: 'r.s.mode === 1 && steps.length === 0 && { mode: r.s.mode }', within: 1.5 });
+  checks.push(['bottom button hops', hop !== null, hop ? 'in the air' : 'stayed on the ground']);
+  const down = kind === 'ps-raw' ? 5 : 3;
+  const trick = await move(p, { before: lift, steps: [[0.15, `pad.axes[${down}] = 1`], [0.5, `pad.axes[${down}] = 0`]], see: '(r.s.trick === 1 || r.in.trick === 1) && { trick: r.s.trick || r.in.trick }', within: 1.5 });
+  checks.push(['right stick does a trick in the air', trick !== null, trick ? `trick ${trick.trick}` : 'none']);
   // big air by hand: put the rider high up and pull a backflip with bumper and stick
-  await p.evaluate(() => { const g = window.__game; const q = g.race.sim.riders[g.race.humans()[0]]; if (q.s.mode === 2) q.crashFor = 0; });
-  await p.waitForFunction(() => { const g = window.__game; return g.race.sim.riders[g.race.humans()[0]].s.mode < 2; }, null, { timeout: 5000 });
-  await p.evaluate(() => { const g = window.__game; const q = g.race.sim.riders[g.race.humans()[0]].s; q.y += 7; q.vy = 5; });
-  await sleep(180);
-  await set(4, 1);
-  await stick(0, 1);
-  await sleep(520);
-  const f = await me();
-  await set(4, 0);
-  await stick(0, 0);
-  checks.push(['bumper and stick back flips backwards', f.in.trick === 20 && f.flip > 1, `turned ${(f.flip * 57.3).toFixed(0)} degrees`]);
-  await sleep(1700);
-  await p.waitForFunction(() => { const g = window.__game; return g.race.sim.riders[g.race.humans()[0]].s.mode === 0; }, null, { timeout: 8000 });
-  await set(2, 1);
-  await sleep(60);
-  const h = await me();
-  await set(2, 0);
-  checks.push(['left face button hits left', h.attack === -1, h.attack]);
+  const flip = await move(p, { before: lift, steps: [[0.15, `${btn(4, 1)}; pad.axes[1] = 1`], [0.9, `${btn(4, 0)}; pad.axes[1] = 0`]], see: 'r.in.trick === 20 && r.s.flipAcc > 1 && { turned: r.s.flipAcc }', within: 1.5 });
+  checks.push(['bumper and stick back flips backwards', flip !== null, flip ? `turned ${(flip.turned * 57.3).toFixed(0)} degrees` : 'no flip']);
+  const blow = await move(p, { ready: 'r.s.mode === 0 && r.attackCool <= 0', steps: [[0, btn(2, 1)], [0.3, btn(2, 0)]], see: 'r.s.attackSide !== 0 && { side: r.s.attackSide }', within: 1 });
+  checks.push(['left face button hits left', blow?.side === -1, blow?.side]);
+  const other = await move(p, { ready: 'r.s.mode === 0 && r.attackCool <= 0 && r.s.attackSide === 0', steps: [[0, btn(1, 1)], [0.3, btn(1, 0)]], see: 'r.s.attackSide !== 0 && { side: r.s.attackSide }', within: 1 });
+  checks.push(['right face button hits right', other?.side === 1, other?.side]);
   // nobody steered for a while: he may be lying in a bush. Sprinting needs both wheels on the ground
-  await sleep(400);
   await set(7, 1);
-  const sprint = async () => {
-    await p.waitForFunction(() => { const g = window.__game; const q = g.race.sim.riders[g.race.humans()[0]]; return q.s.mode === 0 && q.s.speed > 2; }, null, { timeout: 9000 });
-    await p.evaluate(() => { const g = window.__game; const q = g.race.sim.riders[g.race.humans()[0]].s; q.boost = 1; q.balance = 1; });
-    await set(3, 1);
-    const ok = await p.waitForFunction(() => { const g = window.__game; return g.race.sim.riders[g.race.humans()[0]].s.boosting; }, null, { timeout: 700 }).then(() => true, () => false);
-    await set(3, 0);
-    return ok;
-  };
+  const sprint = async () => (await move(p, { before: 'r.s.boost = 1; r.s.balance = 1', steps: [[0, btn(3, 1)], [0.7, btn(3, 0)]], see: 'r.s.boosting && { on: true }', within: 1 })) !== null;
   const s = { boost: (await sprint()) || (await sprint()) };
   checks.push(['top face button sprints', s.boost]);
   const rum = await p.evaluate(() => window.__rumbles.length);

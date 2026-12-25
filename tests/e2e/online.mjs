@@ -1,5 +1,5 @@
 /** Two real copies of the game race each other through the real room server (running locally). */
-import { chrome, open, report, servers, sleep } from './lib.mjs';
+import { chrome, open, report, servers, ride, sleep } from './lib.mjs';
 
 const srv = await servers();
 const { ctx, close } = await chrome({ width: 640, height: 400 });
@@ -47,13 +47,15 @@ try {
     ['clocks agree', Math.abs(ra.clock - rb.clock) < 0.35, `${(ra.clock - rb.clock).toFixed(3)} s`],
     ['each simulates its own rider', !ra.remote[ra.me] && ra.remote[rb.me] && !rb.remote[rb.me] && rb.remote[ra.me]],
     ['everybody is on the move on both screens', moving === n && rb.riders.every((r) => r.p > 60), ra.riders.map((r) => Math.round(r.p)).join('/')],
-    ['both screens show the same places', Math.max(...gap) < 22, gap.map((g) => g.toFixed(1)).join('/') + ' m apart'],
+    // (the two pages are not asked at the very same moment: that much further they may have ridden)
+    ['both screens show the same places', gap.every((d, i) => Math.abs(d - Math.abs(ra.t - rb.t) * ra.riders[i].v) < 22), `${gap.map((g) => g.toFixed(1)).join('/')} m apart, asked ${Math.abs(ra.t - rb.t).toFixed(2)} s apart`],
   ];
   // the host leaves: the other one takes over the computer riders and the abandoned bike
   await a.close();
   await sleep(5500);
+  await b.waitForFunction(() => window.__game.race.sim.remote.every((q) => !q), null, { timeout: 15000 }).catch(() => {});
   const r2 = await b.evaluate(look);
-  await sleep(2500);
+  await ride(b, 2500);
   const r3 = await b.evaluate(look);
   checks.push(['after the host leaves, the other machine runs everybody', r2.remote.every((q) => !q), r2.remote.join()]);
   checks.push(['and they keep riding', r3.riders.filter((r, i) => r.p > r2.riders[i].p + 5).length >= n - 1, r3.riders.map((r, i) => Math.round(r.p - r2.riders[i].p)).join('/')]);

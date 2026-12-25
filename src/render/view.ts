@@ -174,8 +174,10 @@ export class View {
       shown.mulAssign(T.float(1).sub(T.smoothstep(0.32, 0.78, r).mul(u.vignette.add(u.rush.mul(0.22)))));
       // knocked about: edges flush red
       shown.assign(T.mix(shown, T.vec3(0.45, 0.02, 0.01), T.smoothstep(0.25, 0.75, r).mul(u.hurt)));
-      const g = T.interleavedGradientNoise(T.screenCoordinate.xy.add(T.frameId.mod(64).mul(5.588)));
-      shown.addAssign(g.sub(0.5).mul(u.grain).mul(T.float(1).sub(l0.mul(0.6))));
+      // real grain has no pattern: two dice for every pixel and every picture. It also hides the steps in a smooth sky
+      const seed = T.uint(T.screenCoordinate.x).add(T.uint(T.screenCoordinate.y).mul(8192)).add(T.uint(T.frameId.mod(64)).mul(67108864)).toVar();
+      const g = T.hash(seed).add(T.hash(seed.add(33554432))).sub(1).mul(0.7);
+      shown.addAssign(g.mul(u.grain).mul(T.float(1).sub(l0.mul(0.6))));
       shown.assign(T.mix(shown, T.vec3(1), u.flash));
       shown.mulAssign(u.fade.oneMinus());
       return T.vec4(shown.clamp(0, 1), 1);
