@@ -962,17 +962,27 @@ const fits = (size) => async () => {
     await page.evaluate(() => document.querySelector('[data-i=look]').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 })));
     for (let i = 0; i < 4; i++) await k('ArrowRight');
     await look('photo mode, last look' + tag, long);
-    for (const n of [1, 4, 0]) {
-      await page.evaluate(([n, long]) => {
+    for (const n of [1, 4, 0, 1.5]) {
+      await page.evaluate(([m, long]) => {
         const d = window.dev;
+        // 1.5: everything a single rider can win in one race, all of it in one column
+        const n = Math.floor(m);
         const c = d.cfg(n || 1, n ? {} : { mode: 'trial', bots: 0, fighting: false });
         if (long) c.players.forEach((p) => (p.look = { ...p.look, name: 'WWWWWWWWWWWW' }));
         d.startHud(c);
         const t = d.story(n || 1, n ? 8 : 1);
         if (long) (t.riders.forEach((r) => r.trick && (r.trick = { name: 'Double Backflip + Tail Whip + No Hander + One Hander', points: 13420 })), (t.done = ['Come through the first gate last, and win', 'Reach the finish with dry feet: stay out of both streams', 'Win without a fall']));
         d.tell(t);
-        d.ui.results(d.results(n || 1).slice(0, n ? 8 : 1), c, { time: 163.42, isNew: true });
+        const course = d.game.tracks.find((q) => q.id === c.track);
+        if (m === 1.5) (course.medals = [154, 168, 185]), (t.done = ['Come through the first gate last, and win', 'Make three perfect landings in one race']), d.tell(t);
+        d.ui.results(d.results(n || 1).slice(0, n ? 8 : 1), c, { time: m === 1.5 ? 154.6 : 163.42, isNew: true });
       }, [n, long]);
+      if (n === 1.5) {
+        await sleep(80);
+        const s = await page.evaluate(() => ({ low: Math.round(document.querySelector('.results .did').getBoundingClientRect().bottom), high: innerHeight, medal: !!document.querySelector('.results .won'), goal: !!document.querySelector('.results .goal') }));
+        if (!s.medal || !s.goal || s.low > s.high) bad.push(`results with everything${tag}: ${JSON.stringify(s)}`);
+        await page.evaluate(() => window.dev.game.tracks.forEach((q) => delete q.medals));
+      }
       await look(`results with a report, ${n || 'trial'}` + tag, long);
       await page.evaluate(() => window.dev.click('report'));
       await look(`report ${n || 'trial'}` + tag, long);

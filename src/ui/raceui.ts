@@ -1,6 +1,6 @@
 /** Everything around a race except the instruments: loading, pause, results. */
 import type { DeviceId, RaceConfig, RaceResult } from '../../shared/types.ts';
-import { button, plate, sign, type Item, type Make } from './core.ts';
+import { button, fitted, plate, sign, type Item, type Make } from './core.ts';
 import type { CupState } from './api.ts';
 import { bestTimes } from './board.ts';
 import { coursePicture, courseMap } from './course.ts';
@@ -212,9 +212,11 @@ export const results = (c: Ctx, r: RaceResult[], cfg: RaceConfig, best: { time: 
   const tell = () => (game.sound('ok'), s.push(report(c, cfg, told!)));
   if (game.canWatch) items.splice(1, 0, button('watch', 'Replay', () => (game.sound('ok'), s.push(replay(c))), 'line'));
   if (told) items.splice(1, 0, button('report', trial ? 'Your run' : 'Your race', tell, 'line'));
+  const left = h('div.left', null, sign(cup ? `Race ${cup.round} of ${cup.rounds}` : 'Finish'), boards, line, won, next, did);
   return {
     name: 'results',
-    el: h('section.results' + (trial ? '.timed' : ''), null, h('div.left', null, sign(cup ? `Race ${cup.round} of ${cup.rounds}` : 'Finish'), boards, line, won, next, did), ...(trial ? [figures, public10!.el] : [table]), h('div.acts', null, ...items.map((i) => i.el))),
+    tick: fitted(left),
+    el: h('section.results' + (trial ? '.timed' : ''), null, left, ...(trial ? [figures, public10!.el] : [table]), h('div.acts', null, ...items.map((i) => i.el))),
     items,
     // after the last cup race the replay is the last item, and there is nothing to leave
     back: () => (cup?.over ? items[0] : items.at(-1)!).ok!({ device: 'kb1', mouse: false }),

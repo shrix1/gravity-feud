@@ -480,6 +480,24 @@ export function slam(el: Element, dir = 1) {
   el.animate([{ transform: `translateX(${dir * 0.7}rem)`, opacity: 0.2 }, { transform: 'none', opacity: 1 }], { duration: 110, easing: 'cubic-bezier(.2,1.4,.4,1)' });
 }
 export const sign = (text: string, sub?: string) => h('header.sign', null, h('b', null, text), sub ? h('small', null, sub) : null);
+/**
+ * A column that now and then holds more than the window is high (a medal, its prize, the next goal and two challenges at once): then all of it
+ * gets a little smaller, and nothing is cut off. Call it every frame; it only looks again when the window has changed.
+ */
+export function fitted(el: HTMLElement): () => void {
+  let seen = '';
+  return () => {
+    const now = `${innerWidth} ${innerHeight} ${el.childElementCount}`;
+    if (now === seen || !el.isConnected) return;
+    seen = now;
+    el.style.zoom = el.style.left = '';
+    const k = Math.max(0.6, el.clientHeight / el.scrollHeight - 0.01);
+    if (k > 0.985) return;
+    // it stays where the other pages begin
+    el.style.left = `${parseFloat(getComputedStyle(el).left) / k}px`;
+    el.style.zoom = String(k);
+  };
+}
 /** Two zip ties, as on every number plate. */
 export const ties = () => raw('<span class="ties"><i></i><i></i></span>') as HTMLElement;
 /** A race number board. */
