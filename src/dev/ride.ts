@@ -47,6 +47,7 @@ const frame = (dt: number) => {
     }
   }
   stage.particles.update(dt, race.shown);
+  stage.tracks.update(dt, race.shown);
   race.frame([view], dt);
   stage.foliage.tick(race.time);
   stage.props.update(race.time, race.sim.pickupT);

@@ -1,0 +1,67 @@
+# Gravity Feud
+
+Downhill mountain-bike racing with fists, in the browser. Three mountains, eight riders, tricks that pay for speed, shortcuts, and
+rivals who hit back. Made in the spirit of the PS2 downhill games; own name, riders, trails, pictures and music.
+
+- **Play:** single race, cup (three mountains, points), time trial with ghosts and a public board, split screen for 2 to 4, online
+  rooms for up to 8.
+- **Controllers:** Xbox and PlayStation, with rumble; every button can be changed. Two people also fit on one keyboard.
+- **Needs:** a browser with WebGPU (current Chrome, Edge, Firefox, or Safari 26 and newer).
+
+## Controls
+
+| | Xbox | PlayStation | Keyboard |
+|---|---|---|---|
+| Pedal / brake | RT / LT | R2 / L2 | W / S |
+| Steer, shift weight | left stick | left stick | A / D |
+| Hop (hold, let go at the lip) | A | ✕ | Space |
+| Hit left / right | X / B | □ / ○ | Q / E |
+| Sprint | Y or RB | △ or R1 | left Shift |
+| Tricks in the air | right stick | right stick | hold F + a direction |
+| Flips and spins | LB + left stick | L1 + left stick | hold R + a direction |
+
+The full list, and changing it: Options → Controls.
+
+## Run it
+
+```bash
+npm install
+npm run dev        # http://127.0.0.1:5199
+```
+
+For online rooms on this computer, start the room server beside it:
+
+```bash
+npx wrangler dev --local -c server/wrangler.jsonc --port 48800
+```
+
+## Test it
+
+```bash
+npm test           # rules, physics, every mountain, network, sound, menus: about a minute
+npm run e2e        # real browsers: controllers, split screen, online, all races, memory: about four minutes
+```
+
+`node tools/profile.mjs blackpine 4` measures frames and shows where the time goes. `node tools/shot.mjs` takes pictures.
+
+## Put it online
+
+```bash
+npx wrangler auth create personal   # once: sign in to the personal Cloudflare account
+tools/deploy.sh                     # builds, checks the account, deploys to https://downhill.shrix1.com
+```
+
+## Where things are
+
+| Folder | What |
+|---|---|
+| `shared/` | the race itself, without pictures: courses (`tracks/`), terrain, physics, rivals, obstacles, rules, network format |
+| `src/render/` | terrain, forest, sky, riders, cameras, effects (three.js, WebGPU) |
+| `src/game/` | ties it together: loading, race flow, split screen, cup, ghosts |
+| `src/ui/`, `src/input/`, `src/audio/`, `src/net/` | menus and instruments, controllers, sound, online play |
+| `server/` | Cloudflare Worker: rooms, quick match, best times |
+| `tools/` | asset pipeline, pictures, measurements, deploy |
+| `docs/` | notes on models, sound, network, menus, licences (`ASSETS.md`) |
+
+A new mountain is one file in `shared/tracks/`; then `node tools/bake-speeds.ts <id> 3` measures how fast it is ridden so that the
+landings fit, and `npm test` checks it.

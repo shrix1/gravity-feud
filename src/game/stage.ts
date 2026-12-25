@@ -13,6 +13,7 @@ import { Particles } from '../render/particles.ts';
 import { dropSigns, Props } from '../render/props.ts';
 import { Sky } from '../render/sky.ts';
 import { Terrain } from '../render/terrain.ts';
+import { Tracks } from '../render/tracks.ts';
 import { loadWorld } from './loadworld.ts';
 
 export class Stage {
@@ -27,6 +28,7 @@ export class Stage {
   props!: Props;
   particles!: Particles;
   hazards!: HazardView;
+  tracks!: Tracks;
 
   static async load(gfx: Gfx, load: Loaders, models: Models, base: string, id: string, level: Level, progress: (p: number, what: string) => void): Promise<Stage> {
     progress(0.02, 'Shaping the mountain');
@@ -44,6 +46,8 @@ export class Stage {
     st.props = await Props.build(world, st.ground, models, sky, base);
     st.particles = new Particles(st.ground, sky, world.def.biome, (x, z) => st.canopyAt(x, z));
     st.hazards = await HazardView.build(world, models);
+    st.tracks = new Tracks(st.ground, !!look.snow);
+    st.scene.add(st.tracks.mesh);
     st.props.group.name = 'props';
     st.particles.group.name = 'particles';
     st.hazards.group.name = 'hazards';

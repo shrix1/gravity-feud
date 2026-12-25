@@ -22,7 +22,7 @@ export interface BiomeLook {
 }
 export const LOOKS: Record<string, BiomeLook> = {
   evergreen: {
-    sky: { image: 'assets/sky/sky_b.webp', sunU: 0.59509, sunV: 0.23413, azimuth: 34 * DEG, elevation: 42, sunColour: 0xfff0dc, sunPower: 9, ground: 0x2a2a1c, hazeDensity: 0.00009, hazeTint: 0xb9cbe0, mistHeight: 0, mistDensity: 0.00026 },
+    sky: { image: 'assets/sky/sky_b.webp', sunU: 0.59509, sunV: 0.23413, azimuth: 34 * DEG, elevation: 42, sunColour: 0xfff0dc, sunPower: 9, ground: 0x2a2a1c, hazeDensity: 0.00009, hazeTint: 0xb9cbe0, mistHeight: 0, mistDensity: 0.00026, clouds: 0.72 },
     grade: { exposure: 0.62, contrast: 1.1, saturation: 1.1, cool: 0x050b12, warm: 0xfff4e2, vignette: 0.3, grain: 0.03 },
     shafts: 0.0028,
     ground: [
@@ -40,7 +40,7 @@ export const LOOKS: Record<string, BiomeLook> = {
     moss: 0.55,
   },
   canyon: {
-    sky: { image: 'assets/sky/sky_canyon.webp', sunU: 0.60046, sunV: 0.26147, azimuth: -42 * DEG, elevation: 38, sunColour: 0xffe7c4, sunPower: 10.5, ground: 0x6e3d24, skySat: 1.75, skyTint: 0xe6f1ff, hazeDensity: 0.00007, hazeTint: 0xe9cdb0, mistHeight: -40, mistDensity: 0.00025 },
+    sky: { image: 'assets/sky/sky_canyon.webp', sunU: 0.60046, sunV: 0.26147, azimuth: -42 * DEG, elevation: 38, sunColour: 0xffe7c4, sunPower: 10.5, ground: 0x6e3d24, skySat: 1.75, skyTint: 0xe6f1ff, hazeDensity: 0.00007, hazeTint: 0xe9cdb0, mistHeight: -40, mistDensity: 0.00025, clouds: 0.45 },
     grade: { exposure: 0.55, contrast: 1.12, saturation: 1.05, cool: 0x0a0a14, warm: 0xfff0da, vignette: 0.28, grain: 0.028 },
     shafts: 0.0016,
     ground: [
@@ -58,7 +58,7 @@ export const LOOKS: Record<string, BiomeLook> = {
     moss: 0,
   },
   highline: {
-    sky: { image: 'assets/sky/sky_ridge.webp', sunU: 0.59729, sunV: 0.34302, azimuth: 46 * DEG, elevation: 32, sunColour: 0xffeed4, sunPower: 9.5, ground: 0x5c6350, hazeDensity: 0.00008, hazeTint: 0xc2d6ee, mistHeight: 0, mistDensity: 0.0002 },
+    sky: { image: 'assets/sky/sky_ridge.webp', sunU: 0.59729, sunV: 0.34302, azimuth: 46 * DEG, elevation: 32, sunColour: 0xffeed4, sunPower: 9.5, ground: 0x5c6350, hazeDensity: 0.00008, hazeTint: 0xc2d6ee, mistHeight: 0, mistDensity: 0.0002, clouds: 0.62 },
     grade: { exposure: 0.52, contrast: 1.1, saturation: 1.06, cool: 0x060d18, warm: 0xfff3e0, vignette: 0.28, grain: 0.028 },
     shafts: 0.0016,
     ground: [

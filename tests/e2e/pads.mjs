@@ -10,11 +10,16 @@ async function run(kind) {
   const p = await open(ctx, srv.url, { init: fakePads([kind]) });
   const b = (n) => (kind === 'ps-raw' ? RAW[n] : n);
   const set = (n, v) => p.evaluate(([i, q]) => window.__press(0, i, q), [b(n), v]);
-  const press = async (n, ms = 70) => {
+  /** until the game has looked at the controller a few times, however slow the machine is */
+  const frames = (n) => p.evaluate((k) => new Promise((res) => {
+    const f = () => (k-- > 0 ? requestAnimationFrame(f) : res());
+    f();
+  }), n);
+  const press = async (n) => {
     await set(n, 1);
-    await sleep(ms);
+    await frames(4);
     await set(n, 0);
-    await sleep(120);
+    await frames(6);
   };
   const stick = (x, y) => p.evaluate(([q, r]) => Object.assign(window.__pads[0].axes, { 0: q, 1: r }), [x, y]);
   const right = (x, y) => p.evaluate(([q, r, raw]) => Object.assign(window.__pads[0].axes, raw ? { 2: q, 5: r } : { 2: q, 3: r }), [x, y, kind === 'ps-raw']);
@@ -38,9 +43,9 @@ async function run(kind) {
     const on = await p.evaluate(() => /start race/i.test(document.querySelector('.on, .focus, [data-focus], :focus')?.textContent ?? ''));
     if (on) break;
     await stick(0, 1);
-    await sleep(90);
+    await frames(4);
     await stick(0, 0);
-    await sleep(110);
+    await frames(6);
   }
   await press(0);
   await p.waitForFunction('window.__game.phase === "race"', null, { timeout: 30000 });

@@ -28,6 +28,8 @@ export interface SkyLook {
   hazeTint: number;
   mistHeight: number;
   mistDensity: number;
+  /** shadows of clouds drifting over the land: how dark, 0..1 */
+  clouds: number;
 }
 
 export class Sky {
@@ -64,6 +66,15 @@ export class Sky {
     this.sun = new SunLight(look.sunColour, look.sunPower);
     this.sun.position.copy(this.sunDir).multiplyScalar(100);
     this.sun.castShadow = true;
+    if (look.clouds > 0) {
+      // where the ray to the sun passes the clouds, 1500 m up, drifting with the wind
+      const p = T.positionWorld;
+      const slant = T.vec2(this.sunDir.x, this.sunDir.z).div(this.sunDir.y);
+      const at = p.xz.add(slant.mul(T.float(1500).sub(p.y))).add(T.vec2(11, 7).mul(T.time));
+      const n = T.mx_noise_float(at.mul(0.00155)).add(T.mx_noise_float(at.mul(0.0047).add(19)).mul(0.42));
+      const shade = T.smoothstep(0.02, 0.34, n).mul(look.clouds);
+      (this.sun as unknown as { colorNode: N }).colorNode = rgb(look.sunColour).mul(look.sunPower).mul(shade.oneMinus());
+    }
 
     const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, depthWrite: false, fog: false });
     const dir = T.positionWorld.sub(T.cameraPosition).normalize();

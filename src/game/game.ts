@@ -834,6 +834,7 @@ export class Game implements GameApi {
     const n = this.phase === 'race' || this.phase === 'results' ? this.splitN : 1;
     const views = this.views.slice(0, n);
     st.particles.update(this.paused ? 0 : dt, r.shown);
+    st.tracks.update(this.paused ? 0 : dt, r.shown);
     st.props.update(this.time, r.sim.pickupT);
     st.foliage.tick(this.time);
     if (this.phase === 'race' || this.phase === 'results' || this.phase === 'loading') r.frame(views, dt);
