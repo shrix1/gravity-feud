@@ -480,7 +480,9 @@ export class Race3D {
       const between = along > 0.1 && along < far - 0.6 ? 0.72 * smoothstep(1.2, 0.5, off) : 0;
       // right at the lens: gone altogether, a few stray dots would look like dirt on the glass
       const close = along > -0.8 ? smoothstep(2.35, 1.5, d) : 0;
-      kit.clear = Math.max(between, close);
+      const c = Math.max(between, close);
+      // the last quarter would only be loose dots: then rather nothing
+      kit.clear = c > 0.76 ? 1 : c;
     });
   }
   frame(views: View[], dt: number) {
