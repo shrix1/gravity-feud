@@ -165,6 +165,17 @@ function arc(h: Float32Array, i0: number, y0: number, v: number, ang: number, ho
   return { x, slope: vy / vx };
 }
 
+/** How far a landing slope has fallen, 0..1: it steepens over the first fifth, holds, and eases out over the last quarter. */
+const LAND_AREA = 0.775;
+function landFall(t: number) {
+  if (t <= 0) return 0;
+  if (t >= 1) return 1;
+  const a = 0.2;
+  const b = 0.75;
+  const q = t < a ? (t * t) / (2 * a) : t < b ? a / 2 + (t - a) : a / 2 + (b - a) + ((1 - b) / 2) * (1 - ((1 - t) / (1 - b)) ** 2);
+  return q / LAND_AREA;
+}
+
 /**
  * Jumps are shaped for the speed people really arrive with. Two arcs are flown over the bare trail, one straight off the lip
  * and one with a full hop; between their landing points the ground is made to fall away so that both come down smoothly.
@@ -190,26 +201,32 @@ function shapeJumps(L: Line, h0: Float32Array, v0: number, ridden?: number[]): F
       const g0 = -(h[Math.min(n - 1, i0 + 4)] - h[Math.max(0, i0 - 8)]) / ((Math.min(n - 1, i0 + 4) - Math.max(0, i0 - 8)) * DS);
       const v = Math.max(9, L.v[i0]);
       const ang = Math.atan((f.h * lip) / f.up - g0);
-      const A = arc(h, i0, h[i0] + f.h, v * 0.95, ang, 0.2);
-      const B = arc(h, i0, h[i0] + f.h, v * 1.04, ang, HOP_AT_LIP);
+      // Lowering the ground makes everybody fly further, so arcs and landing are worked out in turns until they agree.
+      let A = arc(h, i0, h[i0] + f.h, v * 0.92, ang, 0.2);
+      let B = arc(h, i0, h[i0] + f.h, v * 1.08, ang, HOP_AT_LIP);
+      const low = h.slice();
+      let from = 0;
+      let span = 1;
+      let extra = 0;
+      for (let k = 0; k < 6; k++) {
+        from = A.x * 0.9 - 3;
+        span = (B.x - from) * 1.35 + 6;
+        const iB = Math.min(n - 3, Math.round((sl + B.x) / DS));
+        const here = -(h[Math.min(n - 1, iB + 5)] - h[Math.max(0, iB - 5)]) / (10 * DS);
+        const peak = clamp(clamp(-B.slope - 0.2, 0, 0.56) - here, 0, 0.36);
+        extra = Math.min(7, peak * span * LAND_AREA);
+        for (let i = i0; i < n; i++) low[i] = h[i] - extra * landFall((i * DS - sl - from) / span);
+        A = arc(low, i0, h[i0] + f.h, v * 0.92, ang, 0.2);
+        B = arc(low, i0, h[i0] + f.h, v * 1.08, ang, HOP_AT_LIP);
+      }
       const side = f.side ?? 'all';
       if (f.k !== 'kick') {
         const top = Math.max(2.5, A.x * 0.8 - 1);
         L.shapes.push({ k: f.k, s0: p.s, s1: sl + top + Math.max(8, A.x * 0.45), h: f.h, up: f.up, top, down: Math.max(8, A.x * 0.45), depth: f.k === 'gap' ? f.depth : 0, lip, side, n: 0 });
       } else L.shapes.push({ k: 'kick', s0: p.s, s1: sl + 1.5, h: f.h, up: f.up, top: 0, down: 1.2, depth: 0, lip, side, n: 0 });
-      // the landing zone: steep enough where the long arc comes down, easing out behind it
-      const from = sl + A.x * 0.82;
-      const to = sl + B.x + 5;
-      const want = clamp(-B.slope - 0.24, 0, 0.5);
-      const iB = Math.min(n - 3, Math.round((sl + B.x) / DS));
-      const here = -(h[Math.min(n - 1, iB + 4)] - h[Math.max(0, iB - 4)]) / (8 * DS);
-      const span = to + 20 - from;
-      const uB = clamp((sl + B.x - from) / span, 0.3, 0.8);
-      const extra = clamp(((want - here) * span) / (6 * uB * (1 - uB)), 0, 4.2);
-      if (extra > 0.15)
-        for (let i = 0; i < n; i++) {
-          const u = clamp01((i * DS - from) / span);
-          const q = extra * (u * u * (3 - 2 * u));
+      if (extra > 0.1)
+        for (let i = i0; i < n; i++) {
+          const q = extra * landFall((i * DS - sl - from) / span);
           fall[i] += q;
           h[i] -= q;
         }

@@ -33,6 +33,8 @@ export interface Surroundings {
   /** 0..1 height on the mountain */
   altitude: number;
   biome: 'evergreen' | 'canyon' | 'highline';
+  /** 0..1 wind blowing across the trail right now */
+  gust?: number;
 }
 
 export interface AudioOptions {
@@ -284,6 +286,11 @@ export class GameAudio {
     } catch {
       // a malformed event from the network must not stop the race
     }
+  }
+
+  /** rolling stones and swinging logs near somebody's ears */
+  thing(what: 'stone' | 'barrel' | 'log' | 'swing', x: number, y: number, z: number, size: number, ears: Ear[]): void {
+    if (this.graph) this.scene.thing(what, x, y, z, size, ears);
   }
 
   ui(name: 'move' | 'ok' | 'back' | 'error' | 'start' | 'tick'): void {

@@ -86,8 +86,12 @@ export class Particles {
   private time = 0;
   private readonly canopy: (x: number, z: number) => number;
 
+  /** what the ground of this mountain is mostly made of */
+  private readonly home: Surf;
+
   constructor(g: Ground, sky: Sky, biome: string, canopy: (x: number, z: number) => number) {
     this.g = g;
+    this.home = biome === 'canyon' ? Surf.SAND : biome === 'highline' ? Surf.GRAVEL : Surf.DIRT;
     this.canopy = canopy;
     this.colours = (DUST_COLOUR[biome] ?? DUST_COLOUR.evergreen).map((c) => new THREE.Color(c));
 
@@ -250,6 +254,17 @@ export class Particles {
       const a = R() * Math.PI * 2;
       const v = 0.8 + R() * 2.6;
       this.clod(s.x, y + 0.08, s.z, Math.cos(a) * v + s.vx * 0.3, 1.2 + R() * (1.6 + power * 0.18), Math.sin(a) * v + s.vz * 0.3, 0.02 + R() * 0.045, 0.7 + R() * 0.6, surf);
+    }
+  }
+
+  /** something heavy hits the ground */
+  thump(x: number, y: number, z: number, r: number) {
+    const surf = this.home;
+    for (let i = 0; i < 9; i++) {
+      const a = (i / 9) * 6.283 + Math.random();
+      const v = 1.2 + Math.random() * 2.2;
+      this.puff(x + Math.cos(a) * r * 0.6, y + 0.1, z + Math.sin(a) * r * 0.6, Math.cos(a) * v, 0.5 + Math.random(), Math.sin(a) * v, 0.7 + r + Math.random(), 0.9 + Math.random() * 0.7, surf, 0.3);
+      if (i & 1) this.clod(x + Math.cos(a) * r, y + 0.1, z + Math.sin(a) * r, Math.cos(a) * v * 1.4, 1.5 + Math.random() * 2, Math.sin(a) * v * 1.4, 0.03 + Math.random() * 0.05, 0.9, surf);
     }
   }
 

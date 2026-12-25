@@ -8,6 +8,9 @@ import { type Difficulty, RiderMode, Trick, Weapon } from './types.ts';
 
 export interface Brain {
   skill: number;
+  pace: number;
+  wind: number;
+  legs: number;
   aggression: number;
   /** preferred place on the trail, -1..1 */
   lane: number;
@@ -24,11 +27,12 @@ export interface Brain {
   mistake: number;
 }
 
+/** pace: share of the possible corner speed they dare; wind: extra air drag; legs: strength on the pedals */
 const LEVEL = [
-  { skill: 0.72, aggr: 0.3 },
-  { skill: 0.86, aggr: 0.55 },
-  { skill: 0.97, aggr: 0.75 },
-  { skill: 1.07, aggr: 0.95 },
+  { skill: 0.72, aggr: 0.25, pace: 0.8, wind: 1.6, legs: 0.8 },
+  { skill: 0.86, aggr: 0.45, pace: 0.9, wind: 1.22, legs: 0.95 },
+  { skill: 0.97, aggr: 0.65, pace: 0.97, wind: 1.02, legs: 1.06 },
+  { skill: 1.07, aggr: 0.85, pace: 1.03, wind: 0.88, legs: 1.2 },
 ];
 
 export function newBrain(id: number, difficulty: Difficulty, seed: number): Brain {
@@ -36,6 +40,10 @@ export function newBrain(id: number, difficulty: Difficulty, seed: number): Brai
   const l = LEVEL[difficulty];
   return {
     skill: l.skill + (rnd() - 0.5) * 0.11,
+    // no two riders are the same: the field spreads out by a few percent
+    pace: l.pace * (1 + (rnd() - 0.5) * 0.05),
+    wind: l.wind * (1 + (rnd() - 0.5) * 0.2),
+    legs: l.legs,
     aggression: clamp01(l.aggr + (rnd() - 0.5) * 0.4),
     lane: (rnd() - 0.5) * 1.1,
     laneNow: 0,
@@ -185,7 +193,12 @@ export function think(b: Brain, r: Rider, g: Ground, others: Rider[], dt: number
 
   // ---- speed: never faster than what the next corners allow
   let limit = 99;
-  for (let d = 0; d < 9 + v * 2.1; d += 6) {
+  // nobody can brake in the air: metres that will be flown over before a corner do not count as braking distance
+  let lipAt = 1e9;
+  for (const q of line.shapes) if (q.k !== 'rollers' && q.k !== 'creek' && q.s0 + q.up > sHere - 1) lipAt = Math.min(lipAt, q.s0 + q.up - sHere);
+  const flown = s.mode === RiderMode.AIR ? Math.max(0, r.tLand) * v : v * 2.25;
+  const starts = s.mode === RiderMode.AIR ? 0 : lipAt;
+  for (let d = 0; d < 9 + v * 2.1 + (starts < 60 ? flown : 0); d += 6) {
     let q = sHere + d;
     let M = line;
     if (q > M.length && M.id !== 0) {
@@ -195,15 +208,25 @@ export function think(b: Brain, r: Rider, g: Ground, others: Rider[], dt: number
     const c = Math.abs(sampleAt(M, M.curv, q));
     if (c < 0.004) continue;
     const berm = sampleAt(M, M.berm, q) * clamp(c * 30, 0, 1);
-    const vc = Math.sqrt((8.6 + 12.5 * berm) / c) * (0.86 + 0.16 * b.skill);
-    limit = Math.min(limit, Math.sqrt(vc * vc + 2 * 5.6 * Math.max(0, d - 3)));
+    const vc = Math.sqrt((8.6 + 12.5 * berm) / c) * b.pace;
+    const room = d > starts ? Math.min(starts, d) + Math.max(0, d - starts - flown) : d;
+    limit = Math.min(limit, Math.sqrt(vc * vc + 2 * 5 * Math.max(0, room - 3)));
   }
-  limit = Math.min(limit, 22 + 13 * b.skill);
+  // off the trail, or pointing somewhere else: slow down first, then steer back
+  const out = Math.abs(r.t.d) - sampleAt(L, L.w, r.t.s) / 2;
+  if (out > 0.4) limit = Math.min(limit, lerp(17, 8.5, clamp01(out / 5)));
+  const astray = Math.abs(wrapAngle(yawT - Math.atan2(s.vx, s.vz)));
+  if (astray > 0.22) limit = Math.min(limit, lerp(26, 9, clamp01((astray - 0.22) / 0.6)));
   const over = v - limit;
   inp.brake = over > 0.6 ? clamp01(over * 0.28) : 0;
   inp.throttle = over < -0.3 ? 1 : 0;
   inp.drift = Math.abs(err) > 0.5 && v > 9 && s.mode === RiderMode.RIDE ? 0.7 : 0;
   inp.lean = s.mode === RiderMode.RIDE && v > 16 && Math.abs(k1) < 0.01 ? 0.7 : 0;
+
+  // a hole in the ground is no place to be slow
+  let leap = false;
+  for (const q of line.shapes) if (q.k === 'gap' && q.s0 + q.up - sHere > -2 && q.s0 - sHere < 80) leap = true;
+  r.wind = leap ? Math.min(1, b.wind) : b.wind;
 
   // ---- jumps: load on the way up, release at the lip, trick if there is time
   let lip = 1e9;
@@ -250,6 +273,7 @@ export function think(b: Brain, r: Rider, g: Ground, others: Rider[], dt: number
   b.boostT -= dt;
   const straight = Math.abs(k1) < 0.012 && Math.abs(kNear) < 0.012 && limit > v + 5;
   if (s.boost > 0.55 + 0.3 * b.rnd() && straight && s.mode === RiderMode.RIDE) b.boostT = 1.2 + b.rnd() * 1.4;
+  if (leap && b.boostT <= 0 && s.boost > 0.1) b.boostT = 1.5;
   inp.boost = b.boostT > 0 && limit > v + 2.5 && s.mode === RiderMode.RIDE;
 
   // ---- fight

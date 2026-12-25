@@ -8,6 +8,7 @@ import { NetClient, type RaceStart } from '../net/client.ts';
 import { attract, CAMERAS } from '../render/camera.ts';
 import { createGfx, type Gfx, type Level, LEVELS, type Quality } from '../render/gfx.ts';
 import { setQuat } from '../../shared/bike.ts';
+import { gustPush } from '../../shared/hazards.ts';
 import { Dresser, type Kit, kitOf } from '../render/dress.ts';
 import { Loaders } from '../render/loaders.ts';
 import { Models } from '../render/models.ts';
@@ -56,6 +57,7 @@ export class Game implements GameApi {
   private last = 0;
   private time = 0;
   private slowT = 0;
+  private beats: number[] = [];
   private overT = 0;
   private resultsShown = false;
   private showing: RiderLook | null = null;
@@ -663,7 +665,7 @@ export class Game implements GameApi {
     }
     return this.earList;
   }
-  private readonly env = { canopy: 0, water: 0, crowd: 0, altitude: 0, biome: 'evergreen' as 'evergreen' | 'canyon' | 'highline' };
+  private readonly env = { canopy: 0, water: 0, crowd: 0, altitude: 0, gust: 0, biome: 'evergreen' as 'evergreen' | 'canyon' | 'highline' };
   private sounds(dt: number) {
     const st = this.stage!;
     const ears = this.ears();
@@ -678,6 +680,19 @@ export class Game implements GameApi {
     const near = (a: number, b: number) => (s.progress > a && s.progress < b ? Math.min(1, (s.progress - a) / 60, (b - s.progress) / 30 + 0.4) : 0);
     this.env.crowd = Math.max(near(w.finishS - 230, w.finishS + 200), s.progress < 60 ? 0.6 : 0);
     this.env.altitude = 1 - s.progress / w.finishS;
+    this.env.gust = 0;
+    const { sim } = this.race!;
+    w.hazards.forEach((h, i) => {
+      if (h.kind === 'gust') this.env.gust = Math.max(this.env.gust, Math.abs(gustPush(h, s.progress, sim.time)) / 6);
+      if (h.kind !== 'roller' && h.kind !== 'swing') return;
+      const p = sim.hazards[i];
+      if (p.beat === this.beats[i]) return;
+      const first = this.beats[i] === undefined;
+      this.beats[i] = p.beat;
+      if (first || !p.on || !ears.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < 60)) return;
+      this.audio.thing(h.kind === 'swing' ? 'swing' : h.model === 'log' ? 'log' : h.model === 'barrel' ? 'barrel' : 'stone', p.x, p.y, p.z, h.r, ears);
+      if (h.kind === 'roller') st.particles.thump(p.x, p.y - h.r, p.z, h.r);
+    });
     this.audio.update(dt, this.race!.shown, ears, this.env);
   }
 

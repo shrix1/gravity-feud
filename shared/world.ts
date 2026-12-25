@@ -789,6 +789,44 @@ const CLEAR: Record<ScatterKind, number> = {
   treeA: 1.5, treeB: 1.4, treeC: 1.3, snag: 1.1, sapling: 0.8, bush: 0.7, fern: 0.15, grass: 0, flower: 0.15, rockS: 0.05, rockM: 0.9, rockL: 1.8, log: 1.8, stump: 1.0, debris: 0, cliff: 1, pebble: -9,
 };
 
+/** Ground kept clear of anything hard: the outside of corners, and both sides of where people land. */
+function runOff(w: World): Uint8Array {
+  const { nx1, nz1, hf } = w;
+  const m = new Uint8Array(nx1 * nz1);
+  const mark = (L: Line, i: number, d0: number, d1: number) => {
+    const c = Math.cos(L.yaw[i]);
+    const s = Math.sin(L.yaw[i]);
+    const step = d1 > d0 ? 0.7 : -0.7;
+    for (let d = d0; step > 0 ? d <= d1 : d >= d1; d += step) {
+      const a = Math.round(L.x[i] + c * d - hf.x0);
+      const b = Math.round(L.z[i] - s * d - hf.z0);
+      if (a > 0 && b > 0 && a < nx1 && b < nz1) m[b * nx1 + a] = 1;
+    }
+  };
+  for (const L of w.lines) {
+    for (let i = 0; i < L.n; i++) {
+      // where does the bend that matters here lie? speed carries people wide a little after its tightest point
+      const c = L.curv[Math.max(0, i - 12)];
+      const room = Math.min(7.5, Math.abs(c) * 190);
+      if (room < 1) continue;
+      const hw = L.w[i] / 2;
+      // a left bend (+) throws you to the right (-)
+      if (c > 0) mark(L, i, -hw * 0.8, -hw - room);
+      else mark(L, i, hw * 0.8, hw + room);
+    }
+    for (const q of L.shapes) {
+      if (q.k !== 'table' && q.k !== 'gap' && q.k !== 'kick') continue;
+      const fly = Math.max(18, q.top + q.down);
+      for (let i = Math.round((q.s0 + q.up + fly * 0.5) / DS); i < Math.min(L.n, Math.round((q.s0 + q.up + fly * 1.5 + 14) / DS)); i++) {
+        const hw = L.w[i] / 2;
+        mark(L, i, hw * 0.8, hw + 3.4);
+        mark(L, i, -hw * 0.8, -hw - 3.4);
+      }
+    }
+  }
+  return m;
+}
+
 function scatterAll(w: World) {
   const { nx1, nz1, hf } = w;
   const x0 = hf.x0;
@@ -798,6 +836,7 @@ function scatterAll(w: World) {
   // far from any line nobody needs small plants: build a rough distance map from the edge map
   const far = new Float32Array(nx1 * nz1).fill(1e9);
   distanceToTrail(w, far);
+  const free = runOff(w);
   for (let ki = 0; ki < SCATTER.length; ki++) {
     const kind = SCATTER[ki];
     let max = 0;
@@ -822,6 +861,7 @@ function scatterAll(w: World) {
         if (w.edge[k] > 134 && kind !== 'debris' && kind !== 'pebble') continue;
         const d = dens[w.zone[k]]?.[kind] ?? 0;
         if (d <= 0) continue;
+        if (free[k] && (big || kind === 'rockL' || kind === 'rockM' || kind === 'stump' || kind === 'log')) continue;
         let p = d / max;
         // clumps and clearings
         const cl = 0.5 + 0.5 * noise2(x / (big ? 34 : 9), z / (big ? 34 : 9), seed + 90 + ki);
@@ -837,7 +877,7 @@ function scatterAll(w: World) {
         const st = Math.hypot(gx, gz);
         if (big && st > 1.15) continue;
         if ((kind === 'grass' || kind === 'fern' || kind === 'bush' || kind === 'flower' || kind === 'log' || kind === 'stump') && st > 1.0) continue;
-        if (kind.startsWith('rock') && st > 0.95) continue;
+        if ((kind.startsWith('rock') || kind === 'debris') && st > (kind === 'debris' ? 0.6 : 0.95)) continue;
         if (w.wet[k] > 120 && kind !== 'rockS' && kind !== 'rockM' && kind !== 'fern') continue;
         const r3 = hash2(i, j, seed + ki * 17 + 4);
         const r4 = hash2(i, j, seed + ki * 17 + 5);

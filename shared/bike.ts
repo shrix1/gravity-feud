@@ -74,6 +74,10 @@ export interface Rider {
   safeLine: number;
   crashFor: number;
   stuck: number;
+  /** where the rider last got anywhere, and how long ago that was */
+  markX: number;
+  markZ: number;
+  markT: number;
   lastHit: number;
   attackCool: number;
   /** who touched this rider last, credited with the crash if one follows */
@@ -88,6 +92,8 @@ export interface Rider {
   stats: { crashes: number; knockdowns: number; topSpeed: number; bigAir: number; bestTrick: string; bestPts: number };
   /** multiplies pedal and boost, for computer riders and catch-up */
   power: number;
+  /** how hard the air holds this rider back; 1 = like everybody, more = slower (how easy rivals are made easy) */
+  wind: number;
   /** bike set-up, see TYRES and SUSPENSION */
   tyres: 0 | 1 | 2;
   suspension: 0 | 1 | 2;
@@ -122,12 +128,16 @@ export function newRider(id: number, g: Ground): Rider {
     safeS: 6, safeLine: 0,
     crashFor: TUNE.crashTime,
     stuck: 0,
+    markX: 0,
+    markZ: 0,
+    markT: 0,
     lastHit: 9,
     attackCool: 0,
     blame: -1, blameT: 0,
     air: [], poseHold: 0, poseDone: false, used: {}, combo: 0, comboT: 0,
     stats: { crashes: 0, knockdowns: 0, topSpeed: 0, bigAir: 0, bestTrick: '', bestPts: 0 },
     power: 1,
+    wind: 1,
     tyres: 1,
     suspension: 1,
   };
@@ -166,6 +176,7 @@ export function placeRider(r: Rider, g: Ground, x: number, z: number, yaw: numbe
   r.sinceGround = 0;
   r.load = TUNE.mass * GRAV;
   r.stuck = 0;
+  r.markT = 0;
   r.safeS = r.t.s;
   r.safeLine = r.t.line;
   s.progress = r.t.progress;
@@ -269,7 +280,13 @@ export function crash(r: Rider, impact: number, cause: CrashCause, emit: Emit) {
 export function respawn(r: Rider, g: Ground, emit: Emit) {
   const line = r.safeLine;
   const L = g.w.lines[line];
-  const back = clamp(r.safeS - 3, 2, L.length - 2);
+  let back = clamp(r.safeS - 3, 2, L.length - 2);
+  // whoever ends up in a chasm goes on from its far side: a missed jump costs time, it does not trap anybody
+  for (const q of L.feats)
+    if (q.f.k === 'chasm') {
+      const reach = q.f.w / 2 + q.f.depth * 0.55 + 3;
+      if (back > q.s - reach - 16 && back < q.s + reach + 4) back = q.s + reach + 4;
+    }
   const p = g.point(line, back, 0, { x: 0, y: 0, z: 0, yaw: 0 });
   placeRider(r, g, p.x, p.z, p.yaw, 6.5);
   // placing searches the whole course; near a fork that may pick the other line, so put the known one back
@@ -477,7 +494,7 @@ export function stepRider(r: Rider, g: Ground, dt: number, emit: Emit) {
   if (ground) torque += T.com * drive * 0.22;
 
   const tuck = clamp01(lean) * (1 - throttle * 0.5);
-  const dragK = lerp(T.drag, T.dragTuck, tuck);
+  const dragK = lerp(T.drag, T.dragTuck, tuck) * r.wind;
   Fx -= dragK * spd * s.vx;
   Fy -= dragK * spd * s.vy;
   Fz -= dragK * spd * s.vz;
@@ -666,6 +683,13 @@ export function stepRider(r: Rider, g: Ground, dt: number, emit: Emit) {
   if (!frozen && !done) {
     if (spd < 0.8 || off > 32) r.stuck += dt * (off > 32 ? 2 : 1);
     else r.stuck = Math.max(0, r.stuck - dt * 2);
+    // pedalling hard and getting nowhere, like rocking about at the bottom of a ditch
+    if ((s.x - r.markX) ** 2 + (s.z - r.markZ) ** 2 > 81) {
+      r.markX = s.x;
+      r.markZ = s.z;
+      r.markT = 0;
+    } else if (throttle > 0.3) r.markT += dt;
+    if (r.markT > 5) r.stuck = 7;
     if (off > 70 || r.stuck > 6 || !g.w.hf.inside(s.x, s.z, 4)) {
       crash(r, 0, 'reset', emit);
       r.crashFor = 0.3;

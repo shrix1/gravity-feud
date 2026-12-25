@@ -28,6 +28,6 @@ export function trackInfos(best: Record<string, number>): TrackInfo[] {
       if (f.k === 'arch' && f.label === 'finish') finish = segStart[i] + f.at;
     }));
     void resolveAt;
-    return { id: def.id, name: def.name, place: def.place, blurb: def.blurb, lengthM: Math.round(finish), dropM: Math.round(hi - lo), path, profile, bestTime: best[def.id] };
+    return { id: def.id, name: def.name, place: def.place, blurb: def.blurb, lengthM: Math.round(finish), dropM: Math.round(hi - lo), path, profile, bestTime: best[def.id], image: `${import.meta.env?.BASE_URL ?? '/'}ui/tracks/${def.id}.webp` };
   });
 }

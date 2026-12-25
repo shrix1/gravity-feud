@@ -11,7 +11,7 @@ const rounds = Number(process.argv[3] ?? 3);
 const all: typeof SPEEDS = JSON.parse(JSON.stringify(SPEEDS));
 for (let k = 0; k < rounds; k++) {
   const w = buildWorld({ ...trackById(id), speeds: all[id] });
-  const acc = w.lines.map((L) => ({ sum: new Float64Array(Math.ceil(L.length / 10) + 1), n: new Float64Array(Math.ceil(L.length / 10) + 1) }));
+  const acc = w.lines.map((L) => Array.from({ length: Math.ceil(L.length / 10) + 1 }, () => [] as number[]));
   let best = 1e9;
   // every rider alone on the hill would be too clean, a full field too messy: four at a time, twice
   for (const seed of [11 + k, 47 + k]) {
@@ -26,15 +26,19 @@ for (let k = 0; k < rounds; k++) {
         if (r.s.mode === RiderMode.CRASH || r.s.mode === RiderMode.FINISHED || r.grace > 0.2) continue;
         const a = acc[r.s.line];
         const q = Math.round(r.t.s / 10);
-        a.sum[q] += Math.hypot(r.s.vx, r.s.vz);
-        a.n[q]++;
+        a[q].push(Math.hypot(r.s.vx, r.s.vz));
       }
     }
     best = Math.min(best, ...sim.riders.map((r) => r.s.finishTime || 1e9));
   }
   const out: Record<number, number[]> = {};
   acc.forEach((a, l) => {
-    const v = Array.from(a.sum, (s, i) => (a.n[i] ? s / a.n[i] : 0));
+    // the faster half counts: slow riders are safe on any landing, fast ones are not
+    const v = a.map((q) => {
+      q.sort((x, y) => y - x);
+      const top = q.slice(0, Math.ceil(q.length * 0.5));
+      return top.length ? top.reduce((x, y) => x + y, 0) / top.length : 0;
+    });
     for (let i = 0; i < v.length; i++) if (!v[i]) v[i] = v[i - 1] || v.slice(i).find((q) => q > 0) || 14;
     const old = all[id]?.[l];
     out[l] = v.map((q, i) => +(old?.[i] ? q * 0.6 + old[i] * 0.4 : q).toFixed(1));

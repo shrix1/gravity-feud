@@ -33,8 +33,10 @@ export interface HazardPose {
   /** how far it has rolled, radians, and the direction it moves in */
   turn: number;
   yaw: number;
+  /** goes up by one every time it hits the ground, for the sound and the dust */
+  beat: number;
 }
-export const newPose = (): HazardPose => ({ on: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, turn: 0, yaw: 0 });
+export const newPose = (): HazardPose => ({ on: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, turn: 0, yaw: 0, beat: 0 });
 
 const STEP = 1.5;
 export function hazardPose(h: Hazard, t: number, o: HazardPose): HazardPose {
@@ -67,6 +69,7 @@ export function hazardPose(h: Hazard, t: number, o: HazardPose): HazardPose {
     o.vy = Math.sin(th) * h.a * om;
     o.turn = th;
     o.yaw = h.yaw;
+    o.beat = Math.floor((t / h.period + h.phase) * 2);
     return o;
   }
   // roller
@@ -83,6 +86,7 @@ export function hazardPose(h: Hazard, t: number, o: HazardPose): HazardPose {
   // stones hop: every lap a little differently
   const beat = 3.1 + hash2(lap, 7) * 1.7;
   const hop = Math.abs(Math.sin((d / beat) * Math.PI)) * 0.3 * Math.min(1, h.speed / 8) * (h.model === 'log' ? 0.3 : 1);
+  o.beat = lap * 64 + Math.floor(d / beat);
   o.x = lerp(a.x, b.x, f);
   o.y = lerp(a.y, b.y, f) + h.r * 0.92 + hop;
   o.z = lerp(a.z, b.z, f);

@@ -36,6 +36,8 @@ export class Scene {
   /** 0..1: how deep the local players are in a huge jump */
   air = 0;
   canopy = 0.5;
+  /** wind across the trail, on top of the wind of riding */
+  private gale = 0;
   /** -1..1 per listener; NaN = by the usual split-screen layout */
   readonly sides = new Float32Array(MAX_E).fill(NaN);
 
@@ -110,6 +112,7 @@ export class Scene {
     const share = shareGain(nE);
     const canopy = clamp(fin(env.canopy), 0, 1);
     this.canopy += (canopy - this.canopy) * (1 - Math.exp(-dt / 0.5));
+    this.gale += (clamp(fin(env.gust ?? 0), 0, 1.2) - this.gale) * (1 - Math.exp(-dt / 0.18));
     f[1] = nE ? nR : 0;
     f[2] = nE;
     f[3] = dt;
@@ -158,7 +161,7 @@ export class Scene {
         balance = s.mode === RiderMode.RIDE && v > 2 ? s.balance : 1;
       }
       const a = (this.earAir[i] += (up - this.earAir[i]) * (1 - Math.exp(-dt / 0.12)));
-      const wind = windLevel(v) * (1 - 0.5 * calm);
+      const wind = windLevel(v) * (1 - 0.5 * calm) + 0.55 * this.gale;
       const k = Math.min(1.4, v / 27.8);
       f[o + EP.gain] = share * (1 - 0.35 * big);
       f[o + EP.pan] = this.side(i, nE);
@@ -169,7 +172,7 @@ export class Scene {
       f[o + EP.mid] = wind * (0.155 + 0.03 * a);
       f[o + EP.midFreq] = 330 + 560 * k + 380 * a * k;
       f[o + EP.high] = wind * k * (0.006 + 0.009 * a);
-      f[o + EP.gust] = 0.6 - 0.35 * a;
+      f[o + EP.gust] = 0.6 - 0.35 * a + 0.6 * this.gale;
       f[o + EP.passRate] = passRate(v, canopy, lateral);
       f[o + EP.passGain] = 0.6 * Math.min(1.3, k) * (1 - 0.7 * a);
       f[o + EP.passTime] = passSeconds(v);
@@ -301,6 +304,30 @@ export class Scene {
     this.send(s);
   }
 
+  /** A thing on the course that makes a noise by itself: a stone bouncing past, a log swinging on its ropes. */
+  thing(what: 'stone' | 'barrel' | 'log' | 'swing', x: number, y: number, z: number, size: number, ears: Ear[]) {
+    if (!ears.length) return;
+    this.place(x, y, z, ears);
+    if (this.pGain < 0.01) return;
+    const big = clamp(size, 0.3, 1.3);
+    if (what === 'stone') {
+      this.play('thud', 1.25 * big, 0.95 - 0.3 * big);
+      this.play('rock', 0.6 * big, 0.72);
+      this.play('debris', 0.4, 0.9, 0.04);
+    } else if (what === 'barrel') {
+      this.play('wood', 0.5, 0.7);
+      this.play('metal', 0.18, 0.7, 0.01);
+      this.play('thud', 0.5, 1.2);
+    } else if (what === 'log') {
+      this.play('wood', 0.75, 0.55);
+      this.play('thud', 0.9, 0.9);
+      this.play('plank', 0.35, 0.6, 0.02);
+    } else {
+      this.play('whoosh', 0.8, 0.45, 0, 3200);
+      this.play('wood', 0.2, 0.4, 0.05, 1800);
+    }
+  }
+
   /** Plays what happened. Returns how far music and ambience should step back, 0..1. */
   event(e: GameEvent, riders: BikeState[], ears: Ear[]): number {
     const n = Math.min(ears.length, MAX_E);
@@ -365,6 +392,12 @@ export class Scene {
         this.layers(hitLayers(e.weapon, e.down));
         return local || by >= 0 ? (e.down ? 0.55 : 0.25) : 0;
       }
+      case 'smash':
+        this.play('wood', 0.95, 0.78);
+        this.play('plank', 0.8, 0.85, 0.012);
+        this.play('debris', 0.65, 0.95, 0.05);
+        this.play('thud', 0.45, 1.15);
+        return local ? 0.2 : 0;
       case 'bump':
         this.layers(bumpLayers(e.impact));
         return 0;

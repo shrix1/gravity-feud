@@ -88,7 +88,8 @@ export class Sim {
       r.s.mode = RiderMode.WAIT;
       if (kind === 'bot') r.assist = 0.85;
       this.riders.push(r);
-      this.brains.push(kind === 'bot' ? newBrain(i, opts.difficulty, opts.seed) : null);
+      const brain = kind === 'bot' ? newBrain(i, opts.difficulty, opts.seed) : null;
+      this.brains.push(brain);
       this.remote.push(kind === 'remote');
       this.miss.push(0);
       this.lastThrottle.push(9);
@@ -181,13 +182,15 @@ export class Sim {
   private catchUp(r: Rider) {
     let best = -1;
     for (let i = 0; i < this.riders.length; i++) if (this.opts.riders[i] !== 'bot') best = Math.max(best, this.riders[i].s.progress);
+    const brain = this.brains[r.s.id];
+    const legs = brain?.legs ?? 1;
     if (best < 0) {
-      r.power = 1;
+      r.power = legs;
       return;
     }
     const gap = r.s.progress - best;
     const k = [1, 0.8, 0.6, 0.35][this.opts.difficulty];
-    r.power = gap > 0 ? lerp(1, 0.8, clamp01((gap - 15) / 90) * k) : lerp(1, 1.16, clamp01((-gap - 25) / 120) * k);
+    r.power = legs * (gap > 0 ? lerp(1, 0.8, clamp01((gap - 15) / 90) * k) : lerp(1, 1.16, clamp01((-gap - 25) / 120) * k));
   }
 
   private sortOrder() {
@@ -399,7 +402,8 @@ export class Sim {
     const s = r.s;
     const w = WEAPONS[weapon];
     if (s.mode === RiderMode.CRASH || s.mode === RiderMode.FINISHED || r.grace > 0) return false;
-    const soft = this.opts.riders[victim] === 'human' ? [0.6, 0.8, 1, 1.15][this.opts.difficulty] : 1;
+    // rivals scuffle among themselves, but save the knock-outs for you
+    const soft = this.opts.riders[victim] === 'human' ? [0.6, 0.8, 1, 1.15][this.opts.difficulty] : this.opts.riders[by] === 'bot' ? 0.45 : 1;
     s.balance -= w.dmg * soft * (s.mode === RiderMode.AIR ? 1.5 : 1);
     r.lastHit = 0;
     r.blame = by;
