@@ -64,7 +64,7 @@ const what = {
   /** the game is updated while somebody has it open, a file does not arrive, somebody mistypes the address */
   async update() {
     const checks = [];
-    const p = await open(ctx, srv.url, { quality: 'low' });
+    const p = await open(ctx, srv.url, { quality: 'low', allow: /world.worker|could not be loaded|ERR_FAILED|second try/i });
     const says = (re) => p.waitForFunction((r) => new RegExp(r, 'i').test(document.body.innerText), re.source, { timeout: 20000 }).then(() => true, () => false);
     // through the menus to another course than the one behind them, which is loaded already
     const setup = async () => {
@@ -98,7 +98,6 @@ const what = {
     await start();
     checks.push(['an old page loads itself again', await p.waitForFunction('!window.__before && window.__game && window.__game.phase === "menu"', null, { timeout: 40000 }).then(() => true, () => false)]);
     checks.push(['and says why', await says(/has been updated/)]);
-    const mine = p.errors.filter((e) => !/world worker|could not be loaded|ERR_FAILED/i.test(e));
     await p.close();
     // an old page in a room: it renews itself before the race, or two versions of the course would be in one race
     const host = await open(ctx, srv.url, { quality: 'low' });
@@ -128,7 +127,7 @@ const what = {
     await q.click('a');
     checks.push(['a mistyped address leads back to the start', q.url() === srv.url, q.url()]);
     await q.close();
-    return report('update', checks, mine);
+    return report('update', checks, p.errors);
   },
   /** one file gets lost on the way: it is asked for again, nobody rides as a stand-in and nothing solid is invisible */
   async lost() {
@@ -138,7 +137,7 @@ const what = {
       let left = 1;
       const once = (r) => (left-- > 0 ? r.abort('connectionreset') : r.continue());
       await ctx.route(re, once);
-      const p = await open(ctx, srv.url, { quality: 'low' }).catch((e) => (errors.push(`${re.source}: ${String(e).slice(0, 200)}`), null));
+      const p = await open(ctx, srv.url, { quality: 'low', allow: /ERR_CONNECTION_RESET|second try/ }).catch((e) => (errors.push(`${re.source}: ${String(e).slice(0, 200)}`), null));
       if (p) {
         const good = await p.waitForFunction(() => {
           const g = window.__game;
@@ -147,7 +146,7 @@ const what = {
           return g.models.real.rider && g.models.real.bike && !!g.dresser.rig && !balls && g.stage.foliage.group.children.some((o) => /^stone/.test(o.name)) && g.audio.unpacked;
         }, null, { timeout: 15000 }).then(() => true, () => false);
         checks.push([`${re.source.replaceAll('\\', '')} lost once: everything is there all the same`, good && left < 1]);
-        errors.push(...p.errors.filter((e) => !/ERR_CONNECTION_RESET/.test(e)));
+        errors.push(...p.errors);
         await p.close();
       }
       await ctx.unroute(re, once);

@@ -28,11 +28,7 @@ for f in "$js" "$tex"; do
   # kept, but asked for again each time: a file that is gone must not stay in anybody's browser, and one that is there costs no second download
   is "  is asked for again each time" 'max-age=0.*must-revalidate' "$(field "$h" cache-control)"
   is "  and is not sent twice" '^HTTP/[0-9.]+ 304' "$(head_of -H "If-None-Match: $(field "$h" etag)" "$URL/$f")"
-  if [ "$f" = "$js" ]; then
-    z=$(field "$h" content-encoding)
-    # the server on this machine does not compress; Cloudflare has to
-    case $URL in https:*) is "  comes compressed" 'br|gzip|zstd' "$z" ;; *) echo "       compressed: ${z:-no}" ;; esac
-  fi
+  [ "$f" = "$js" ] && is "  comes compressed" 'br|gzip|zstd' "$(field "$h" content-encoding)"
 done
 for f in assets/index-GONE.js some/where/else; do is "$f does not exist" '^404' "$(get -o /dev/null -w '%{http_code} %{content_type}' "$URL/$f")"; done
 
