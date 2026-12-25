@@ -544,7 +544,8 @@ export class Game implements GameApi {
     });
     if (pause && !this.pauseWas && !this.paused) this.setPaused(true, this.input.lastDevice);
     this.pauseWas = pause;
-    if (this.paused && !cfg.online) return;
+    // a pause page that opened by itself (controller unplugged) stops the race just the same
+    if (!cfg.online && (this.paused || (inMenu && this.phase === 'race'))) return;
 
     let events: GameEvent[];
     if (this.raceNet) {
@@ -553,9 +554,9 @@ export class Game implements GameApi {
       for (const e of events) this.net.sendEvent(e);
       this.net.sendStates(r.sim.riders.map((q) => q.s), r.sim.time);
     } else {
-      // the world holds its breath for a moment in really big air
+      // the world holds its breath when you take a rival down or cross the line
       this.slowT = Math.max(0, this.slowT - dt);
-      r.slow = 1;
+      r.slow += ((this.slowT > 0 ? 0.32 : 1) - r.slow) * (1 - Math.exp(-dt * (this.slowT > 0 ? 22 : 7)));
       events = r.update(dt);
     }
     // online, the server announces finishes (ours too), so that everybody sees the same order
@@ -612,6 +613,11 @@ export class Game implements GameApi {
     if (victim >= 0) this.ui.event(victim, e, false, 'by' in e && e.by >= 0 ? nameOf(e.by) : 'other' in e ? nameOf(e.other) : undefined);
     if (doer >= 0 && doer !== victim) this.ui.event(doer, e, true, nameOf(e.id));
     if (victim < 0 && doer < 0) return;
+    // only when nobody else shares the clock
+    if (!this.raceNet && humans.length === 1 && this.phase === 'race' && !this.settings.reducedMotion) {
+      if (e.t === 'crash' && doer >= 0 && doer !== victim) this.slowT = 0.5;
+      if (e.t === 'finish' && victim >= 0) this.slowT = 0.8;
+    }
     const cam = r.cams[victim];
     if (victim >= 0) {
       if (e.t === 'land') {

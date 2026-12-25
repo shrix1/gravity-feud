@@ -90,7 +90,12 @@ export class RideCamera {
     this.pitch += (clamp(climb, -0.75, 0.4) - this.pitch) * (1 - Math.exp(-k * (air ? 2.2 : 4.6)));
     // follow the body closely, but let it move about in the frame
     C.copy(B).sub(this.focus);
-    if (C.lengthSq() > 36) this.focus.copy(B);
+    if (C.lengthSq() > 36) {
+      // put back on the trail, or joined a race under way: cut, do not fly there
+      this.focus.copy(B);
+      this.yaw = travel;
+      this.pitch = climb;
+    }
     this.focus.x += C.x * (1 - Math.exp(-k * 26));
     this.focus.z += C.z * (1 - Math.exp(-k * 26));
     this.focus.y += C.y * (1 - Math.exp(-k * (air ? 13 : 17)));
