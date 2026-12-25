@@ -445,6 +445,7 @@ export const rider = (c: Ctx): Make => () => {
   const { s, game } = c;
   const look = game.profile.look;
   const pl = plate(look.number, look.name, 'hero');
+  const before = JSON.stringify(look);
   const show = () => {
     pl.querySelector('.num')!.textContent = String(look.number);
     pl.querySelector('.who')!.textContent = look.name;
@@ -578,7 +579,15 @@ export const rider = (c: Ctx): Make => () => {
       turn(page === 'kit' ? 'bike' : 'kit');
       return true;
     },
-    close: () => game.preview(null),
+    close: () => {
+      game.preview(null);
+      // whoever has joined the split screen first is this rider as well; a guest in the same kit gets the one taken off
+      const first = c.slots[0];
+      if (!first || JSON.stringify(look) === before) return;
+      const twin = c.slots.find((q) => q && q !== first && q.look.primary === look.primary);
+      if (twin) for (const p of PARTS) twin.look[p.key] = first.look[p.key];
+      first.look = { ...look };
+    },
   };
 };
 

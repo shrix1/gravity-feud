@@ -9,6 +9,7 @@ import { attract, CAMERAS } from '../render/camera.ts';
 import { createGfx, type Gfx, type Level, LEVELS, type Quality } from '../render/gfx.ts';
 import { setQuat } from '../../shared/bike.ts';
 import { gustPush } from '../../shared/hazards.ts';
+import { LAST_CALL } from '../../shared/race.ts';
 import { Dresser, type Kit, kitOf } from '../render/dress.ts';
 import { Loaders } from '../render/loaders.ts';
 import { Models } from '../render/models.ts';
@@ -136,6 +137,17 @@ export class Game implements GameApi {
     this.pickLevel();
     this.addView();
     for (const ev of ['pointerdown', 'keydown', 'touchend']) window.addEventListener(ev, () => void this.audio.unlock(), { passive: true });
+    let told = false;
+    this.input.onPad = () => {
+      void this.audio.unlock();
+      if (told) return;
+      told = true;
+      // Safari makes no sound before a key or a click, a controller does not count there
+      setTimeout(() => {
+        const a = this.audio.context;
+        if (a && a.state !== 'running') this.ui.notice('Press a key or click once for sound', 'warn');
+      }, 1500);
+    };
     this.audio.setScreenSides?.([0, 0]);
     const sounds = this.audio.preload(`${this.base}assets/audio/`).catch(() => {});
     this.applyAudio();
@@ -149,6 +161,8 @@ export class Game implements GameApi {
     this.ui.loading(1, 'Ready');
     this.phase = 'menu';
     this.last = performance.now();
+    // presses made while loading must not run through the menus
+    this.input.takeMenu();
     this.ui.title();
     if (renewed()) this.ui.notice('The game has been updated. This is the new version.', 'info');
     this.audio.music('menu');
@@ -587,6 +601,7 @@ export class Game implements GameApi {
       c.shakeAmount = this.settings.reducedMotion ? 0.25 : g.shake;
       c.baseFov = g.fov;
     });
+    this.race?.humans().forEach((i) => (this.race!.sim.riders[i].assist = this.settings.assist));
     if (!this.gfx) return;
     const before = this.quality;
     // back to automatic: measure afresh
@@ -913,6 +928,7 @@ export class Game implements GameApi {
     const nameOf = (i: number) => r.looks[i]?.name ?? 'Rider';
     if (victim >= 0) this.ui.event(victim, e, e.t === 'land' || e.t === 'finish', 'by' in e && e.by >= 0 ? nameOf(e.by) : 'other' in e ? nameOf(e.other) : undefined);
     if (doer >= 0 && doer !== victim) this.ui.event(doer, e, true, nameOf(e.id));
+    if (e.t === 'finish' && !this.raceNet && humans.length > 1 && humans.every((i) => i === e.id || !r.sim.riders[i].s.finishTime)) this.ui.notice(`The race ends in ${LAST_CALL} seconds`);
     if (victim < 0 && doer < 0) return;
     // only when nobody else shares the clock
     if (!this.raceNet && humans.length === 1 && this.phase === 'race' && !this.settings.reducedMotion) {

@@ -8,6 +8,8 @@ import { assert, boot, Driver, overflow, sleep } from './lib.mjs';
 const app = await boot();
 const calls = (page, name) => page.evaluate((n) => window.dev.calls.filter((c) => c[0] === n).map((c) => c[1]), name);
 const report = [];
+/** after a race presses count once there was a pause: somebody still tapping has not seen the page yet */
+const calmDown = () => sleep(760);
 
 // ------------------------------------------------------------------ one device, everything
 const walk = (kind) => async () => {
@@ -139,6 +141,16 @@ const walk = (kind) => async () => {
   if (pad) assert(after.pad.hop[0] === 2 && after.pad.attackL.length === 0, `${kind}: rebinding ${JSON.stringify(after.pad)}`);
   else assert(after.kb1.hop[0] === 'KeyQ' && after.kb1.attackL.length === 0, `${kind}: rebinding ${JSON.stringify(after.kb1)}`);
   assert(after.notes.some((n) => n.startsWith('Hit left has no')), `${kind}: the lost binding must be announced (${after.notes})`);
+  if (pad) {
+    // a look at the ready-made layouts does not cost one's own
+    await d.press('back');
+    await d.to('preset');
+    await d.press('right', 'left');
+    assert(await page.evaluate(() => window.dev.input.controls.preset === 'custom' && window.dev.input.controls.pad.hop[0] === 2), `${kind}: own layout is lost`);
+    await d.to('binds');
+    await d.press('ok');
+    await d.to('pad.hop');
+  }
   // leaving a capture alone changes nothing: Escape on the keyboard, the timer on a pad
   await d.press('ok');
   await d.expect('capture');
@@ -153,16 +165,16 @@ const walk = (kind) => async () => {
     await d.to('kb2.hop');
     await d.press('ok');
     await d.frames(3);
-    await page.keyboard.press('m');
+    await page.keyboard.press('n');
     await d.frames(3);
-    assert((await page.evaluate(() => window.dev.input.controls.kb2.hop[0])) === 'KeyM', 'keyboard: right half rebinding');
+    assert((await page.evaluate(() => window.dev.input.controls.kb2.hop[0])) === 'KeyN', 'keyboard: right half rebinding');
     await d.press('left');
   }
   // the row of presets under the table: down to it, then along
   while (!(await d.state()).focus.startsWith('p-')) await d.press('down');
   await d.to(pad ? 'p-modern' : 'p-keys', 'right');
   await d.press('ok');
-  assert(await page.evaluate((p) => (p ? window.dev.input.controls.pad.hop[0] === 0 : window.dev.input.controls.kb1.hop[0] === 'Space' && window.dev.input.controls.kb2.hop[0] === 'ShiftRight'), pad), `${kind}: reset`);
+  assert(await page.evaluate((p) => (p ? window.dev.input.controls.pad.hop[0] === 0 : window.dev.input.controls.kb1.hop[0] === 'Space' && window.dev.input.controls.kb2.hop[0] === 'KeyM'), pad), `${kind}: reset`);
   await d.press('back', 'back');
   await d.expect('menu');
 
@@ -247,11 +259,15 @@ const walk = (kind) => async () => {
   await d.frames();
   await d.expect('results');
   await d.glyphs();
+  await d.press('ok', 'ok', 'ok');
+  await d.expect('results', 'while still tapping');
+  d.silent.splice(-3);
+  await calmDown();
   await d.press('ok');
   await sleep(100);
   await d.expect('', 'race again');
   await page.evaluate(() => window.dev.ui.results(window.dev.results(1), window.dev.cfg(1), null));
-  await d.frames();
+  await calmDown();
   await d.to('course', 'right');
   await d.press('ok');
   await d.expect('setup', 'change course');
@@ -303,13 +319,14 @@ const cup = (kind) => async () => {
 
   // results without "race again", then the table, then the next mountain
   await page.evaluate(() => window.dev.cupResults(1));
-  await d.frames();
+  await calmDown();
   await d.expect('results');
   assert((await ids()) === 'standings,watch,leave', `${kind}: results in a cup offer ${await ids()}`);
   await d.press('ok');
   await d.expect('standings');
   await d.glyphs();
   assert(/race 2 of 3/.test(await page.evaluate(() => document.querySelector('.upnext').textContent)) && (await page.evaluate(() => document.querySelector('.leg h3').textContent)) === 'Redwall Canyon', `${kind}: next mountain`);
+  await calmDown();
   await d.press('back');
   await d.expect('confirm');
   await d.press('back');
@@ -317,12 +334,12 @@ const cup = (kind) => async () => {
   // a failed start comes back to the table and says why
   await page.evaluate(() => (window.dev.failRace = 'The mountain did not load'));
   await d.press('ok');
-  await sleep(60);
+  await calmDown();
   await d.expect('standings', 'after a failed start');
   assert(/did not load/.test(await page.evaluate(() => document.querySelector('.notes').textContent)), `${kind}: failure is told`);
   await page.evaluate(() => ((window.dev.failRace = ''), (window.dev.dudRace = true)));
   await d.press('ok');
-  await sleep(60);
+  await calmDown();
   await d.expect('standings', 'after a start that led nowhere');
   await page.evaluate(() => (window.dev.dudRace = false));
   await d.press('ok');
@@ -332,14 +349,16 @@ const cup = (kind) => async () => {
 
   // the last one: podium, own place, new cup, main menu
   await page.evaluate(() => window.dev.cupResults(3));
-  await d.frames();
+  await calmDown();
   assert((await ids()) === 'standings,watch', `${kind}: after the last race`);
-  await d.press('ok');
+  // back is not the replay, whatever stands last
+  await d.press('back');
   await d.expect('podium');
   const end = await page.evaluate(() => ({ first: document.querySelector('.s1 .who span').textContent, yours: document.querySelector('.yours').textContent, rows: document.querySelectorAll('.srow.me').length, steps: document.querySelectorAll('.step').length }));
   assert(end.first === 'Sorrel' && /^1stYour place/.test(end.yours) && end.rows === 1 && end.steps === 3, `${kind}: podium ${JSON.stringify(end)}`);
   // the game calls menu() late, when its attract scene is up; by then I have walked on
   await page.evaluate(() => (window.dev.menuDelay = 300));
+  await calmDown();
   await d.press('ok');
   await d.expect('cup', 'new cup');
   await d.press('up');
@@ -352,8 +371,10 @@ const cup = (kind) => async () => {
   const lost = await page.evaluate(() => [document.querySelector('.pleft h1').textContent, document.querySelector('.yours b').textContent, document.querySelectorAll('.step.me').length].join());
   assert(lost === 'Dunmore wins the cup,5th,0', `${kind}: somebody else wins: ${lost}`);
   await page.evaluate(() => window.dev.cupResults(2));
-  await d.frames();
-  await d.press('ok', 'back');
+  await calmDown();
+  await d.press('ok');
+  await calmDown();
+  await d.press('back');
   await d.expect('confirm');
   await d.press('right', 'ok');
   await d.expect('menu', 'left the cup');

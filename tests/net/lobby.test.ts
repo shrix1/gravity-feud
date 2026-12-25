@@ -81,6 +81,18 @@ test('quick match puts people together and fills the next room when one is full'
   expect(x.net.room!.code).not.toBe(hidden.code);
 });
 
+test('a search that was given up leaves the room opened after it alone', async () => {
+  const [a, b] = ['Asha', 'Ben'].map(player);
+  await a.net.create({ public: true });
+  const old = b.net.quickMatch().then(() => 'in a room', (e: Error) => e.message);
+  b.net.leave();
+  const { code } = await b.net.create({ public: false });
+  expect(await old).toBe('Called off');
+  await wait(300);
+  expect(b.net.room).toMatchObject({ code, amHost: true });
+  expect(b.net.connected).toBe(true);
+});
+
 test('host leaves: the longest-present player takes over', async () => {
   const [a, b, c] = ['Asha', 'Ben', 'Cleo'].map(player);
   const { code } = await a.net.create({ public: false });

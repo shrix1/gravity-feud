@@ -26,6 +26,8 @@
 
 .gf { position: fixed; inset: 0; overflow: clip; color: var(--plate); font: 500 1.15rem/1.25 'GF Text', 'Barlow Condensed', sans-serif; font-feature-settings: 'tnum'; user-select: none; -webkit-user-select: none; pointer-events: none; }
 .gf.open { pointer-events: auto; }
+/* the picture behind: nobody rides with the mouse, so no arrow stands in it */
+:has(+ .gf:not(.open)) { cursor: none; }
 .gf *, .gf *::before, .gf *::after { box-sizing: border-box; }
 .gf :is(h1, h2, h3, p, dl, dd, dt) { margin: 0; }
 .gf svg { display: block; }

@@ -1,5 +1,5 @@
 /** Options in five pages: picture, sound, time trial, controls, how to ride. And the page where buttons are changed. */
-import { ACTIONS, KEY_PRESETS, type Action, type KeyMap, type PadKind } from '../input/input.ts';
+import { ACTIONS, isClassic, KEY_PRESETS, type Action, type KeyMap, type PadKind } from '../input/input.ts';
 import type { GraphicsSettings } from './api.ts';
 import { button, choice, sign, slider, toggle, type Item, type Make, type Row, type Shell } from './core.ts';
 import type { Ctx } from './ctx.ts';
@@ -85,10 +85,10 @@ export const options = (c: Ctx, page?: number): Make => () => {
   const controls = (): Item[] => {
     const k = set.controls;
     const presets: ['modern' | 'classic' | 'custom', string][] = [['modern', 'Modern'], ['classic', 'Classic 2003']];
-    if (k.preset === 'custom') presets.push(['custom', 'Your own']);
+    if (k.preset === 'custom' || k.own) presets.push(['custom', 'Your own']);
     drawArt();
     const preset = choice(s, 'preset', 'Pad layout', presets, () => k.preset, (v) => {
-      if (v !== 'custom') game.input.usePreset(v);
+      game.input.usePreset(v);
       c.save();
       drawArt();
     });
@@ -132,7 +132,7 @@ export const options = (c: Ctx, page?: number): Make => () => {
     const d = s.game.input.lastDevice;
     const pad = d.startsWith('pad:');
     const kind = game.input.kindOf(d);
-    const classic = set.controls.preset === 'classic';
+    const classic = isClassic(set.controls);
     const g = (a: Parameters<typeof actionGlyph>[2]) => actionGlyph(game.input, d, a) || '<span class="unbound">not set</span>';
     const card = (t: string, glyphs: string, text: string) => h('div.how-to', null, h('div.kb', null, raw(`<span>${glyphs}</span>`)), h('div', null, h('h3', null, t), h('p', null, text)));
     const flip = pad ? `${g('hop')}<em>+</em>${stickGlyph(kind, 'L', 'd')}` : `${g('hop')}<em>+</em>${g('down')}`;
@@ -215,10 +215,14 @@ export const binds = (c: Ctx): Make => () => {
       } else q.el.innerHTML = k[q.col][q.a as keyof KeyMap].map(keyGlyph).join('');
       const none = !q.el.innerHTML;
       q.el.classList.toggle('none', none);
-      if (none) q.el.textContent = q.a === 'pose' && q.col === 'pad' && k.preset === 'classic' ? 'Shoulders' : 'Not set';
+      if (none) q.el.textContent = q.a === 'pose' && q.col === 'pad' && isClassic(k) ? 'Shoulders' : 'Not set';
     }
   };
-  const bare = (col: 'pad' | 'kb1' | 'kb2') => new Set(all.filter((a) => (col === 'pad' ? !(a in DIRS) && !k.pad[a as Action].length : !k[col][a as keyof KeyMap].length)));
+  /** everything without a button or a key; a key may also be missing in the other half now */
+  const bare = (col: 'pad' | 'kb1' | 'kb2') =>
+    col === 'pad'
+      ? all.filter((a) => !(a in DIRS) && !k.pad[a as Action].length).map(label)
+      : (['kb1', 'kb2'] as const).flatMap((q) => all.filter((a) => !k[q][a as keyof KeyMap].length).map((a) => label(a) + (q === col ? '' : ` (${q === 'kb1' ? 'left' : 'right'} half)`)));
   const ask = (col: 'pad' | 'kb1' | 'kb2', a: Bindable) => {
     if (col === 'pad' && !input.devices().some((d) => d.id.startsWith('pad:'))) {
       game.sound('error');
@@ -230,10 +234,10 @@ export const binds = (c: Ctx): Make => () => {
         const before = bare(col);
         if (col === 'pad') input.bindPad(a as Action, press.button!);
         else input.bindKey(col, a as keyof KeyMap, press.key!);
-        const lost = [...bare(col)].filter((q) => !before.has(q));
+        const lost = bare(col).filter((q) => !before.includes(q));
         c.save();
         draw();
-        if (lost.length) s.notice(`${lost.map(label).join(' and ')} ${lost.length > 1 ? 'have' : 'has'} no ${col === 'pad' ? 'button' : 'key'} now`, 'warn');
+        if (lost.length) s.notice(`${lost.join(' and ')} ${lost.length > 1 ? 'have' : 'has'} no ${col === 'pad' ? 'button' : 'key'} now`, 'warn');
       }),
       true,
     );
@@ -274,6 +278,12 @@ const capture = (s: Shell, col: 'pad' | 'kb1' | 'kb2', what: string, got: (p: { 
     if (p && (col === 'pad') !== (p.button !== undefined)) {
       // wrong device: say so and keep waiting
       s.game.sound('error');
+      return void listen();
+    }
+    if (p?.key && /^(Control|Alt|Meta|OS|CapsLock|ContextMenu|F\d)/.test(p.key)) {
+      // with Ctrl held, the W of pedalling closes the page
+      s.game.sound('error');
+      s.notice('The browser needs that key for itself. Take another one', 'warn');
       return void listen();
     }
     alive = false;

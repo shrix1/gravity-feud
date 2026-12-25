@@ -4,7 +4,7 @@ import { newBrain, think } from '../../shared/ai.ts';
 import { DT, placeRider } from '../../shared/bike.ts';
 import { hazardPose, gustPush, newPose } from '../../shared/hazards.ts';
 import { mulberry32 } from '../../shared/math.ts';
-import { Sim } from '../../shared/race.ts';
+import { LAST_CALL, Sim } from '../../shared/race.ts';
 import { TRACKS } from '../../shared/tracks/index.ts';
 import { RiderMode, Trick, Weapon } from '../../shared/types.ts';
 import { buildWorld, type World } from '../../shared/world.ts';
@@ -117,6 +117,17 @@ describe(`${id}: racing`, () => {
     expect(go(3)).toEqual(a);
     expect(go(4)).not.toEqual(a);
   }, 20000);
+  it('ends without somebody who has put the controller down', () => {
+    const s = race({ riders: ['human', 'human', 'bot'] });
+    s.startCountdown(0.1);
+    run(s, 1);
+    Object.assign(s.riders[0].s, { mode: RiderMode.FINISHED, finishTime: s.time });
+    run(s, LAST_CALL - 1);
+    expect(s.phase).toBe('race');
+    run(s, 2);
+    expect(s.phase).toBe('over');
+    expect(s.results!.find((r) => r.id === 1)).toMatchObject({ time: 0, place: 3 });
+  });
   it('survives a player who presses everything at random', () => {
     const s = race({ riders: ['human', 'human', 'human', 'human', 'bot', 'bot', 'bot', 'bot'], seed: 9 });
     s.startCountdown(0.1);

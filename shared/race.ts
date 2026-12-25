@@ -31,6 +31,9 @@ export const WEAPONS = [
   { name: 'Bottle', reach: 32, dmg: 0.62, pts: 420, push: 0.6, cool: 0.8 },
 ];
 
+/** seconds the others on the same screen still get once the first of them is in; online the server has a limit of its own */
+export const LAST_CALL = 90;
+
 export interface SimOptions {
   mode: GameMode;
   difficulty: Difficulty;
@@ -171,6 +174,9 @@ export class Sim {
         this.overT += dt;
         if (this.overT > 1.2) this.finishRace();
       }
+      // somebody may have put the controller down: a bike left alone can sit in a dip for ever
+      const first = Math.min(...humans.map((r) => r.s.finishTime || Infinity));
+      if (humans.length > 1 && this.time > first + LAST_CALL) this.finishRace();
     }
   }
 

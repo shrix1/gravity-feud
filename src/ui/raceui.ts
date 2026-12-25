@@ -205,7 +205,8 @@ export const results = (c: Ctx, r: RaceResult[], cfg: RaceConfig, best: { time: 
     name: 'results',
     el: h('section.results' + (trial ? '.timed' : ''), null, h('div.left', null, sign(cup ? `Race ${cup.round} of ${cup.rounds}` : 'Finish'), boards, line, won, next), ...(trial ? [figures, public10!.el] : [table]), h('div.acts', null, ...items.map((i) => i.el))),
     items,
-    back: () => items.at(-1)!.ok!({ device: 'kb1', mouse: false }),
+    // after the last cup race the replay is the last item, and there is nothing to leave
+    back: () => (cup?.over ? items[0] : items.at(-1)!).ok!({ device: 'kb1', mouse: false }),
     close: () => public10?.close(),
     prompts: () => [{ key: 'ok', label: 'Choose' }, { key: 'back', label: cup ? (cup.over ? 'Final standings' : 'Leave cup') : cfg.online ? 'Leave' : 'Main menu' }],
   };

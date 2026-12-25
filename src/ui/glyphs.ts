@@ -11,8 +11,16 @@ const PS_SHAPES = [
 ];
 const ARROW: Record<string, string> = { u: 'M12 5l6 8h-4v6h-4v-6H6z', d: 'M12 19l6-8h-4V5h-4v6H6z', l: 'M5 12l8-6v4h6v4h-6v4z', r: 'M19 12l-8-6v4H5v4h6v4z' };
 
+type Layout = ReadonlyMap<string, string>;
+/** What is printed on the keys, where the browser tells (Chrome, Edge). A code is a place with an American name: KeyW says Z in France. */
+let printed: Layout | null = null;
+(globalThis.navigator as { keyboard?: { getLayoutMap?(): Promise<Layout> } } | undefined)?.keyboard?.getLayoutMap?.().then((m) => (printed = m), () => {});
+
 /** Longer names than input.ts gives, for keys whose symbol our fonts do not carry. */
 export function keyLabel(code: string): string {
+  // the digits stay: a French keyboard gives them only with Shift
+  const own = /^Digit/.test(code) ? undefined : printed?.get(code);
+  if (own) return own === 'ß' ? own : own.toUpperCase();
   const n = { Backspace: 'Bksp', Escape: 'Esc', ControlLeft: 'L Ctrl', ControlRight: 'R Ctrl', AltLeft: 'L Alt', AltRight: 'R Alt', MetaLeft: 'L Cmd', MetaRight: 'R Cmd', BracketLeft: '[', BracketRight: ']', Minus: '-', Equal: '=', Backslash: '\\', Backquote: '`', CapsLock: 'Caps' }[code];
   return n ?? keyName(code).replace(/^Numpad/, 'Num ');
 }

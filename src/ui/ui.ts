@@ -2,7 +2,7 @@
 import './ui.css';
 import type { RaceConfig } from '../../shared/types.ts';
 import type { CreateUi, CupState, UiApi } from './api.ts';
-import { Shell } from './core.ts';
+import { Shell, type Make } from './core.ts';
 import { cupSetup, podium, standings } from './cup.ts';
 import type { Ctx } from './ctx.ts';
 import { h, raw } from './dom.ts';
@@ -76,16 +76,21 @@ export const createUi: CreateUi = (root, game) => {
     // done without a race is a failure too: nobody should be left on the loading screen
     job().then(() => !racing && loading.on && failed(), failed);
   };
+  /** a page after a race: nobody should tap it away unseen */
+  const after = (make: Make) => {
+    s.reset(make);
+    s.settle();
+  };
   /** between two cup races, and after the last */
   const table = (f: RaceConfig, cup: CupState) => {
     if (cup.over)
-      return s.reset(
+      return after(
         podium(c, cup, (what) => {
           if (what === 'cup') c.mode = 'cup';
           c.leaveRace(what === 'cup' ? 'setup' : 'menu');
         }),
       );
-    s.reset(
+    after(
       standings(c, cup, (what) => {
         if (what === 'menu') return c.leaveRace('menu');
         begin({ ...f, track: cup.tracks[cup.round] ?? f.track }, `Race ${cup.round + 1} of ${cup.rounds}`, () => game.nextCupRace(), () => table(f, cup));
@@ -188,7 +193,7 @@ export const createUi: CreateUi = (root, game) => {
       game.input.takeMenu();
       // a copy: the game moves its own table on while ours is still on show
       const cup = game.cup && !f.online ? structuredClone(game.cup) : null;
-      s.reset(
+      after(
         results(c, r, f, best, cup, (what) => {
           if (what === 'standings') table(f, cup!);
           else if (what === 'again') {

@@ -4,7 +4,7 @@
  * say changes; number wheels are strips that slide, so clock and speed never cause layout; no strings are built in a frame
  * (all transforms come from tables).
  */
-import type { InputManager } from '../input/input.ts';
+import { isClassic, type InputManager } from '../input/input.ts';
 import type { DeviceId, GameEvent, LocalPlayer, RaceConfig } from '../../shared/types.ts';
 import type { GameApi, HudFrame } from './api.ts';
 import { clock, h, inkOn, ordinal, raw, thousands } from './dom.ts';
@@ -102,7 +102,8 @@ class View {
   private toastUntil = 0;
   private splitUntil = 0;
   private countUntil = 0;
-  private kmh: number;
+  private kmh = 0;
+  private unit = document.createTextNode('');
   private now = 0;
   private finPlace = 0;
 
@@ -116,7 +117,7 @@ class View {
     mph: boolean,
     best: number,
   ) {
-    this.kmh = mph ? 2.23694 : 3.6;
+    this.units(mph);
     const many = players > 1;
     const trial = cfg.mode !== 'race';
     this.el.classList.toggle('many', many);
@@ -130,7 +131,7 @@ class View {
     this.dlt.append(this.dltText);
     this.ptsEl.append(this.pts, h('small', null, 'pts'));
     this.split.append(h('b', null, this.splitTime), h('span', null, this.splitGap));
-    this.spd.append(h('div.kph', null, ...this.speed.map((w) => w.el), h('small', null, mph ? 'mph' : 'km/h')), this.nrg);
+    this.spd.append(h('div.kph', null, ...this.speed.map((w) => w.el), h('small', null, this.unit)), this.nrg);
     this.bar.append(this.done);
     for (let i = 0; i < 8; i++) {
       const el = h('div.rd', null, h('i'));
@@ -173,7 +174,7 @@ class View {
     const act = (a: Parameters<typeof actionGlyph>[2]) => actionGlyph(this.input, dev, a);
     const special: Record<string, () => string> = {
       steer: () => (pad ? stickGlyph(kind, 'L', 'x') : act('left') + act('right')),
-      trick: () => (!pad ? `${act('pose')}<em>+</em>${act('left')}` : this.input.controls.preset === 'classic' ? padGlyph(kind, 4) + padGlyph(kind, 5) : stickGlyph(kind, 'R', 'x')),
+      trick: () => (!pad ? `${act('pose')}<em>+</em>${act('left')}` : isClassic(this.input.controls) ? padGlyph(kind, 4) + padGlyph(kind, 5) : stickGlyph(kind, 'R', 'x')),
       flip: () => `${act('flip') || act('hop')}<em>+</em>${pad ? stickGlyph(kind, 'L', 'd') : act('down')}`,
     };
     this.tip.replaceChildren(
@@ -183,6 +184,14 @@ class View {
         return h('span.g', null, raw(`<span>${(special[m[1]] ?? (() => act(m[1] as never)))()}</span>`));
       }),
     );
+  }
+
+  /** may be changed on the pause page */
+  units(mph: boolean) {
+    const k = mph ? 2.23694 : 3.6;
+    if (k === this.kmh) return;
+    this.kmh = k;
+    this.unit.data = mph ? 'mph' : 'km/h';
   }
 
   size(x: number, y: number, w: number, hh: number) {
@@ -493,6 +502,7 @@ export class Hud {
     });
   }
   frame(i: number, f: HudFrame) {
+    this.views[i]?.units(this.game.settings.graphics.units === 'mph');
     this.views[i]?.frame(f, performance.now() / 1000);
   }
   hint(i: number, text: string | null) {

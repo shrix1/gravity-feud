@@ -76,7 +76,8 @@ export class Shell {
       this.setMouse(false);
       if (!/^(Arrow|Key[WASDQE]$|Enter|Space|Escape|Backspace|Tab)/.test(e.code) && !e.metaKey && !e.ctrlKey) this.anyKey?.();
     });
-    window.addEventListener('keyup', (e) => this.held.delete(e.code));
+    // a Mac never tells what is let go while Cmd is down
+    window.addEventListener('keyup', (e) => (/^Meta/.test(e.code) ? this.held.clear() : this.held.delete(e.code)));
     window.addEventListener('blur', () => this.held.clear());
     root.addEventListener('pointermove', (e) => {
       if (!this.active || (e.movementX === 0 && e.movementY === 0)) return;
@@ -150,6 +151,7 @@ export class Shell {
     const t = this.stack.at(-1);
     this.root.classList.toggle('open', !!t);
     this.cur = null;
+    this.deaf = 0;
     if (!t) {
       this.bar.replaceChildren();
       this.root.dataset.screen = '';
@@ -241,12 +243,24 @@ export class Shell {
   }
 
   // ---------------------------------------------------------------- presses
+  private deaf = 0;
+  /** Presses count after a pause only: whoever is still tapping to get on with it has not seen this page yet. */
+  settle() {
+    this.deaf = performance.now() + 700;
+  }
+  private early(p: MenuPress): boolean {
+    const now = performance.now();
+    if (now >= this.deaf) return false;
+    // a direction that is held, or a stick that is stuck, does not prolong it
+    if (!p.repeat) this.deaf = Math.max(this.deaf, now + 500);
+    return true;
+  }
   update(dt: number) {
     const q = this.game.input.takeMenu();
     for (const p of q) {
       if (!this.active) break;
       this.setMouse(false);
-      this.press(p);
+      if (!this.early(p)) this.press(p);
     }
     this.checkKind();
     this.top?.tick?.(dt);

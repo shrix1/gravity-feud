@@ -37,16 +37,22 @@ export const KEY_PRESETS: { kb1: KeyMap; kb2: KeyMap } = {
     pedal: ['KeyW'], brake: ['KeyS'], hop: ['Space'], boost: ['ShiftLeft'], attackL: ['KeyQ'], attackR: ['KeyE'], slide: ['KeyC'], flip: ['KeyR'], pose: ['KeyF'],
     lookBack: ['KeyX'], camera: ['KeyV'], respawn: ['KeyT'], pause: ['Escape'],
   },
+  // hop is not on the right Shift key: while the left one is held, neither a Mac nor Windows says properly when it is let go
   kb2: {
     left: ['ArrowLeft'], right: ['ArrowRight'], up: ['ArrowUp'], down: ['ArrowDown'],
-    pedal: ['ArrowUp'], brake: ['ArrowDown'], hop: ['ShiftRight'], boost: ['Enter'], attackL: ['Comma'], attackR: ['Period'], slide: ['Slash'], flip: ['Quote'], pose: ['Semicolon'],
+    pedal: ['ArrowUp'], brake: ['ArrowDown'], hop: ['KeyM'], boost: ['Enter'], attackL: ['Comma'], attackR: ['Period'], slide: ['Slash'], flip: ['Quote'], pose: ['Semicolon'],
     lookBack: ['KeyL'], camera: ['KeyP'], respawn: ['Backspace'], pause: ['Escape'],
   },
 };
 
+/** Classic 2003, with or without buttons changed by hand */
+export const isClassic = (c: ControlSettings) => (c.preset === 'custom' ? c.base : c.preset) === 'classic';
+
 export interface ControlSettings {
   pad: PadMap;
   preset: 'modern' | 'classic' | 'custom';
+  /** what one's own layout was made from: it decides what the right stick and the shoulders do */
+  base: 'modern' | 'classic';
   kb1: KeyMap;
   kb2: KeyMap;
   deadzone: number;
@@ -54,17 +60,21 @@ export interface ControlSettings {
   sensitivity: number;
   rumble: number;
   invertLean: boolean;
+  /** one's own layout, kept while a ready-made one is in use */
+  own: PadMap | null;
 }
 
 export const defaultControls = (): ControlSettings => ({
   pad: structuredClone(PAD_PRESETS.modern.map),
   preset: 'modern',
+  base: 'modern',
   kb1: structuredClone(KEY_PRESETS.kb1),
   kb2: structuredClone(KEY_PRESETS.kb2),
   deadzone: 0.12,
   sensitivity: 1,
   rumble: 1,
   invertLean: false,
+  own: null,
 });
 
 export interface DeviceInfo {
@@ -213,6 +223,8 @@ export class InputManager {
   /** keyboard drives the game only when no text field has focus */
   enabled = true;
   lastDevice: DeviceId = 'kb1';
+  /** a controller was touched: pads send no events, and for some players this is the only gesture there is */
+  onPad: () => void = () => {};
   /** tests can feed pads through this instead of navigator.getGamepads */
   source: () => (Gamepad | null)[] = () => (typeof navigator !== 'undefined' && navigator.getGamepads ? Array.from(navigator.getGamepads()) : []);
 
@@ -224,6 +236,7 @@ export class InputManager {
       const typing = !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable);
       if (this.capture && !typing) {
         e.preventDefault();
+        if (e.repeat) return;
         if (e.code === 'Escape') {
           this.capture = null;
           this.changed();
@@ -231,14 +244,24 @@ export class InputManager {
         return;
       }
       if (typing || !this.enabled) return;
+      // whatever was missed: a key that repeats is down
+      if (e.repeat) this.keys.add(e.code);
       if (/^(Arrow|Space|Tab|Slash|Quote|Backspace)/.test(e.code) || (e.code === 'Enter' && el === document.body)) e.preventDefault();
+      // two Shift keys down and one let go: a Mac reports that as another press of it
+      if (!e.repeat && /^Shift/.test(e.code) && this.keys.has(e.code)) return void this.keys.delete(e.code);
       if (!e.repeat) {
         this.keys.add(e.code);
         this.fresh.add(e.code);
       }
       this.keyMenu(e.code, e.repeat);
     });
-    target.addEventListener('keyup', (e) => this.keys.delete(e.code));
+    target.addEventListener('keyup', (e) => {
+      this.keys.delete(e.code);
+      if (!/^Meta/.test(e.code)) return;
+      // a Mac never tells what was let go while Cmd was down. Pedalling is held for long and stays, the rest has to repeat to count again
+      const pedals = [...this.controls.kb1.pedal, ...this.controls.kb2.pedal];
+      this.keys.forEach((k) => pedals.includes(k) || this.keys.delete(k));
+    });
     target.addEventListener('blur', () => this.keys.clear());
     target.addEventListener('gamepadconnected', () => this.changed());
     target.addEventListener('gamepaddisconnected', () => this.changed());
@@ -331,7 +354,7 @@ export class InputManager {
     const curve = Math.sign(sx) * Math.pow(Math.abs(sx), 1 / clampS(c.sensitivity));
     add(out, 'steer', curve);
     add(out, 'lean', (c.invertLean ? 1 : -1) * sy);
-    const classic = c.preset === 'classic';
+    const classic = isClassic(c);
     out.throttle = Math.max(out.throttle, val('pedal'), classic && !air ? Math.max(0, -ry) : 0);
     out.brake = Math.max(out.brake, val('brake'), classic && !air ? Math.max(0, ry) : 0);
     out.hop ||= on('hop');
@@ -348,7 +371,7 @@ export class InputManager {
     out.drift = Math.max(out.drift, !air && on('slide') ? 1 : 0, m.slideTap);
 
     // ---- in the air
-    const sh = (b[BTN.LB] > 0.4 ? 1 : 0) | (b[BTN.RB] > 0.4 ? 2 : 0) | (b[BTN.LT] > 0.4 ? 4 : 0) | (b[BTN.RT] > 0.4 ? 8 : 0);
+    const sh = !classic ? (on('pose') ? 1 : 0) : (b[BTN.LB] > 0.4 ? 1 : 0) | (b[BTN.RB] > 0.4 ? 2 : 0) | (b[BTN.LT] > 0.4 ? 4 : 0) | (b[BTN.RT] > 0.4 ? 8 : 0);
     if (air && !m.airWas) m.held = sh;
     m.airWas = air;
     m.held &= sh;
@@ -375,7 +398,7 @@ export class InputManager {
     }
     const pressed = sh & ~m.held;
     if (classic) out.trick = POSE_BY_SHOULDERS[pressed] ?? 0;
-    else if (on('pose') && pressed & 2) out.trick = Trick.ONE_HANDER;
+    else if (pressed) out.trick = Trick.ONE_HANDER;
   }
 
   private keyboard(which: 'kb1' | 'kb2', out: BikeInput, ex: PlayerExtras, air: boolean) {
@@ -428,7 +451,7 @@ export class InputManager {
     }
     m.pedalWas = pedal;
     const d = sx > 0.75 ? 1 : sx < -0.75 ? -1 : 0;
-    if (this.controls.preset === 'classic' && d !== 0 && m.dirWas === 0) {
+    if (isClassic(this.controls) && d !== 0 && m.dirWas === 0) {
       const last = d > 0 ? m.rightT : m.leftT;
       if (this.now - last < 0.26) m.slideTap = 1;
       if (d > 0) m.rightT = this.now;
@@ -483,7 +506,10 @@ export class InputManager {
     // riding counts as using it as well, and the triggers are no menu buttons. Only what is newly pressed: something may be stuck
     let use = Math.abs(lx) > 0.6 || Math.abs(ly) > 0.6 ? 1 : 0;
     s.btn.forEach((v, b) => (use |= v > 0.6 ? 2 << b : 0));
-    if (use & ~(m['use'] ?? 0)) this.lastDevice = d;
+    if (use & ~(m['use'] ?? 0)) {
+      this.lastDevice = d;
+      this.onPad();
+    }
     m['use'] = use;
     for (const k in held) {
       const key = k as MenuPress['key'];
@@ -525,19 +551,26 @@ export class InputManager {
     // one button, one job on the ground: take it away from whoever had it (flip and pose may share)
     for (const o of ACTIONS) if (o !== a && !(['flip', 'pose'].includes(o) || ['flip', 'pose'].includes(a))) map[o] = map[o].filter((b) => b !== button);
     map[a] = [button];
+    if (this.controls.preset !== 'custom') this.controls.base = this.controls.preset;
     this.controls.preset = 'custom';
   }
   bindKey(which: 'kb1' | 'kb2', a: keyof KeyMap, code: string) {
-    const map = this.controls[which];
-    for (const o of Object.keys(map) as (keyof KeyMap)[]) {
-      const pair = (o === 'up' && a === 'pedal') || (o === 'pedal' && a === 'up') || (o === 'down' && a === 'brake') || (o === 'brake' && a === 'down');
-      if (o !== a && !pair) map[o] = map[o].filter((k) => k !== code);
+    // the other half gives it up as well: whoever rides alone uses both, and for two people it would move two riders
+    for (const half of ['kb1', 'kb2'] as const) {
+      const map = this.controls[half];
+      for (const o of Object.keys(map) as (keyof KeyMap)[]) {
+        const pair = half === which && ((o === 'up' && a === 'pedal') || (o === 'pedal' && a === 'up') || (o === 'down' && a === 'brake') || (o === 'brake' && a === 'down'));
+        if (!pair) map[o] = map[o].filter((k) => k !== code);
+      }
     }
-    map[a] = [code];
+    this.controls[which][a] = [code];
   }
-  usePreset(p: 'modern' | 'classic') {
-    this.controls.pad = structuredClone(PAD_PRESETS[p].map);
-    this.controls.preset = p;
+  usePreset(p: ControlSettings['preset']) {
+    const c = this.controls;
+    if (c.preset === 'custom') c.own = c.pad;
+    // an older layout may lack an action that has been added since
+    c.pad = structuredClone(p === 'custom' ? { ...PAD_PRESETS.modern.map, ...c.own } : PAD_PRESETS[p].map);
+    c.preset = p;
   }
 
   // ------------------------------------------------------------------ rumble

@@ -1,5 +1,5 @@
 /** Drawn controllers and keyboard with every binding written on them. */
-import { ACTIONS, BTN, BUTTON_NAMES, type Action, type ControlSettings, type KeyMap, type PadKind } from '../input/input.ts';
+import { ACTIONS, BTN, BUTTON_NAMES, isClassic, type Action, type ControlSettings, type KeyMap, type PadKind } from '../input/input.ts';
 import { ACTION_LABEL } from './data.ts';
 import { keyLabel } from './glyphs.ts';
 
@@ -23,7 +23,7 @@ const words = (c: ControlSettings, b: number) => ACTIONS.filter((a) => c.pad[a].
 export function padDrawing(kind: PadKind, c: ControlSettings): string {
   const g = kind === 'ps' ? PS : XBOX;
   const names = BUTTON_NAMES[kind].slice();
-  const classic = c.preset === 'classic';
+  const classic = isClassic(c);
   const shoulder = classic ? ['In the air: trick'] : [];
   const at = (b: number) => words(c, b);
   const sh = (b: number) => {
