@@ -122,7 +122,7 @@ const EVENING: Record<string, Pick<BiomeLook, 'grade' | 'shafts' | 'ranges' | 'd
     dustLight: 0.62,
   },
   highline: {
-    sky: { image: 'assets/sky/eve_clouds.webp', sunU: 0.63831, sunV: 0.45972, azimuth: 48 * DEG, elevation: 14, lift: 6.7, skySat: 1.35, skyTint: 0xffffff, sunColour: 0xffc090, sunPower: 8.5, ground: 0x4a463e, hazeDensity: 0.00009, hazeTint: 0xd4d4dc, mistHeight: 0, mistDensity: 0.0003, clouds: 0.35, glow: 0.11 },
+    sky: { image: 'assets/sky/eve_clouds.webp', sunU: 0.63831, sunV: 0.45972, azimuth: 48 * DEG, elevation: 14, lift: 6.7, skySat: 1.35, skyTint: 0xffffff, sunColour: 0xffc090, sunPower: 8.5, ground: 0x5a6478, hazeDensity: 0.00009, hazeTint: 0xd4d4dc, mistHeight: 0, mistDensity: 0.0003, clouds: 0.35, glow: 0.11 },
     grade: { exposure: 0.94, contrast: 1.5, saturation: 1.28, cool: 0x0a1022, warm: 0xfff0de, vignette: 0.2, grain: 0.03 },
     shafts: 0.002,
     ranges: 0xf2c8b0,

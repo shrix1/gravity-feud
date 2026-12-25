@@ -318,9 +318,15 @@ export class Terrain {
       if (wx?.wet) {
         // rain gathers wherever the trail is flat enough and a little hollow
         const hollow = n0.mul(0.45).add(n1.mul(0.5)).add(shape.a.sub(0.5).mul(2.2)).add(tr.g.mul(0.1)).add(best.oneMinus().mul(0.25));
-        pud.assign(pud.max(T.smoothstep(0.16, 0.42, hollow).mul(trail.max(wet)).mul(falloff(0.03, 0.085, slope)).mul(wx.wet)));
+        pud.assign(pud.max(T.smoothstep(0.08, 0.34, hollow).mul(trail.max(wet)).mul(falloff(0.035, 0.1, slope)).mul(wx.wet)));
       }
-      rough.assign(T.mix(rough, wx?.wet ? 0.15 : 0.06, pud));
+      // a soaked trail is the brightest thing under a grey sky: a film of water lies on the packed earth and between the stones
+      const film = T.float(0).toVar();
+      if (wx?.wet) {
+        film.assign(trail.max(rock.mul(0.6)).mul(T.smoothstep(-0.55, 0.35, n1.add(n0.mul(0.6)))).mul(0.45 * wx.wet).add(trail.mul(0.4 * wx.wet)).clamp(0, 1));
+        rough.assign(T.mix(rough, T.float(0.27), film));
+      }
+      rough.assign(T.mix(rough, wx?.wet ? 0.13 : 0.06, pud));
       col.mulAssign(pud.mul(0.45).oneMinus());
 
       // dust and packed earth take turns every few metres
@@ -382,7 +388,7 @@ export class Terrain {
       rough.mulAssign(T.float(1).sub(rut.mul(rutK).mul(0.12)));
       const rutN = side.div(sl).mul(rutD.mul(rutK).mul(1.05)).toVar();
       const fade = falloff(8, 70, dist).mul(0.55).add(0.75).mul(worn.mul(0.35).oneMinus());
-      const t = nrm.mul(2).sub(1).mul(fade).mul(pud.oneMinus()).mul(stoneK.mul(0.6).oneMinus()).add(T.vec2(rutN.x, rutN.y.negate())).add(T.vec2(stoneT.x, stoneT.y.negate())).toVar();
+      const t = nrm.mul(2).sub(1).mul(fade).mul(pud.oneMinus()).mul(film.mul(0.45).oneMinus()).mul(stoneK.mul(0.6).oneMinus()).add(T.vec2(rutN.x, rutN.y.negate())).add(T.vec2(stoneT.x, stoneT.y.negate())).toVar();
       const bump = T.float(1).toVar();
       if (wx?.wet) {
         // rings where drops hit, and the white speck of the hit itself
@@ -405,7 +411,7 @@ export class Terrain {
           }
         });
       }
-      gShine.assign(T.mix(T.mix(T.float(0.12), T.float(0.3), trail.max(rock)), T.float(1), T.smoothstep(0.45, 0.85, damp.max(wet)).mul(0.6).max(pud.mul(wx?.wet ? 0.7 : 1))));
+      gShine.assign(T.mix(T.mix(T.float(0.12), T.float(0.3), trail.max(rock)), T.float(1), T.smoothstep(0.45, 0.85, damp.max(wet)).mul(0.6).max(film.mul(0.9)).max(pud.mul(wx?.wet ? 0.9 : 1))));
       const cover = wx?.cover ?? 0;
       if (this.snow || cover) {
         // lies on flat ground, thins out on steep faces, trodden and dirty where people ride
