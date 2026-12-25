@@ -125,7 +125,7 @@ export class Spin {
     const track = T.smoothstep(0.0815, 0.0835, r).mul(T.mix(1, 0.8, T.smoothstep(0.0855, 0.0865, r).mul(T.smoothstep(0.0958, 0.0968, r).oneMinus()))).mul(T.mix(1, 0.4, T.smoothstep(0.0985, 0.1, r)));
     const rotor = layer.greaterThan(1.5);
     const dust = vMore.x.toVar();
-    m.colorNode = T.mix(T.select(rotor, rgb(0xb4b6b8), rgb(0xb0b2b6)), dirt, dust.mul(T.select(rotor, 0.25, 0.7)));
+    m.colorNode = T.mix(T.select(rotor, rgb(0xb4b6b8).mul(tempered(vHow.w)), rgb(0xb0b2b6)), dirt, dust.mul(T.select(rotor, 0.25, 0.7)));
     m.roughnessNode = T.mix(T.select(rotor, 0.3, 0.36), 0.95, dust);
     m.metalnessNode = dust.oneMinus().mul(0.95);
     m.aoNode = vMore.y.pow(1.4);
@@ -174,5 +174,7 @@ export class Spin {
   }
 }
 const b2 = (v: N, axis: N): N => v.sub(axis.mul(v.dot(axis)));
+/** hot steel loses its silver */
+export const tempered = (heat: N): N => T.mix(T.vec3(1), T.vec3(0.42, 0.34, 0.3), T.smoothstep(0.3, 0.9, heat));
 /** steel that has been held too long: a dark red that only shows in the shade, orange at the very most */
 export const glowing = (heat: N): N => T.mix(T.vec3(0.12, 0.003, 0), T.vec3(0.62, 0.055, 0.003), heat.mul(heat)).mul(T.smoothstep(0.25, 1, heat));

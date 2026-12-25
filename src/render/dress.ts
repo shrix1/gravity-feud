@@ -6,7 +6,7 @@ import * as THREE from 'three/webgpu';
 import type { RiderLook } from '../../shared/types.ts';
 import { CLOTHES, PARTS } from './fuse.ts';
 import type { Models } from './models.ts';
-import { glowing } from './spin.ts';
+import { glowing, tempered } from './spin.ts';
 import { falloff, type N, rgb, ripple, sway, swayLike, T } from './tsl.ts';
 import { uWet } from './weather.ts';
 
@@ -330,6 +330,9 @@ export class Dresser {
       })
         .ElseIf(is('rim'), () => {
           c.assign(T.mix(c, R, mk3.b));
+        })
+        .ElseIf(is('disc'), () => {
+          c.mulAssign(tempered(value('heat', 0)));
         })
         .ElseIf(is('chain'), () => {
           c.assign(c.mul(link.rgb));
