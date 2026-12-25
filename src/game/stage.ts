@@ -48,7 +48,7 @@ export class Stage {
     st.foliage.setLevel(level);
     progress(0.8, 'Hanging the banners');
     st.props = await Props.build(world, st.ground, models, sky, base, look.ranges ?? 0xffffff, look.rangeFade ?? 0);
-    st.particles = new Particles(st.ground, sky, world.def.biome, (x, z) => st.canopyAt(x, z));
+    st.particles = new Particles(st.ground, sky, world.def.biome, (x, z) => st.canopyAt(x, z), look.dustLight ?? 1);
     st.hazards = await HazardView.build(world, models);
     st.tracks = new Tracks(st.ground, !!look.snow);
     uWet.value = look.weather?.wet ?? 0;

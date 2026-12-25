@@ -104,9 +104,13 @@ export class View {
     const u = this.u;
     const scenePass = own(T.pass(scene, cam));
     const useAo = l.aoSamples > 0;
-    scenePass.setMRT(T.mrt({ output: T.output, velocity: T.velocity }));
+    // Dust and snowflakes are see-through, and so is the movement they write down: otherwise whatever is behind the empty corners
+    // of a flake would be smeared along with it. That needs an alpha channel.
+    const mrt = T.mrt({ output: T.output, velocity: T.vec4(T.velocity.xy, 0, T.output.a) });
+    mrt.setBlendMode('velocity', new (THREE as unknown as { BlendMode: new (b: number) => unknown }).BlendMode((THREE as unknown as { MaterialBlending: number }).MaterialBlending));
+    scenePass.setMRT(mrt);
     const vt = scenePass.getTexture('velocity');
-    vt.format = THREE.RGFormat;
+    vt.format = THREE.RGBAFormat;
     vt.type = THREE.HalfFloatType;
     const colour = scenePass.getTextureNode();
     const depth = scenePass.getTextureNode('depth');

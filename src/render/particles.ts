@@ -94,7 +94,7 @@ export class Particles {
   /** what the ground of this mountain is mostly made of */
   private readonly home: Surf;
 
-  constructor(g: Ground, sky: Sky, biome: string, canopy: (x: number, z: number) => number) {
+  constructor(g: Ground, sky: Sky, biome: string, canopy: (x: number, z: number) => number, light = 1) {
     this.g = g;
     this.home = biome === 'canyon' ? Surf.SAND : biome === 'highline' ? Surf.GRAVEL : Surf.DIRT;
     this.canopy = canopy;
@@ -142,7 +142,9 @@ export class Particles {
     // dust lights up when you look through it towards the sun
     const view = T.positionWorld.sub(T.cameraPosition).normalize();
     const glow = view.dot(T.vec3(sun.x, sun.y, sun.z)).max(0).pow(5).mul(1.5).add(0.72);
-    soft.colorNode = vTone.rgb.mul(glow).mul(puff.mul(0.35).add(0.8));
+    // as bright as the light it hangs in, and a little of its colour
+    const warm = T.mix(T.vec3(1), rgb(sky.look.sunColour), 0.45);
+    soft.colorNode = vTone.rgb.mul(warm).mul(glow).mul(puff.mul(0.35).add(0.8)).mul(light);
     const near = T.smoothstep(0.5, 2.4, T.positionWorld.sub(T.cameraPosition).length());
     soft.opacityNode = body.mul(vTone.a).mul(vK.oneMinus().pow(1.35)).mul(T.smoothstep(0, 0.06, vK)).mul(near);
     this.soft = new Pool(SOFT, soft, 5);

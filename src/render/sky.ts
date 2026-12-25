@@ -38,6 +38,49 @@ export interface SkyLook {
   weather?: Weather;
 }
 
+/**
+ * What the haze takes its colour from. A mipmap would do, but its few large pixels show as straight edges in the air as soon as the
+ * sun is near; this one is blurred far beyond the size of its pixels.
+ */
+function hazeOf(img: ImageBitmap): THREE.Texture {
+  const W = 128;
+  const H = 64;
+  const c = document.createElement('canvas');
+  c.width = W;
+  c.height = H;
+  const g = c.getContext('2d', { willReadFrequently: true })!;
+  g.imageSmoothingQuality = 'high';
+  // in two steps, or most of the picture would be skipped
+  const half = document.createElement('canvas');
+  half.width = W * 4;
+  half.height = H * 4;
+  const q = half.getContext('2d')!;
+  q.imageSmoothingQuality = 'high';
+  q.drawImage(img, 0, 0, W * 4, H * 4);
+  g.drawImage(half, 0, 0, W, H);
+  let a: Float32Array = Float32Array.from(g.getImageData(0, 0, W, H).data);
+  const R = 9;
+  const k = Array.from({ length: R * 2 + 1 }, (_, i) => Math.exp(-((i - R) ** 2) / (2 * 3.6 * 3.6)));
+  const sum = k.reduce((x, y) => x + y, 0);
+  for (const across of [true, false]) {
+    const b = new Float32Array(a.length);
+    for (let y = 0; y < H; y++)
+      for (let x = 0; x < W; x++)
+        for (let d = -R; d <= R; d++) {
+          // round the horizon it closes in a circle, up and down it ends
+          const i = across ? y * W + ((x + d + W) % W) : Math.max(0, Math.min(H - 1, y + (d >> 1))) * W + x;
+          for (let ch = 0; ch < 4; ch++) b[(y * W + x) * 4 + ch] += (a[i * 4 + ch] * k[d + R]) / sum;
+        }
+    a = b;
+  }
+  const t = new THREE.DataTexture(Uint8Array.from(a, (v) => Math.round(v)), W, H, THREE.RGBAFormat, THREE.UnsignedByteType);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = THREE.RepeatWrapping;
+  t.minFilter = t.magFilter = THREE.LinearFilter;
+  t.needsUpdate = true;
+  return t;
+}
+
 export class Sky {
   readonly sun: SunLight;
   readonly sunDir = new THREE.Vector3();
@@ -52,6 +95,8 @@ export class Sky {
   private scene: THREE.Scene | null = null;
   readonly look: SkyLook;
   private readonly map: THREE.Texture;
+  /** the same sky, tiny and thoroughly blurred */
+  private readonly haze: THREE.Texture;
 
   static async load(look: SkyLook): Promise<Sky> {
     const img = await fetch(look.image).then((r) => r.blob()).then((b) => createImageBitmap(b, { colorSpaceConversion: 'none', imageOrientation: 'none' }));
@@ -63,11 +108,12 @@ export class Sky {
     t.generateMipmaps = true;
     t.minFilter = THREE.LinearMipmapLinearFilter;
     t.needsUpdate = true;
-    return new Sky(t, look);
+    return new Sky(t, hazeOf(img), look);
   }
 
-  private constructor(map: THREE.Texture, look: SkyLook) {
+  private constructor(map: THREE.Texture, haze: THREE.Texture, look: SkyLook) {
     this.map = map;
+    this.haze = haze;
     this.look = look;
     this.uMist.value = look.mistHeight;
     const el = look.elevation !== undefined ? (look.elevation * Math.PI) / 180 : (0.5 - look.sunV) * Math.PI + ((look.lift ?? 0) * Math.PI) / 180;
@@ -112,7 +158,7 @@ export class Sky {
       const d = v.length().toVar();
       const dn = v.div(d.max(0.001)).toVar();
       const flat = T.vec3(dn.x, dn.y.abs().mul(0.35).add(0.05), dn.z).normalize();
-      const back = this.shown(this.colour(flat, 5.5)).toVar();
+      const back = this.shown(this.colour(flat, 0, this.haze)).toVar();
       const toSun = dn.dot(v3(this.sunDir)).max(0).toVar();
       const tint = rgb(look.hazeTint);
       const col = back.min(T.vec3(3)).mul(tint).add(rgb(look.sunColour).mul(toSun.pow(6).mul(look.glow ?? 0.32)));
@@ -136,12 +182,12 @@ export class Sky {
   }
 
   /** Sky colour in a world direction; `level` blurs it. */
-  colour(dir: N, level: number): N {
+  colour(dir: N, level: number, map = this.map): N {
     const L = this.look;
     const az = T.atan(dir.x, dir.z);
     const u = T.float(L.sunU).sub(az.sub(L.azimuth).div(Math.PI * 2));
     const v = T.float(0.5 + (L.lift ?? 0) / 180).sub(T.asin(dir.y.clamp(-1, 1)).div(Math.PI)).clamp(0.001, 0.499);
-    const t = T.texture(this.map, T.vec2(u, v)).level(level).rgb;
+    const t = T.texture(map, T.vec2(u, v)).level(level).rgb;
     const m = T.max(t.r, T.max(t.g, t.b));
     // undo c / (3 + max c), see tools/assets/sky.mjs
     return t.mul(3).div(T.float(1).sub(m).max(0.05));
@@ -192,6 +238,7 @@ export class Sky {
   dispose() {
     this.light?.dispose();
     this.map.dispose();
+    this.haze.dispose();
     (this.map.image as ImageBitmap | undefined)?.close?.();
     this.sun.shadow.map?.dispose();
     (this.sun as unknown as { dispose?: () => void }).dispose?.();

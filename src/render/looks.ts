@@ -36,6 +36,8 @@ export interface BiomeLook {
   stone?: number;
   /** light on the photographed mountains around the course */
   ranges?: number;
+  /** how brightly dust and spray are lit, 1 at midday */
+  dustLight?: number;
   /** 0..1 how far they are lost in the haze, on top of the usual */
   rangeFade?: number;
   weather?: Weather;
@@ -101,34 +103,38 @@ export const LOOKS: Record<string, BiomeLook> = {
 };
 
 /** The same mountains an hour before sunset: low golden light, long shadows, haze in the valleys. */
-const EVENING: Record<string, Pick<BiomeLook, 'grade' | 'shafts' | 'ranges'> & { sky: Partial<BiomeLook['sky']> }> = {
+const EVENING: Record<string, Pick<BiomeLook, 'grade' | 'shafts' | 'ranges' | 'dustLight'> & { sky: Partial<BiomeLook['sky']> }> = {
   evergreen: {
     sky: { image: 'assets/sky/eve_clouds.webp', sunU: 0.63831, sunV: 0.45972, azimuth: 38 * DEG, elevation: 15, lift: 7.7, skySat: 1.35, sunColour: 0xffc48c, sunPower: 9, ground: 0x2e2a22, hazeDensity: 0.0001, hazeTint: 0xd9d2cc, mistHeight: 10, mistDensity: 0.00042, clouds: 0.4, glow: 0.12 },
     grade: { exposure: 0.92, contrast: 1.27, saturation: 1.06, cool: 0x080d1c, warm: 0xfff0dc, vignette: 0.32, grain: 0.03 },
     shafts: 0.0034,
     ranges: 0xe6c4ac,
+    dustLight: 0.66,
   },
   canyon: {
     sky: { image: 'assets/sky/eve_desert.webp', sunU: 0.59998, sunV: 0.46606, azimuth: -40 * DEG, elevation: 14, lift: 7.9, skySat: 1.4, skyTint: 0xffffff, sunColour: 0xffb478, sunPower: 9.5, ground: 0x54342a, hazeDensity: 0.00009, hazeTint: 0xd8c8c4, mistHeight: -30, mistDensity: 0.00028, clouds: 0.25, glow: 0.1 },
     grade: { exposure: 0.72, contrast: 1.27, saturation: 0.98, cool: 0x0c0c1e, warm: 0xffeeda, vignette: 0.32, grain: 0.03 },
     shafts: 0.0022,
     ranges: 0xecbca0,
+    dustLight: 0.62,
   },
   highline: {
     sky: { image: 'assets/sky/eve_clouds.webp', sunU: 0.63831, sunV: 0.45972, azimuth: 48 * DEG, elevation: 14, lift: 6.7, skySat: 1.35, skyTint: 0xffffff, sunColour: 0xffc090, sunPower: 8.5, ground: 0x4a463e, hazeDensity: 0.00009, hazeTint: 0xd4d4dc, mistHeight: 0, mistDensity: 0.0003, clouds: 0.35, glow: 0.11 },
     grade: { exposure: 0.74, contrast: 1.26, saturation: 1.04, cool: 0x0a1022, warm: 0xfff0de, vignette: 0.32, grain: 0.03 },
     shafts: 0.002,
     ranges: 0xf2c8b0,
+    dustLight: 0.68,
   },
 };
 /** Every mountain has its own bad weather. */
-const STORM: Record<string, Pick<BiomeLook, 'grade' | 'shafts' | 'ranges' | 'rangeFade' | 'weather'> & { sky: Partial<BiomeLook['sky']>; far?: Partial<FarLook> }> = {
+const STORM: Record<string, Pick<BiomeLook, 'grade' | 'shafts' | 'ranges' | 'rangeFade' | 'weather' | 'dustLight'> & { sky: Partial<BiomeLook['sky']>; far?: Partial<FarLook> }> = {
   evergreen: {
     sky: { image: 'assets/sky/storm_rain.webp', sunU: 0.46667, sunV: 0.30737, azimuth: 38 * DEG, elevation: 38, skySat: 1.1, skyTint: 0xc3cfdf, sunColour: 0xdde8f6, sunPower: 1.7, ground: 0x24251c, hazeDensity: 0.00042, hazeTint: 0x9db0c4, mistHeight: 20, mistDensity: 0.0012, clouds: 0, glow: 0.04 },
     grade: { exposure: 1.42, contrast: 1.25, saturation: 1.08, cool: 0x060b13, warm: 0xf6f6fa, vignette: 0.34, grain: 0.034 },
     shafts: 0,
     ranges: 0xa9b4c2,
     rangeFade: 0.7,
+    dustLight: 0.5,
     weather: { kind: 'rain', wind: [3.2, 1.4], wet: 1, cover: 0, lightning: true },
   },
   canyon: {
@@ -137,6 +143,7 @@ const STORM: Record<string, Pick<BiomeLook, 'grade' | 'shafts' | 'ranges' | 'ran
     shafts: 0.0018,
     ranges: 0xe0b088,
     rangeFade: 1,
+    dustLight: 0.62,
     weather: { kind: 'sand', wind: [12, 5], wet: 0, cover: 0 },
   },
   highline: {
@@ -145,6 +152,7 @@ const STORM: Record<string, Pick<BiomeLook, 'grade' | 'shafts' | 'ranges' | 'ran
     shafts: 0,
     ranges: 0xb4c0d0,
     rangeFade: 0.9,
+    dustLight: 0.4,
     far: { low: 0xbcc5d0, mid: 0xc6ced9, rock: 0xa2abb7, snow: 0xd2dae4, snowLine: -200, relief: 0.35, crowns: 0.12 },
     weather: { kind: 'snow', wind: [5.5, 2.2], wet: 0, cover: 0.85 },
   },
