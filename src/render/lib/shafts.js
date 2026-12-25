@@ -34,7 +34,7 @@ export function cascadedShafts( { depth, camera, cascades, light, steps = 24, ma
   const node = rtt( Fn( () => {
     const at = uv(), px = vec2( 1 ).div( screenSize ).toVar(), z0 = metres( at ).toVar(), all = raw.sample( at ).toVar(), w = float( 1 ).toVar();
     for ( let y = - 1; y <= 1; y ++ ) for ( let x = - 1; x <= 1; x ++ ) if ( x || y ) {
-      const q = at.add( px.mul( vec2( x, y ) ) ).toVar(), k = smoothstep( .16, .03, metres( q ).sub( z0 ).abs().div( z0 ) ).toVar();
+      const q = at.add( px.mul( vec2( x, y ) ) ).toVar(), k = smoothstep( .03, .16, metres( q ).sub( z0 ).abs().div( z0 ) ).oneMinus().toVar();
       all.addAssign( raw.sample( q ).mul( k ) ); w.addAssign( k );
     }
     return all.div( w );

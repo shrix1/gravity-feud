@@ -37,6 +37,8 @@ export class RideCamera {
   private t = 0;
   private fresh = true;
   private inside = false;
+  /** looking back in the last picture? */
+  private turned = false;
   private readonly focus = v();
   private readonly ground: Ground;
   /** 0..1, for motion blur and speed effects */
@@ -71,7 +73,8 @@ export class RideCamera {
       this.noise(cam, s, k, 0.6);
       this.setFov(cam, this.baseFov + 18 + 8 * this.speedFeel, k);
       const at = this.focus.distanceToSquared(cam.position);
-      this.jumped = !this.inside || at > 36;
+      this.jumped = !this.inside || at > 36 || back !== this.turned;
+      this.turned = back;
       if (this.inside && at > 36) this.blink = 1;
       this.blink = Math.max(0, this.blink - k * 5);
       this.focus.copy(cam.position);
@@ -93,7 +96,9 @@ export class RideCamera {
       this.blink = 1;
     }
     this.lay = down;
-    this.jumped = this.fresh;
+    // a look over the shoulder is a cut as well, there and back
+    this.jumped = this.fresh || back !== this.turned;
+    this.turned = back;
     this.blink = Math.max(0, this.blink - k * 5);
     // from the rider to the body on the ground, and back again: a swing, never a jolt
     this.fall = this.fresh ? (down ? 1 : 0) : this.fall + ((down ? 1 : 0) - this.fall) * (1 - Math.exp(-k * (down ? 4.5 : 7)));

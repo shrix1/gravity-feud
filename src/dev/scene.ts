@@ -45,7 +45,7 @@ const place = (s: number, o: Record<string, number>) => {
 };
 place(30, {});
 terrain.update(view.camera);
-await view.build(scene, sky, level);
+await view.build(scene, sky, level, look.shafts);
 if (view.shafts) view.shafts.density.value = look.shafts;
 lap('pipelines');
 gfx.renderer.setAnimationLoop(null);

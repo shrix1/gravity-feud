@@ -82,8 +82,14 @@ export class Game implements GameApi {
   private frames: number[] = [];
   private tuneT = 0;
   fps = 60;
+  /** what a picture costs the graphics card and the script, ms; gpuMs stays 0 where the browser does not tell */
   gpuMs = 0;
+  cpuMs = 0;
   private slow = 0;
+  /** seconds per picture before any sharpness was given up; 0 = nothing given up */
+  private sharpMid = 0;
+  /** giving up sharpness has been tried and did not help */
+  private useless = false;
   private stepDown = false;
   private timer: { begin(): void; end(): Promise<{ delta: number } | null> } | null = null;
   private timing = false;
@@ -165,7 +171,11 @@ export class Game implements GameApi {
     const dense = q === 'auto' && this.quality === 'high' && devicePixelRatio > 1.4 ? 1.2 : 1;
     // keep what measure() has found out, unless something about the picture was really changed
     const key = `${q} ${this.quality} ${this.settings.graphics.scale}`;
-    if (key !== this.scaleKey) this.scale = this.level.scale * this.settings.graphics.scale * dense;
+    if (key !== this.scaleKey) {
+      this.scale = this.level.scale * this.settings.graphics.scale * dense;
+      this.sharpMid = 0;
+      this.useless = false;
+    }
     this.scaleKey = key;
   }
   private scaleKey = '';
@@ -188,7 +198,7 @@ export class Game implements GameApi {
       const v = this.views[i];
       if (i < this.built && !this.rebuild) continue;
       this.stage!.aim(v.camera);
-      await v.build(this.stage!.scene, this.stage!.sky, l);
+      await v.build(this.stage!.scene, this.stage!.sky, l, this.stage!.look.shafts);
       v.apply(this.stage!.look.grade);
       if (v.shafts) v.shafts.density.value = this.stage!.look.shafts;
     }
@@ -273,11 +283,15 @@ export class Game implements GameApi {
     await this.warm();
   }
 
+  /** the next picture shows every single thing on the mountain, wherever it is */
+  private showAll = false;
   /** Draw a few real frames behind the loading screen: shaders for shadows and effects are only built when first used. */
   private async warm() {
     for (let i = 0; i < 4; i++) {
       if (this.race) this.race.warming = i < 2;
+      this.showAll = i === 0;
       this.draw(1 / 60);
+      this.showAll = false;
       await new Promise((r) => setTimeout(r, 0));
     }
     await (this.gfx.renderer.backend as unknown as { device?: GPUDevice }).device?.queue.onSubmittedWorkDone();
@@ -574,6 +588,7 @@ export class Game implements GameApi {
   private relevel() {
     this.pickLevel();
     this.stage?.sky.setLevel(this.level);
+    if (this.stage) this.stage.terrain.shadowFar = this.level.shadowFar;
     this.stage?.foliage.setLevel(this.level);
     this.rebuild = true;
   }
@@ -723,6 +738,7 @@ export class Game implements GameApi {
 
   // ------------------------------------------------------------------ every frame
   private frame(now: number) {
+    const began = performance.now();
     const dt = clamp((now - this.last) / 1000, 0, 0.1);
     this.last = now;
     this.lastDt = dt;
@@ -737,6 +753,7 @@ export class Game implements GameApi {
     else this.idle(dt);
     this.draw(dt);
     if (this.phase === 'race' && !this.opening) this.instruments();
+    this.cpuMs += (performance.now() - began - this.cpuMs) * 0.05;
   }
 
   private play(dt: number, inMenu: boolean) {
@@ -965,7 +982,8 @@ export class Game implements GameApi {
   private draw(dt: number) {
     const r = this.race!;
     const st = this.stage!;
-    const n = this.phase === 'race' || this.phase === 'results' ? this.splitN : 1;
+    // behind the loading screen already all of them: the first picture of a view takes a while
+    const n = this.phase === 'menu' || this.phase === 'boot' ? 1 : this.splitN;
     const views = this.views.slice(0, n);
     st.particles.update(this.paused ? 0 : dt, r.shown);
     const boom = st.weather(this.paused ? 0 : dt, this.settings.reducedMotion);
@@ -1011,7 +1029,9 @@ export class Game implements GameApi {
         this.timing = began = true;
         this.timer.begin();
       }
+      const undo = this.showAll ? st.everything() : null;
       v.render();
+      undo?.();
     });
     if (began) {
       this.timer!.end()
@@ -1091,14 +1111,30 @@ export class Game implements GameApi {
     const mid = s[Math.floor(s.length * 0.5)];
     this.fps = 1 / mid;
     if (this.settings.graphics.quality !== 'auto' || this.phase === 'loading' || document.hidden) return;
-    const max = this.level.scale * this.settings.graphics.scale * (this.splitN > 1 ? 1.1 : 1.5);
+    const max = Math.min(this.level.scale * this.settings.graphics.scale * (this.splitN > 1 ? 1.1 : 1.5), devicePixelRatio * 1.0);
     const min = 0.55;
+    const late = mid > 1 / 52;
+    // A television with 50 pictures a second or a battery saver with 30 is not a slow computer. Who is to blame: the graphics card,
+    // the script, or nobody? Not every browser tells how long the card takes; then trying is the only way to find out.
+    const card = this.gpuMs > 0 ? this.gpuMs > mid * 700 : null;
+    const script = this.cpuMs > mid * 600;
     let want = this.scale;
-    if (mid > 1 / 52) want = this.scale * (mid > 1 / 40 ? 0.82 : 0.91);
-    else if (mid < 1 / 57 && this.gpuMs > 0 && this.gpuMs < 8.5) want = this.scale * 1.08;
-    want = clamp(want, min, Math.min(max, devicePixelRatio * 1.0));
+    if (late && card !== false && !this.useless) {
+      if (this.scale > min + 0.02 && this.sharpMid === 0) this.sharpMid = mid;
+      want = this.scale * (mid > 1 / 40 ? 0.82 : 0.91);
+    } else if (!late) {
+      this.sharpMid = 0;
+      if (mid < 1 / 57 && this.gpuMs > 0 && this.gpuMs < 8.5) want = this.scale * 1.08;
+    }
+    want = clamp(want, min, max);
+    const coarse = this.scale <= min + 0.02;
+    if (late && card === null && coarse && !this.useless && this.sharpMid > 0 && mid > this.sharpMid * 0.93) {
+      // a third of the pixels and not a bit faster: it was not the pixels. Give the sharpness back and leave it alone
+      this.useless = true;
+      want = max;
+    }
     // already as coarse as it gets and still too slow: this computer needs a simpler picture altogether
-    this.slow = this.scale <= min + 0.02 && mid > 1 / 45 ? this.slow + 1 : 0;
+    this.slow = mid > 1 / 45 && ((coarse && card !== false && !this.useless) || script) ? this.slow + 1 : 0;
     if (this.slow >= 3 && !this.stepDown && this.quality !== 'low' && this.saved.slower < 2) {
       this.slow = 0;
       this.saved.slower++;

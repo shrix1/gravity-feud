@@ -33,7 +33,7 @@ race.sim.startCountdown(1);
 race.update(1 / 60);
 race.frame([view], 1 / 60);
 stage.aim(view.camera);
-await view.build(stage.scene, stage.sky, level);
+await view.build(stage.scene, stage.sky, level, stage.look.shafts);
 if (view.shafts) view.shafts.density.value = stage.look.shafts;
 // try out a look: grade=exposure,contrast,saturation
 if (q.get('grade')) {

@@ -398,7 +398,7 @@ export class Terrain {
         const ripple = T.mx_noise_float(T.vec2(xz.x.mul(6.5).add(xz.y.mul(1.9)), xz.y.mul(1.6))).mul(0.13).mul(lift).mul(falloff(6, 26, dist));
         t.addAssign(T.vec2(ripple, ripple.mul(0.3)));
         // hollows gather blue shade, crests are swept clean
-        col.mulAssign(T.mix(T.vec3(1), T.vec3(0.8, 0.87, 0.97), T.smoothstep(0.1, -0.4, d0).mul(sn).mul(0.75)));
+        col.mulAssign(T.mix(T.vec3(1), T.vec3(0.8, 0.87, 0.97), falloff(-0.4, 0.1, d0).mul(sn).mul(0.75)));
         const spark = wx ? T.float(0) : T.smoothstep(0.965, 0.995, T.mx_cell_noise_float(xz.mul(95))).mul(falloff(3, 14, dist)).mul(sn);
         rough.subAssign(spark.mul(0.6));
         gShine.assign(T.mix(gShine, T.float(0.4).add(spark.mul(2)), sn));

@@ -1,5 +1,6 @@
 /** Loads bikes, riders, stones and plants; falls back to stand-ins for anything that is not there yet. */
 import * as THREE from 'three/webgpu';
+import { smoothstep } from '../../shared/math.ts';
 import { SCATTER, type ScatterKind, type World } from '../../shared/world.ts';
 import { fuseBike, fuseBody, joinLods } from './fuse.ts';
 import type { Foliage, PartMaterial, SpeciesLod } from './foliage.ts';
@@ -102,7 +103,13 @@ export class Models {
         const n = Math.max(1, kinds.length);
         // share the places out over the variants
         const lists: number[][] = Array.from({ length: n }, () => []);
-        for (let i = 0; i < set.count; i++) lists[Math.floor(set.data[i * 8 + 7] * 997) % n].push(...set.data.subarray(i * 8, i * 8 + 8));
+        for (let i = 0; i < set.count; i++) {
+          const q = set.data.slice(i * 8, i * 8 + 8);
+          // the rim of the map dips under the land around it, and what grows there goes down with it (see Terrain)
+          const rim = Math.min(q[0] - w.hf.x0, w.hf.x1 - q[0], q[2] - w.hf.z0, w.hf.z1 - q[2]);
+          if (rim < 9) q[1] -= 13 * (1 - smoothstep(0, 9, rim));
+          lists[Math.floor(q[7] * 997) % n].push(...q);
+        }
         if (!kinds.length) {
           // stand-ins only while the real forest is missing; elsewhere an empty place is better
           const s = plants.length ? null : standIn(set.kind);
@@ -242,8 +249,14 @@ interface ItemInfo {
   tint?: number;
 }
 
-/** What people hit and throw: a broken branch and a drinks bottle, origin where the hand holds it, long axis +Y. */
-export function handProps() {
+type HandProps = { stick: THREE.Group; bottle: THREE.Group };
+let inHand: HandProps | null = null;
+/** What people hit and throw: a broken branch and a drinks bottle, origin where the hand holds it, long axis +Y. All share one shape. */
+export function handProps(): HandProps {
+  inHand ??= makeHandProps();
+  return { stick: inHand.stick.clone(), bottle: inHand.bottle.clone() };
+}
+function makeHandProps(): HandProps {
   const wood = new THREE.MeshStandardMaterial({ color: 0x5b4632, roughness: 0.95 });
   const stick = new THREE.Group();
   const main = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.021, 0.74, 7, 5).translate(0, 0.28, 0), wood);

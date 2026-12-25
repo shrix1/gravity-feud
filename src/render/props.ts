@@ -207,7 +207,7 @@ export class Props {
     const wp = T.positionWorld;
     const grain = T.mx_fractal_noise_float(T.vec3(wp.x.mul(2.2).add(id.mul(40)), wp.y.mul(9), wp.z.mul(2.2)).mul(T.vec3(1, 1, 1)), 3).mul(0.5).add(0.5);
     const fine = T.mx_noise_float(T.vec3(p.x.mul(6), p.z.mul(46), id.mul(90))).mul(0.5).add(0.5);
-    wood.colorNode = T.mix(rgb(0x4c3d2e), rgb(0x94826a), grain.mul(0.6).add(fine.mul(0.4))).mul(id.mul(0.5).add(0.72)).mul(T.mix(T.float(0.6), T.float(1), T.smoothstep(0.5, 0.47, along.abs())));
+    wood.colorNode = T.mix(rgb(0x4c3d2e), rgb(0x94826a), grain.mul(0.6).add(fine.mul(0.4))).mul(id.mul(0.5).add(0.72)).mul(T.mix(T.float(0.6), T.float(1), falloff(0.47, 0.5, along.abs())));
     wood.colorNode = (wood.colorNode as N).mul(uWet.mul(0.42).oneMinus());
     wood.roughnessNode = T.mix(T.float(0.86), T.float(0.34), uWet);
     wood.normalNode = T.bumpMap(fine.mul(0.004));
@@ -252,7 +252,12 @@ export class Props {
       const stripe = T.step(0.5, u.div(5.8).fract());
       const col = kind === 'start' ? 0x141414 : kind === 'finish' ? 0xe8431a : 0xf1eee6;
       cloth.colorNode = T.mix(rgb(col), rgb(kind === 'check' ? 0xe8431a : 0xf1eee6), big ? T.float(0) : stripe).mul(seam.mul(0.35).add(0.65));
-      cloth.positionNode = T.positionLocal.sub(T.normalLocal.mul(seam.oneMinus().mul(0.07)));
+      cloth.positionNode = T.Fn((b: N) => {
+        const at = T.positionLocal.sub(T.normalLocal.mul(seam.oneMinus().mul(0.07))).toVar();
+        // it stands still: without this the seams would count as moving
+        if (b.needsPreviousData?.()) T.positionPrevious.assign(at);
+        return at;
+      })();
       const tube = new THREE.Mesh(geo, cloth);
       tube.castShadow = tube.receiveShadow = true;
       g.add(tube);

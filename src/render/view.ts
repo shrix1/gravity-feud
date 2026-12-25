@@ -54,6 +54,19 @@ function smear(tex: N, vel: N, depth: N, shutter: N, taps: number): N {
   })();
 }
 
+let shared: N | null = null;
+/**
+ * What the scene is drawn into: colour and movement. One description for all views, or every player's view would build every shader again.
+ * Dust and snowflakes are see-through, and so is the movement they write down: otherwise whatever is behind the empty corners of a flake
+ * would be smeared along with it. That needs an alpha channel.
+ */
+function targets(): N {
+  if (shared) return shared;
+  shared = T.mrt({ output: T.output, velocity: T.vec4(T.velocity.xy, 0, T.output.a) });
+  shared.setBlendMode('velocity', new (THREE as unknown as { BlendMode: new (b: number) => unknown }).BlendMode((THREE as unknown as { MaterialBlending: number }).MaterialBlending));
+  return shared;
+}
+
 export class View {
   readonly canvas: HTMLCanvasElement;
   readonly target: THREE.CanvasTarget;
@@ -95,7 +108,17 @@ export class View {
   }
 
   /** Build the effect chain. Run once per scene and quality level, behind the loading screen. */
-  async build(scene: THREE.Scene, sky: Sky, l: Level) {
+  async build(scene: THREE.Scene, sky: Sky, l: Level, shafts = 1) {
+    // drawing with a chain that has been given back would quietly make all its buffers again, and nobody would free them
+    this.building = true;
+    try {
+      await this.chain(scene, sky, l, shafts);
+    } finally {
+      this.building = false;
+    }
+  }
+  private building = false;
+  private async chain(scene: THREE.Scene, sky: Sky, l: Level, shafts: number) {
     const { renderer } = this.gfx;
     renderer.setCanvasTarget(this.target);
     this.release();
@@ -104,11 +127,7 @@ export class View {
     const u = this.u;
     const scenePass = own(T.pass(scene, cam));
     const useAo = l.aoSamples > 0;
-    // Dust and snowflakes are see-through, and so is the movement they write down: otherwise whatever is behind the empty corners
-    // of a flake would be smeared along with it. That needs an alpha channel.
-    const mrt = T.mrt({ output: T.output, velocity: T.vec4(T.velocity.xy, 0, T.output.a) });
-    mrt.setBlendMode('velocity', new (THREE as unknown as { BlendMode: new (b: number) => unknown }).BlendMode((THREE as unknown as { MaterialBlending: number }).MaterialBlending));
-    scenePass.setMRT(mrt);
+    scenePass.setMRT(targets());
     const vt = scenePass.getTexture('velocity');
     vt.format = THREE.RGBAFormat;
     vt.type = THREE.HalfFloatType;
@@ -130,7 +149,8 @@ export class View {
       const near = falloff(40, 120, scenePass.getViewZNode().negate());
       c = c.mul(T.mix(T.float(1), a.getTextureNode().sample(T.screenUV).r, near));
     }
-    if (l.shaftSteps > 0) {
+    // under a closed cloud cover there are no beams to look for
+    if (l.shaftSteps > 0 && shafts > 0) {
       const s = cascadedShafts({ depth, camera: cam, light: sky.sun, cascades: cascadesOfSun(sky.sun), steps: l.shaftSteps, maxDistance: Math.min(180, l.shadowFar) });
       for (const n of [s.wide, s.small, s.node, s.raw]) own(n);
       this.shafts = s;
@@ -185,6 +205,7 @@ export class View {
       n.renderTarget?.dispose?.();
       // the texture buffers behind effects that pass their input through one
       n.textureNode?.renderTarget?.dispose?.();
+      n.beautyNode?.dispose?.();
       n.beautyNode?.renderTarget?.dispose?.();
     }
     this.owned.length = 0;
@@ -207,6 +228,7 @@ export class View {
   }
 
   render() {
+    if (this.building) return;
     this.gfx.renderer.setCanvasTarget(this.target);
     this.pipeline.render();
   }

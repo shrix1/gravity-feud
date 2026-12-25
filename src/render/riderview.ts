@@ -188,7 +188,11 @@ export class RiderView {
 
   /** bones have a little buffer of their own on the graphics card */
   dispose() {
-    this.group.traverse((o) => (o as THREE.SkinnedMesh).skeleton?.dispose());
+    this.group.traverse((o) => {
+      (o as THREE.SkinnedMesh).skeleton?.dispose();
+      // or the renderer keeps what it knows about it
+      o.dispose();
+    });
   }
 
   /** 0 riding … 1 standing with a foot on the ground */
@@ -215,6 +219,8 @@ export class RiderView {
   }
 
   update(s: BikeState, dt: number) {
+    // versions nobody sees remember where they were a picture ago all the same: they may be shown in this one
+    for (const v of this.versions) if (!v.layers.main && !v.layers.cast) (v.mesh as THREE.SkinnedMesh).skeleton.update();
     const down = s.mode === RiderMode.CRASH;
     if (down && !this.wasDown) this.fall(s);
     if (!down && this.wasDown) {

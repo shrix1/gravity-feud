@@ -414,7 +414,7 @@ export class Foliage {
             const w = this.uPush.element(i);
             const v = a.xz.sub(w.xz).toVar();
             const l = v.length().toVar();
-            const k = falloff(0.25, 1.15, l).mul(w.w).mul(T.smoothstep(2.4, 1.2, a.y.sub(w.y).abs()));
+            const k = falloff(0.25, 1.15, l).mul(w.w).mul(falloff(1.2, 2.4, a.y.sub(w.y).abs()));
             press.addAssign(T.vec3(v.x.div(l.max(0.05)).mul(0.5), -0.75, v.y.div(l.max(0.05)).mul(0.5)).mul(k).mul(q.y.min(1.2)));
           });
         });

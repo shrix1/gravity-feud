@@ -223,6 +223,8 @@ export const setup = (c: Ctx): Make => () => {
       toggle(s, 'fighting', 'Fighting', () => p.fighting, saved((v) => (p.fighting = v))),
     );
   const start = button('start', trial ? 'Beat the clock' : 'Start race', go, 'big');
+  // left and right mean the course here, too: that is what you look at
+  if (many) start.adjust = turn;
   const items = [...rows, start];
   const crew = c.mode === 'split' ? crewChips(c) : null;
   const el = h('section.setup', null, face, h('div.slab.right', null, sign(trial ? 'Time trial' : c.mode === 'split' ? 'Split screen' : 'Race'), crew, h('div.rows', null, ...rows.map((r) => r.el)), start.el, board?.el));

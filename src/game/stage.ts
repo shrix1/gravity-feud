@@ -5,6 +5,7 @@ import { Ground } from '../../shared/ground.ts';
 import type { Daylight } from '../../shared/types.ts';
 import type { World } from '../../shared/world.ts';
 import { Foliage } from '../render/foliage.ts';
+import type { LodLayers } from '../render/fuse.ts';
 import type { Gfx, Level } from '../render/gfx.ts';
 import type { Loaders } from '../render/loaders.ts';
 import { type BiomeLook, lookOf } from '../render/looks.ts';
@@ -103,6 +104,35 @@ export class Stage {
     const i = Math.round(x - w.hf.x0);
     const j = Math.round(z - w.hf.z0);
     return i < 0 || j < 0 || i >= w.nx1 || j >= w.nz1 ? 0 : w.canopy[j * w.nx1 + i] / 255;
+  }
+
+  /**
+   * For one picture behind the loading screen: nothing is left out, neither what is far away nor what is hidden, so that its shaders
+   * exist before anybody rides up to it. Returns how to undo it.
+   */
+  everything(): () => void {
+    const was: (() => void)[] = [];
+    this.scene.traverse((o) => {
+      const { visible, frustumCulled } = o;
+      const l = o.layers as LodLayers;
+      const { mask, main, cast } = l;
+      was.push(() => {
+        o.visible = visible;
+        o.frustumCulled = frustumCulled;
+        l.mask = mask;
+        if (main === undefined) return;
+        l.main = main;
+        l.cast = cast;
+      });
+      o.visible = true;
+      o.frustumCulled = false;
+      if (main === undefined) l.mask |= 1;
+      else {
+        l.main = true;
+        l.cast = (typeof cast === 'number' ? 0b1110 : true) as never;
+      }
+    });
+    return () => was.forEach((f) => f());
   }
 
   /** Give everything back that belongs to this mountain alone. Photographs of stones, bark and cloth stay for the next one. */

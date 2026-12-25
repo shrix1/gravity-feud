@@ -529,6 +529,9 @@ export class Race3D {
       this.stage.scene.remove(r.group);
       r.dispose();
     }
-    for (const o of this.flying) this.stage.scene.remove(o);
+    for (const o of this.flying) {
+      this.stage.scene.remove(o);
+      o.traverse((q) => q.dispose());
+    }
   }
 }
