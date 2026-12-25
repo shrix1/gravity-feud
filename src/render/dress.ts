@@ -4,7 +4,7 @@
  */
 import * as THREE from 'three/webgpu';
 import type { RiderLook } from '../../shared/types.ts';
-import { PARTS } from './fuse.ts';
+import { CLOTHES, PARTS } from './fuse.ts';
 import type { Models } from './models.ts';
 import { type N, rgb, T } from './tsl.ts';
 
@@ -167,8 +167,8 @@ export class Dresser {
     return this.bike;
   }
 
-  /** Cloth, helmet and leather. Works with whatever parts the rider model has. */
-  async bodyMaterials(meta: { back?: [number, number, number, number] }) {
+  /** Cloth, helmet, leather and lens in one material; `part` says which is which. */
+  async bodyMaterials(meta: { back?: [number, number, number, number] }): Promise<Record<string, THREE.Material>> {
     if (this.body) return this.body;
     const p = 'assets/rider/';
     const ext = async (n: string) => ((await head(`${this.base}${p}${n}.webp`)) ? `${p}${n}.webp` : `${p}${n}.png`);
@@ -178,6 +178,23 @@ export class Dresser {
       this.models.texture(await ext('rider_orm'), false),
       this.models.texture(await ext('rider_mask'), false),
     ]);
+    //        main colour: 0 jersey, 1 helmet, 2 second colour, 3 accent; clearcoat; sheen; how fast mud builds up
+    const LOOK: Record<(typeof CLOTHES)[number], [number, number, number, number]> = {
+      jersey: [0, 0, 0.3, 0.8],
+      pants: [0, 0, 0.16, 1.05],
+      gloves: [0, 0, 0.1, 0.5],
+      helmet: [1, 1, 0, 0.35],
+      visor: [1, 0.8, 0, 0.35],
+      goggle_frame: [3, 0.2, 0, 0.3],
+      goggle_lens: [3, 1, 0, 0.12],
+      shoes: [2, 0, 0, 1.25],
+      pads: [2, 0, 0, 0.8],
+      skin: [0, 0, 0, 0.1],
+    };
+    const tab = T.uniformArray(CLOTHES.map((k) => new THREE.Vector4(...LOOK[k])), 'vec4');
+    const id = T.varying(T.attribute('part', 'float')).add(0.5).floor().toInt().toVar();
+    const is = (k: (typeof CLOTHES)[number]) => id.equal(T.int(CLOTHES.indexOf(k)));
+    const L = tab.element(id).toVar();
     const b = T.texture(base).toVar();
     const o = T.texture(orm).toVar();
     const k = T.texture(mask).toVar();
@@ -186,49 +203,40 @@ export class Dresser {
     const S = colour('secondary');
     const C = colour('accent');
     const H = colour('helmet');
-    const nm = T.normalMap(T.texture(normal), T.vec2(1, -1));
+    const m = new THREE.MeshPhysicalNodeMaterial();
     const splash = T.mx_fractal_noise_float(T.positionGeometry.mul(T.vec3(9, 5, 9)), 3).mul(0.5).add(0.5);
-    const cloth = (main: N, o2: { rough?: number; sheen?: number; coat?: number; metal?: number; number?: boolean; dirtLow?: number } = {}) => {
-      const m = o2.coat || o2.sheen ? new THREE.MeshPhysicalNodeMaterial() : new THREE.MeshStandardNodeMaterial();
-      let c: N = T.mix(T.mix(T.mix(b.rgb, b.rgb.mul(main).mul(1.25), k.r), b.rgb.mul(S).mul(1.25), k.g), b.rgb.mul(C).mul(1.25), k.b);
-      if (o2.number && meta.back) {
+    // spray from the rear wheel climbs up legs and back over the run
+    const d = T.smoothstep(T.float(0.98).sub(dirt.mul(L.w).mul(0.72)), T.float(1.14).sub(dirt.mul(L.w).mul(0.4)), splash).mul(0.88).toVar();
+    const lens = is('goggle_lens').toVar();
+    m.colorNode = T.Fn(() => {
+      const main = T.select(L.x.lessThan(0.5), P, T.select(L.x.lessThan(1.5), H, T.select(L.x.lessThan(2.5), S, C)));
+      const c = b.rgb.toVar();
+      // the painted areas keep the weave and shading of the photograph underneath
+      const cloth = b.rgb.mul(1.3).toVar();
+      c.assign(T.mix(c, cloth.mul(main), k.r));
+      c.assign(T.mix(c, cloth.mul(S), k.g));
+      c.assign(T.mix(c, cloth.mul(C), k.b));
+      if (meta.back) {
         const [u0, v0, u1, v1] = meta.back;
-        const uv = T.uv().sub(T.vec2(u0, v0)).div(T.vec2(u1 - u0, v1 - v0));
-        const box = uv.sub(T.vec2(0.16, 0.24)).div(T.vec2(0.68, 0.6));
-        c = T.mix(c, b.rgb.mul(C).mul(1.2), numberMask(box, value('number', 7)));
+        const box = T.uv().sub(T.vec2(u0, v0)).div(T.vec2(u1 - u0, v1 - v0));
+        const n = T.select(is('jersey'), numberMask(box.sub(T.vec2(0.14, 0.2)).div(T.vec2(0.72, 0.62)), value('number', 7)), T.float(0));
+        // a number has to be readable on any jersey: light on dark, dark on light
+        const bright = main.dot(T.vec3(0.3, 0.6, 0.1));
+        c.assign(T.mix(c, T.select(bright.greaterThan(0.32), T.vec3(0.012), T.vec3(0.82)).mul(cloth.add(0.2)), n));
       }
-      // spray from the rear wheel climbs up the back over the run
-      const d = T.smoothstep(T.float(0.96).sub(dirt.mul(o2.dirtLow ?? 0.6)), T.float(1.12).sub(dirt.mul(0.35)), splash).mul(0.85);
-      m.colorNode = T.mix(c, this.uDirt, d);
-      m.roughnessNode = T.mix(o.g.mul(o2.rough ?? 1), T.float(0.95), d).clamp(0.04, 1);
-      m.metalnessNode = o.b.mul(o2.metal ?? 1).mul(d.oneMinus());
-      m.aoNode = o.r;
-      m.normalNode = nm;
-      if (o2.sheen) {
-        (m as THREE.MeshPhysicalNodeMaterial).sheenNode = T.vec3(o2.sheen);
-        (m as THREE.MeshPhysicalNodeMaterial).sheenRoughnessNode = T.float(0.5);
-      }
-      if (o2.coat) {
-        (m as THREE.MeshPhysicalNodeMaterial).clearcoatNode = T.float(o2.coat).mul(d.oneMinus());
-        (m as THREE.MeshPhysicalNodeMaterial).clearcoatRoughnessNode = T.float(0.1);
-      }
-      return m;
-    };
-    const lens = new THREE.MeshPhysicalNodeMaterial({ roughness: 0.06, metalness: 0.9, clearcoat: 1 });
-    const fres = T.normalView.dot(T.positionViewDirection).abs().oneMinus().pow(2);
-    lens.colorNode = T.mix(T.mix(rgb(0x2a4a8a), C, 0.45), rgb(0xffa04a), fres);
-    this.body = {
-      jersey: cloth(P, { sheen: 0.25, number: true, dirtLow: 0.85 }),
-      pants: cloth(P, { sheen: 0.12, dirtLow: 1 }),
-      gloves: cloth(P, {}),
-      helmet: cloth(H, { coat: 1 }),
-      visor: cloth(H, { coat: 0.8 }),
-      goggle_frame: cloth(C, {}),
-      goggle_lens: lens,
-      shoes: cloth(S, { dirtLow: 1.2 }),
-      pads: cloth(S, {}),
-      skin: cloth(P, {}),
-    };
+      const view = T.normalView.dot(T.positionViewDirection).abs().oneMinus();
+      c.assign(T.select(lens, T.mix(T.mix(rgb(0x18306a), C, 0.5), rgb(0xff9a3c), view.mul(1.4).clamp(0, 1)), c));
+      return T.mix(c, this.uDirt, d);
+    })();
+    m.roughnessNode = T.mix(T.select(lens, T.float(0.07), o.g), T.float(0.95), d).clamp(0.04, 1);
+    m.metalnessNode = T.select(lens, T.float(0.85), o.b).mul(d.oneMinus());
+    m.aoNode = o.r;
+    m.normalNode = T.normalMap(T.texture(normal), T.vec2(1, -1));
+    m.clearcoatNode = L.y.mul(d.oneMinus());
+    m.clearcoatRoughnessNode = T.float(0.1);
+    m.sheenNode = T.vec3(L.z);
+    m.sheenRoughnessNode = T.float(0.55);
+    this.body = { '*': m };
     return this.body;
   }
 

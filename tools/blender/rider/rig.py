@@ -203,12 +203,12 @@ def solve(rig, hips_p, pitch, spine=0.0, chest=0.0, neck=0.0, head=0.0, roll=0.0
     return R, P
 
 
-def grip_frames(tilt=0.0, sweep=8.0, y=1.03, z=0.25, x=0.345, steer=0.0):
+def grip_frames(tilt=0.0, sweep=9.4, y=1.0444, z=0.2531, x=0.3325, rise=0.014):
     """Bike grips as hold frames: X outwards along the bar, Y up, Z = X x Y. tilt = wrist roll about the bar (deg)."""
     out = []
     for sg in (1, -1):
         s = np.radians(sweep)
-        X = unit(np.array([sg * np.cos(s), 0.05, -np.sin(s)]))
+        X = unit(np.array([sg * np.cos(s), rise, -np.sin(s)]))
         Y0 = unit(np.array([0, 1, 0]) - X * X[1])
         Rm = np.stack([X, Y0, np.cross(X, Y0)], 1)
         t = np.radians(tilt)
@@ -217,12 +217,12 @@ def grip_frames(tilt=0.0, sweep=8.0, y=1.03, z=0.25, x=0.345, steer=0.0):
     return out
 
 
-def pedal_feet(crank=0.0, heel=8.0, toe_out=6.0, half=0.135):
+def pedal_feet(crank=0.0, heel=8.0, toe_out=6.0, half=0.150):
     """Level pedals, left foot forward. crank deg from level; heel drop deg."""
     out = []
     for sg in (1, -1):
         a = np.radians(crank)
-        c = np.array([sg * half, 0.345 - sg * 0.165 * np.sin(a) + 0.013, -0.190 + sg * 0.165 * np.cos(a)])
+        c = np.array([sg * half, 0.345 - sg * 0.165 * np.sin(a) + 0.012, -0.190 + sg * 0.165 * np.cos(a)])
         Rm = rot([0, 1, 0], sg * np.radians(toe_out)) @ rot([1, 0, 0], -np.radians(heel))
         out.append(dict(R=Rm, P=c))
     return out
@@ -238,11 +238,14 @@ def poses(rig):
                           elbow=((1, 0.30, -0.35), (-1, 0.30, -0.35)), knee=((0.30, 0, 1), (-0.30, 0, 1)),
                           clav=((14, 4), (14, 4)))
     # the cloth is draped in a left-right symmetric version of the attack position (both feet at mid crank)
-    fm = pedal_feet(heel=9)
+    # (numbers frozen: the cloth simulation was run with exactly this pose)
+    fm = pedal_feet(heel=9, half=0.135)
+    for q in fm:
+        q["P"] = q["P"] + np.array([0, 0.001, 0])
     for q in fm:
         q["P"] = q["P"] * np.array([1, 1, 0]) + np.array([0, 0, -0.190])
     out["drape"] = solve(rig, (0, 1.085, -0.40), 46, spine=6, chest=8, neck=-24, head=-24,
-                         hands=g(tilt=48), feet=fm, elbow=((1, 0.30, -0.35), (-1, 0.30, -0.35)),
+                         hands=g(tilt=48, sweep=8.0, y=1.03, z=0.25, x=0.345, rise=0.05), feet=fm, elbow=((1, 0.30, -0.35), (-1, 0.30, -0.35)),
                          knee=((0.30, 0, 1), (-0.30, 0, 1)), clav=((14, 4), (14, 4)))
     out["crouch"] = solve(rig, (0, 0.90, -0.52), 58, spine=8, chest=8, neck=-28, head=-24,
                           hands=g(tilt=20), feet=pedal_feet(heel=12),

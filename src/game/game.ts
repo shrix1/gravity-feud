@@ -165,6 +165,7 @@ export class Game implements GameApi {
   private rebuild = false;
   /** four pictures of the same forest have to be cheaper than one */
   private splitLevel(n: number): Level {
+    this.stage?.foliage.setLevel(n > 2 ? { ...this.level, plants: this.level.plants * 0.5, plantFar: this.level.plantFar * 0.7 } : n > 1 ? { ...this.level, plants: this.level.plants * 0.8, plantFar: this.level.plantFar * 0.85 } : this.level);
     if (n === 1) return this.level;
     const l = this.level;
     return { ...l, aoSamples: n > 2 ? Math.min(8, l.aoSamples) : l.aoSamples, shaftSteps: n > 2 ? Math.min(14, l.shaftSteps) : l.shaftSteps, blurTaps: n > 2 ? Math.min(6, l.blurTaps) : l.blurTaps };

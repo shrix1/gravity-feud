@@ -167,17 +167,17 @@ def jersey():
     dside = (side - np.abs(phi + 0.05)) * 0.155                      # metres inside the side panel
     # lower back: slashes fade to black
     t = (1.105 - y) / 0.150
-    p.put(slashes(p, x, y, t) * (t > 0) * (z < 0.02), (0.030,) * 3, r=0.82)
-    p.put(slashes(p, x, y, (1.12 - y) / 0.15) * (y < 1.12) * (z >= 0.02), (0.030,) * 3, r=0.82)
+    p.put(slashes(p, x, y, t) * (t > 0) * (z < 0.02), (0.020,) * 3, r=0.82)
+    p.put(slashes(p, x, y, (1.12 - y) / 0.15) * (y < 1.12) * (z >= 0.02), (0.020,) * 3, r=0.82)
     # yoke
-    yk = 1.438 + 0.30 * ax_ - 0.5 * np.clip(ax_ - 0.17, 0, 1)
+    yk = np.where(z < 0, 1.474, 1.438) + np.where(z < 0, 0.10, 0.30) * ax_ - 0.5 * np.clip(ax_ - 0.17, 0, 1)
     onb = np.where(q > 0.02, 1, 0)
     dy = (y - yk)
     p.put(p.step(dy) * (torso | (q < 0.35)), m=1)
     p.put(p.line(dy + 0.0125, 0.0050) * (torso | (q < 0.35)), m=2)
     p.put(p.line(dy + 0.0255, 0.0022) * (torso | (q < 0.35)), m=1)
     # side panels
-    p.put(p.step(dside) * torso, (0.028,) * 3, r=0.86)
+    p.put(p.step(dside) * torso, (0.018,) * 3, r=0.86)
     p.put(p.line(dside, 0.0022) * torso, m=2)
     # sleeves: secondary cap, accent chevrons, dark forearm
     sl = smoothstep(0.02, 0.06, q)
@@ -190,8 +190,8 @@ def jersey():
     p.put(p.line(dc + 0.027, 0.0025) * (q > 0.1), m=1)
     td = 0.700 + 0.040 * np.cos(an)
     dd = (q - td) * L_
-    p.put(slashes(p, an * 0.045, q * L_, 1.0 + dd / 0.075, 0.026, 0.8) * (q > 0.45) * (dd < 0), (0.030,) * 3, r=0.82)
-    p.put(p.step(dd) * (q > 0.45), (0.030,) * 3, r=0.84)
+    p.put(slashes(p, an * 0.045, q * L_, 1.0 + dd / 0.075, 0.026, 0.8) * (q > 0.45) * (dd < 0), (0.020,) * 3, r=0.82)
+    p.put(p.step(dd) * (q > 0.45), (0.020,) * 3, r=0.84)
     # collar rib
     col = smoothstep(1.553, 1.556, y) * (ax_ < 0.12)
     p.put(col, (0.028,) * 3, r=0.86)
@@ -229,7 +229,7 @@ def pants():
     aa = a * (1 - hipm) + np.clip(ab, 0, 180) * hipm
     rad = np.interp(y, [0.12, 0.3, 0.45, 0.55, 0.7, 0.9, 1.05], [.045, .058, .062, .062, .078, .095, .13])
     m_ = lambda deg: np.radians(deg) * rad
-    p.put(np.ones(len(x)), (0.034, 0.035, 0.038), r=0.76)
+    p.put(np.ones(len(x)), (0.021, 0.0215, 0.0235), r=0.76)
     # swoosh from the hip to the knee, wrapping backwards
     a0 = np.interp(y, [0.58, 0.66, 0.80, 0.95, 1.10], [128, 88, 66, 62, 66])
     a1 = np.interp(y, [0.58, 0.66, 0.80, 0.95, 1.10], [140, 152, 148, 132, 122])
@@ -244,7 +244,7 @@ def pants():
     b1 = np.interp(y, [0.13, 0.25, 0.40, 0.49], [150, 176, 178, 140])
     ins2 = np.minimum(np.minimum(m_(aa - b0), m_(b1 - aa)), np.minimum(y - 0.135, 0.485 - y))
     p.put(p.step(ins2), m=0, r=0.78)
-    p.put(p.step(ins2) * slashes(p, m_(aa), y, (0.33 - y) / 0.17, 0.026, 0.8), (0.034, 0.035, 0.038), r=0.78)
+    p.put(p.step(ins2) * slashes(p, m_(aa), y, (0.33 - y) / 0.17, 0.026, 0.8), (0.021, 0.0215, 0.0235), r=0.78)
     p.put(p.line(ins2 - 0.0, 0.0022), m=2)
     # stretch panels: ribbed yoke above the seat, back of the knee, knee front articulation
     yoke = np.minimum(np.minimum(y - 1.005, 1.082 - y), m_(ab - 128))
@@ -252,12 +252,12 @@ def pants():
     kf = np.minimum(np.minimum(y - 0.440, 0.670 - y), m_(46 - np.abs(np.where(a > 180, a - 360, a) + 2)))
     for d_, pitch, amp in ((yoke, 0.0085, 0.0011), (kb, 0.0075, 0.0009)):
         k = p.step(d_)
-        p.put(k, (0.020, 0.0205, 0.022), r=0.88)
+        p.put(k, (0.013, 0.0133, 0.0145), r=0.88)
         p.H += k * amp * 0.5 * np.cos(2 * np.pi * y / pitch)
         p.C *= (1 - k * 0.25 * (0.5 - 0.5 * np.cos(2 * np.pi * y / pitch)))[:, None]
         p.H -= 0.0005 * np.exp(-(d_ / 0.0013) ** 2)
     k = p.step(kf)
-    p.put(k, (0.024, 0.0245, 0.026), r=0.60)                          # abrasion panel over the knee pad
+    p.put(k, (0.016, 0.0163, 0.0175), r=0.60)                          # abrasion panel over the knee pad
     hexa = np.cos(2 * np.pi * x / 0.0105) + np.cos(2 * np.pi * (x * 0.5 + y * 0.866) / 0.0105) + np.cos(2 * np.pi * (x * 0.5 - y * 0.866) / 0.0105)
     p.H += k * 0.0005 * smoothstep(-0.9, -0.2, hexa)
     p.H -= 0.0007 * np.exp(-(kf / 0.0014) ** 2)
@@ -272,7 +272,7 @@ def pants():
     p.C *= (1 + 0.10 * (p.n2 - 0.5) + 0.10 * (p.n3 - 0.5))[:, None]
     # trail dust creeping up from the shoes
     dust = np.clip(smoothstep(0.62, 0.10, y) * 0.75 + 0.10, 0, 1) * smoothstep(0.42, 0.72, p.n1 * 0.6 + p.n2 * 0.4)
-    p.C += (np.array([0.185, 0.140, 0.095]) - p.C) * (dust * 0.32 * dark)[:, None]
+    p.C += (np.array([0.150, 0.112, 0.074]) - p.C) * (dust * 0.26 * dark)[:, None]
     p.C *= (1 - (1 - np.array([0.86, 0.78, 0.68])) * (dust * 0.7 * (1 - dark))[:, None])
     p.R += 0.10 * dust
     p.seam(); p.stitch(0.0050); p.stitch(0.0088, 0.0002)
@@ -417,7 +417,7 @@ def hands_feet():
         p.H += 0.0002 * np.cos(2 * np.pi * uu[p.i] / p.k / 0.008)
         p.done()
     p = Paint("skin")
-    p.C[:] = np.array([0.40, 0.235, 0.165]) * (1 + 0.12 * (p.n2 - 0.5) + 0.10 * (p.n3 - 0.5))[:, None]
+    p.C[:] = np.array([0.34, 0.195, 0.135]) * (1 + 0.12 * (p.n2 - 0.5) + 0.10 * (p.n3 - 0.5))[:, None]
     p.R[:] = 0.52
     p.done()
 
@@ -426,7 +426,7 @@ def number_rect():
     """Largest clean rectangle for the print on the back panel, measured from the bake itself."""
     i = np.where((part == 0) & ins)[0]
     b = pos[i]
-    m = (b[:, 2] < 0) & (np.abs(b[:, 0]) < 0.135) & (b[:, 1] > 1.125) & (b[:, 1] < 1.415)
+    m = (b[:, 2] < 0) & (np.abs(b[:, 0]) < 0.135) & (b[:, 1] > 1.212) & (b[:, 1] < 1.437)
     u, v = (uu[i][m] + 0.5) / RES, (vv[i][m] + 0.5) / RES
     x, y = b[m][:, 0], b[m][:, 1]
     cu = np.median(u[np.abs(x) < 0.004])

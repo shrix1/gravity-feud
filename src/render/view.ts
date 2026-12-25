@@ -51,6 +51,8 @@ export class View {
   }
 
   size(w: number, h: number, scale: number) {
+    // the renderer only refreshes the buffers of the canvas that is active while its size changes
+    this.gfx.renderer.setCanvasTarget(this.target);
     this.target.setPixelRatio(scale);
     this.target.setSize(w, h, false);
     this.camera.aspect = w / h;

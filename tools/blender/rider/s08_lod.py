@@ -15,9 +15,9 @@ from lib import BI, smoothstep, unit
 
 NODE = os.environ.get("NODE", "/Users/shri/.nvm/versions/node/v26.3.0/bin/node")
 BUDGET = {  # LOD0, LOD1, LOD2 triangles
-    "jersey": (7750, 2570, 600), "pants": (7000, 2350, 520), "helmet": (None, 1750, 350), "visor": (None, 380, 104), "goggle_lens": (None, 96, 24),
+    "jersey": (7750, 2570, 600), "pants": (7000, 2350, 520), "helmet": (None, 1740, 350), "visor": (None, 380, 104), "goggle_lens": (None, 96, 24),
     "goggle_frame": (None, 230, 40), "strap": (None, 210, 56), "pads": (None, 110, 16), "gloves_l": (None, 330, 74), "gloves_r": (None, 330, 74),
-    "shoes_l": (None, 250, 64), "shoes_r": (None, 250, 64), "skin": (None, 52, 0), "sock_l": (None, 36, 0), "sock_r": (None, 36, 0)}
+    "shoes_l": (None, 250, 64), "shoes_r": (None, 250, 64), "skin": (None, 60, 0), "sock_l": (None, 36, 0), "sock_r": (None, 36, 0)}
 MAT = {**{k: v[0] for k, v in RIGID.items()}, "jersey": "jersey", "pants": "pants"}
 
 rg = RG.Rig.load()
@@ -57,6 +57,7 @@ def smooth_normals(pos, f, weld):
 
 def garment(name):
     s = np.load(L.WORK + f"/{name}_sim.npz")
+    assert np.abs(s["R"] - PO["drape"][0]).max() < 1e-9 and np.abs(s["P"] - PO["drape"][1]).max() < 1e-9, "the drape pose changed: re-run s04_sim"
     v, f, uv, W, body, isl = s["v"], s["f"], s["uv"], s["W"], s["body"], s["isl"]
     xf = np.load(L.WORK + f"/{name}_uvxf.npy")[isl]
     z = (uv - xf[:, None, 2:4])

@@ -1,0 +1,99 @@
+/** Shared helpers: a headless Chrome with a real GPU, the dev server, the room server, and fake controllers. */
+import { spawn } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import net from 'node:net';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { chromium } from 'playwright-core';
+
+export const ROOT = new URL('../../', import.meta.url).pathname;
+export const free = () => new Promise((res) => {
+  const s = net.createServer().listen(0, '127.0.0.1', () => {
+    const { port } = s.address();
+    s.close(() => res(port));
+  });
+});
+const up = async (url, proc, ms = 20000) => {
+  const t = Date.now();
+  while (Date.now() - t < ms) {
+    if (proc.exitCode !== null) throw new Error(`server stopped with ${proc.exitCode}: ${proc.log.slice(-600)}`);
+    try {
+      const r = await fetch(url);
+      if (r.status < 500) return;
+    } catch {}
+    await new Promise((r) => setTimeout(r, 150));
+  }
+  throw new Error(`no answer from ${url}: ${proc.log.slice(-600)}`);
+};
+/** The built game served by the real Worker code, as on Cloudflare. Run `npx vite build` first. */
+export async function servers() {
+  const port = await free();
+  const p = spawn('node_modules/.bin/wrangler', ['dev', '--local', '-c', 'server/wrangler.jsonc', '--port', String(port), '--ip', '127.0.0.1', '--inspector-port', '0'], { cwd: ROOT, env: { ...process.env, WRANGLER_SEND_METRICS: 'false' }, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
+  p.log = '';
+  p.stdout.on('data', (d) => (p.log += d));
+  p.stderr.on('data', (d) => (p.log += d));
+  const stop = () => {
+    try {
+      process.kill(-p.pid, 'SIGTERM');
+    } catch {}
+  };
+  process.on('exit', stop);
+  await up(`http://127.0.0.1:${port}/api/health`, p);
+  return { url: `http://127.0.0.1:${port}/`, stop };
+}
+export async function chrome(size = { width: 960, height: 600 }) {
+  const dir = mkdtempSync(path.join(tmpdir(), 'gfe-'));
+  const ctx = await chromium.launchPersistentContext(dir, {
+    executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+    headless: true,
+    viewport: size,
+    args: ['--no-first-run', '--enable-gpu', '--use-angle=metal', '--enable-unsafe-webgpu', '--ignore-gpu-blocklist', '--mute-audio', '--autoplay-policy=no-user-gesture-required', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'],
+  });
+  return { ctx, close: async () => { await ctx.close().catch(() => {}); rmSync(dir, { recursive: true, force: true }); } };
+}
+/** open the game and wait for its menu; collects everything that looks like an error */
+export async function open(ctx, url, { quality = 'low', init } = {}) {
+  const p = await ctx.newPage();
+  p.errors = [];
+  p.on('console', (m) => {
+    if (m.type() === 'error' && !/favicon|404/.test(m.text())) p.errors.push(m.text().slice(0, 300));
+  });
+  p.on('pageerror', (e) => p.errors.push(`page: ${String(e).slice(0, 300)}`));
+  await p.addInitScript((q) => {
+    try {
+      const k = 'gravity-feud:1';
+      if (!localStorage.getItem(k)) localStorage.setItem(k, JSON.stringify({ settings: { graphics: { quality: q } } }));
+    } catch {}
+  }, quality);
+  if (init) await p.addInitScript(init);
+  await p.goto(url, { waitUntil: 'domcontentloaded' });
+  await p.waitForFunction('(window.__game && window.__game.phase === "menu") || !document.getElementById("sorry").hidden', null, { timeout: 40000 });
+  if (await p.evaluate('!document.getElementById("sorry").hidden')) throw new Error(await p.evaluate('document.getElementById("sorry").innerText'));
+  return p;
+}
+/** window.__pads: controllers that tests can press. kind: 'xbox' | 'ps' | 'ps-raw' */
+export const fakePads = (kinds) => `(() => {
+  const ids = { xbox: 'Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 0b13)', ps: 'Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 09cc)', 'ps-raw': '054c-09cc-Wireless Controller' };
+  window.__rumbles = [];
+  window.__pads = ${JSON.stringify(kinds)}.map((k, index) => ({
+    id: ids[k], index, connected: true, mapping: k === 'ps-raw' ? '' : 'standard', timestamp: 0,
+    axes: k === 'ps-raw' ? [0, 0, 0, -1, -1, 0, 0, 0, 0, 3.28] : [0, 0, 0, 0],
+    buttons: Array.from({ length: 18 }, () => ({ pressed: false, touched: false, value: 0 })),
+    vibrationActuator: { type: 'dual-rumble', effects: ['dual-rumble', 'trigger-rumble'], playEffect: (t, p) => { window.__rumbles.push([index, t, p.strongMagnitude, p.weakMagnitude, p.duration]); return Promise.resolve('complete'); }, reset: () => Promise.resolve('complete') },
+  }));
+  window.__press = (i, b, v = 1) => { const q = window.__pads[i].buttons[b]; q.value = v; q.pressed = v > 0.1; };
+  navigator.getGamepads = () => window.__pads;
+})()`;
+export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+export function report(name, checks, errors = []) {
+  let bad = 0;
+  for (const [what, ok, extra] of checks) {
+    if (!ok) bad++;
+    console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}: ${what}${extra !== undefined ? ` (${extra})` : ''}`);
+  }
+  for (const e of new Set(errors)) {
+    bad++;
+    console.log(`FAIL ${name}: console error: ${e}`);
+  }
+  return bad;
+}

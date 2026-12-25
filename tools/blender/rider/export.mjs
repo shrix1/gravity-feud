@@ -24,7 +24,7 @@ const LOOK = {
 };
 const files = ['rider.glb', 'rider_lod1.glb', 'rider_lod2.glb'];
 for (let l = 0; l < 3; l++) {
-  const doc = new Document(); const buf = doc.createBuffer(); const scene = doc.createScene('rider');
+  const doc = new Document(); const buf = doc.createBuffer(); const scene = doc.createScene('scene');
   const top = doc.createNode('rider'); scene.addChild(top); doc.getRoot().setDefaultScene(scene);
   const nodes = {};
   for (const b of [...J.bones, ...J.empties]) nodes[b.name] = doc.createNode(b.name).setTranslation(b.t).setRotation(b.q);
