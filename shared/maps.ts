@@ -11,7 +11,7 @@ export interface GroundMaps {
   trail: Uint8Array;
   /** 1 m grid, RGBA8: canopy, grass cover, moss/litter mix, burnt */
   cover: Uint8Array;
-  far: { nx: number; nz: number; x0: number; z0: number; cell: number; h: Float32Array };
+  far: { nx: number; nz: number; x0: number; z0: number; cell: number; h: Float32Array; /** height of the lake in the valley */ lake?: number };
 }
 
 export function buildMaps(w: World): GroundMaps {
@@ -95,6 +95,10 @@ function farLand(w: World): GroundMaps['far'] {
   // the course runs out onto the valley floor; it does not end on a table above it
   const floor = Math.min(hf.h(hf.x0, hf.z1), hf.h(hf.x1, hf.z1), hf.h(cx, hf.z1)) - 5;
   const biome = w.def.biome;
+  // a long lake across the valley, right where you look on the way down
+  const lake = biome === 'canyon' ? undefined : floor - 13;
+  const lx = cx + 420 * noise2(3.7, 1.1, seed + 12);
+  const lz = hf.z1 + 1050;
   for (let j = 0; j < nz; j++)
     for (let i = 0; i < nx; i++) {
       const x = x0 + i * cell;
@@ -125,9 +129,18 @@ function farLand(w: World): GroundMaps['far'] {
       const peaks = biome === 'canyon'
         ? 190 * smoothstep(0.42, 0.55, ridged2(x / 1700, z / 1700, 3, seed + 5)) + 90 * smoothstep(0.55, 0.62, ridged2(x / 900, z / 900, 3, seed + 6))
         : (biome === 'highline' ? 620 : 470) * Math.pow(ridged2(x / 2600, z / 2600, 5, seed + 5, 0.42), 1.2);
-      h[j * nx + i] = near + m * peaks;
+      let y = near + m * peaks;
+      if (lake !== undefined) {
+        const rr = Math.hypot((x - lx) / 1500, (z - lz) / 640) + 0.34 * fbm2(x / 640, z / 640, 3, seed + 11);
+        // metres outside the shore; the banks rise gently, the bed falls away
+        const e = (rr - 1) * 640;
+        const bank = lake + (e > 0 ? e * 0.085 : Math.max(-16, e * 0.12));
+        const u = clamp(0.5 + (0.5 * (bank - y)) / 9, 0, 1);
+        y = bank + (y - bank) * u - 9 * u * (1 - u);
+      }
+      h[j * nx + i] = y;
     }
-  return { nx, nz, x0, z0, cell, h };
+  return { nx, nz, x0, z0, cell, h, lake };
 }
 
 export const packHeightField = (h: HeightField) => ({ nx: h.nx, nz: h.nz, x0: h.x0, z0: h.z0, cell: h.cell, data: h.data });

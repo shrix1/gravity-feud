@@ -202,6 +202,11 @@ export class Sky {
     return v.mul(T.float(0.78).div(m.mul(0.42).add(1)));
   }
 
+  /** what still water shows of the sky in the direction a look is thrown back */
+  reflected(dir: N): N {
+    return this.shown(this.colour(dir, 0, this.haze));
+  }
+
   setLevel(l: Level) {
     if (!(this.sun.shadow as { isGravity?: boolean }).isGravity) {
       const s = new SunLightShadow3() as unknown as THREE.LightShadow & { isGravity: boolean };
