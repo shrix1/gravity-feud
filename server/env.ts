@@ -10,6 +10,8 @@ export interface Env {
   BOARD: DurableObjectNamespace<Board>;
   /** comma-separated host names, besides localhost and the Worker's own, whose pages may connect */
   HOSTS?: string;
+  /** which build this is, set by tools/deploy.sh */
+  BUILD?: string;
   /** JSON overriding single entries of TIMING; only the tests set it */
   TIMING?: string;
 }

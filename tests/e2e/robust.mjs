@@ -1,4 +1,4 @@
-/** Things that go wrong in real life: many races in a row, a resized window, an unplugged controller, no WebGPU. */
+/** Things that go wrong in real life: many races in a row, a resized window, an unplugged controller, an update, no WebGPU. */
 import { chrome, fakePads, open, report, servers, sleep } from './lib.mjs';
 
 const srv = await servers();
@@ -60,6 +60,63 @@ const what = {
     const n = report('window', checks, p.errors);
     await p.close();
     return n;
+  },
+  /** the game is updated while somebody has it open, a file does not arrive, somebody mistypes the address */
+  async update() {
+    const checks = [];
+    const p = await open(ctx, srv.url, { quality: 'low' });
+    const says = (re) => p.waitForFunction((r) => new RegExp(r, 'i').test(document.body.innerText), re.source, { timeout: 20000 }).then(() => true, () => false);
+    // through the menus to another course than the one behind them, which is loaded already
+    const setup = async () => {
+      for (let i = 0; i < 12 && (await p.evaluate(() => document.querySelector('[data-screen]')?.dataset.screen)) !== 'setup'; i++) {
+        await p.keyboard.press('Enter', { delay: 60 });
+        await sleep(450);
+      }
+      await p.keyboard.press('ArrowRight', { delay: 60 });
+      await sleep(250);
+    };
+    const start = () => p.keyboard.press('Enter', { delay: 60 });
+    // the line breaks: a word about it, and the same page again
+    await setup();
+    await p.route(/world\.worker/, (r) => r.abort());
+    await start();
+    checks.push(['a mountain that does not arrive: the player is told', await says(/could not be loaded\. Check the connection/)]);
+    checks.push(['and is not left on the loading screen', await says(/start race/)]);
+    await p.unroute(/world\.worker/);
+    await p.evaluate(() => (window.__before = true));
+    await sleep(400);
+    await start();
+    checks.push(['the next try works', await p.waitForFunction('window.__game.phase === "race"', null, { timeout: 40000 }).then(() => true, () => false)]);
+    // a new version is out: the old files are gone and the start page names another script
+    await p.evaluate(() => window.__game.quitToMenu());
+    await p.waitForFunction('window.__game.phase === "menu"', null, { timeout: 20000 });
+    let old = true;
+    await p.route(/world\.worker/, (r) => (old ? r.fulfill({ status: 404, body: '' }) : r.continue()));
+    p.on('request', (r) => (old &&= r.resourceType() !== 'document'));
+    await p.route(srv.url, (r) => (r.request().resourceType() === 'fetch' ? r.fulfill({ status: 200, contentType: 'text/html', body: '<script type="module" src="./assets/index-NEWBUILD.js"></script>' }) : r.continue()));
+    await setup();
+    await start();
+    checks.push(['an old page loads itself again', await p.waitForFunction('!window.__before && window.__game && window.__game.phase === "menu"', null, { timeout: 40000 }).then(() => true, () => false)]);
+    checks.push(['and says why', await says(/has been updated/)]);
+    const mine = p.errors.filter((e) => !/world worker|could not be loaded|ERR_FAILED/i.test(e));
+    await p.close();
+    // the page arrives, its script does not
+    const q = await ctx.newPage();
+    await q.route(/assets\/index-.*\.js/, (r) => r.fulfill({ status: 404, body: '' }));
+    await q.goto(srv.url);
+    const sorry = await q.waitForFunction('!document.getElementById("sorry").hidden && document.getElementById("sorry").innerText', null, { timeout: 8000 }).then((h) => h.jsonValue(), () => '');
+    checks.push(['a missing main script is no black page', /could not be downloaded/.test(sorry), sorry.replace(/\s+/g, ' ').slice(0, 120)]);
+    // what the server says
+    const page = await (await fetch(srv.url)).text();
+    const js = await fetch(new URL(/assets\/index-[^"]+\.js/.exec(page)[0], srv.url));
+    checks.push(['scripts are asked for again on each visit', js.status === 200 && /javascript/.test(js.headers.get('content-type')) && !/immutable/.test(js.headers.get('cache-control') ?? ''), js.headers.get('cache-control')]);
+    const gone = await fetch(new URL('assets/index-OLDBUILD.js', srv.url));
+    checks.push(['a script that is gone is a 404 nobody keeps', gone.status === 404 && !/immutable|max-age=[1-9]/.test(gone.headers.get('cache-control') ?? ''), `${gone.status} ${gone.headers.get('cache-control')}`]);
+    await q.goto(new URL('some/where/else', srv.url).href);
+    await q.click('a');
+    checks.push(['a mistyped address leads back to the start', q.url() === srv.url, q.url()]);
+    await q.close();
+    return report('update', checks, mine);
   },
   /** a browser without WebGPU gets a clear answer instead of a black page */
   async oldbrowser() {

@@ -5,13 +5,15 @@
   "name": "gravity-feud",
   "main": "worker.ts",
   "compatibility_date": "2026-12-01",
-  "workers_dev": true,
+  // one address only: rooms refuse pages from anywhere else
+  "workers_dev": false,
   "preview_urls": false,
   "routes": [{ "pattern": "downhill.shrix1.com", "custom_domain": true }],
   "assets": {
     "directory": "../dist",
     "binding": "ASSETS",
-    "not_found_handling": "single-page-application",
+    // a missing file has to be a 404: the start page in its place would be taken for a script
+    "not_found_handling": "404-page",
     // only the API wakes the Worker; asset requests are free
     "run_worker_first": ["/api/*"]
   },

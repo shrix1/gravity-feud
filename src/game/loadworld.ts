@@ -10,7 +10,10 @@ export function loadWorld(id: string): Promise<{ world: World; maps: GroundMaps 
       w.terminate();
       res({ world: { ...world, hf: new HeightField(hf.nx, hf.nz, hf.x0, hf.z0, hf.cell, hf.data) }, maps });
     };
-    w.onerror = (e) => rej(new Error(`world worker: ${e.message}`));
+    w.onerror = (e) => {
+      w.terminate();
+      rej(new Error(`world worker: ${e.message ?? 'its script did not arrive'}`));
+    };
     w.postMessage({ id });
   });
 }

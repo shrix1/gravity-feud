@@ -13,7 +13,7 @@ export async function until(what: string, ok: () => unknown, ms = 10000): Promis
   }
 }
 
-export const look = (name: string): RiderLook => ({ name, number: 7, primary: '#d8432b', secondary: '#1d1f24', accent: '#f2f2f0', bikeA: '#d8432b', bikeB: '#1d1f24', helmet: '#f2f2f0', rims: '#00ff88', tyres: 2, suspension: 0 });
+export const look = (name: string): RiderLook => ({ name, number: 7, primary: '#d8432b', secondary: '#1d1f24', accent: '#f2f2f0', bikeA: '#d8432b', bikeB: '#1d1f24', helmet: '#f2f2f0', rims: '#00ff88', tyres: 2, suspension: 0, frame: 2 });
 
 /** where rider `slot` is `t` seconds after GO when it rides at `v` */
 export function ride(s: BikeState, slot: number, t: number, v: number) {

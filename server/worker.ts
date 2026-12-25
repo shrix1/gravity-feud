@@ -30,7 +30,7 @@ async function api(request: Request, env: Env): Promise<Response> {
   const who = callerOf(request);
   if (more !== undefined) return json({ error: 'Not found' }, 404);
 
-  if (what === 'health' && get) return json({ ok: true, protocol: PROTOCOL, now: Date.now() });
+  if (what === 'health' && get) return json({ ok: true, protocol: PROTOCOL, build: env.BUILD ?? 'local', now: Date.now() });
 
   if (what === 'ws' && get) {
     if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') return json({ error: 'Expected a WebSocket' }, 426);

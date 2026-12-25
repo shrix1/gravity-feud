@@ -18,6 +18,7 @@ import { type BoardEntry, type BoardSubmit, toBase64 } from '../../shared/protoc
 import { TRACKS } from '../../shared/tracks/index.ts';
 import type { BoardRow, CreateUi, CupState, GameApi, HudFrame, Profile, Settings, TrackInfo, UiApi } from '../ui/api.ts';
 import { Coach } from './coach.ts';
+import { outdated, renew, renewed } from './fresh.ts';
 import { Present } from '../net/present.ts';
 import { Replay } from './replay.ts';
 import { Ghost, loadGhost, packRun, Recorder, type Run, saveGhost, unpackRun } from './ghost.ts';
@@ -149,6 +150,7 @@ export class Game implements GameApi {
     this.phase = 'menu';
     this.last = performance.now();
     this.ui.title();
+    if (renewed()) this.ui.notice('The game has been updated. This is the new version.', 'info');
     this.audio.music('menu');
     // the songs of the races can take their time
     void sounds.then(() => this.audio.more());
@@ -401,6 +403,16 @@ export class Game implements GameApi {
   }
 
   private async begin(cfg: RaceConfig, net: RaceStart | null) {
+    try {
+      await this.prepare(cfg, net);
+    } catch (e) {
+      console.error(e);
+      if (await outdated()) await renew();
+      throw new Error('The race could not be loaded. Check the connection and try again.', { cause: e });
+    }
+  }
+
+  private async prepare(cfg: RaceConfig, net: RaceStart | null) {
     this.phase = 'loading';
     this.cfg = cfg;
     this.raceNet = net;
@@ -656,9 +668,8 @@ export class Game implements GameApi {
         online: { room: net.room?.code ?? '', slot: start.slot, host: !!net.room?.amHost },
       };
       this.ui.loading(0.02, 'Everybody up the hill');
-      this.busy = this.busy.then(() => this.begin(cfg, start)).catch((e) => {
-        console.error(e);
-        this.ui.notice('The race could not be loaded.', 'warn');
+      this.busy = this.busy.then(() => this.begin(cfg, start)).catch((e: Error) => {
+        this.ui.notice(e.message, 'warn');
         this.quitToMenu();
       });
     });

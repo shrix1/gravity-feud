@@ -62,6 +62,22 @@
         display: none;
       }
     </style>
+    <script>
+      // The page arrived but the game did not: an update is being rolled out at this moment, or the line broke.
+      addEventListener(
+        'error',
+        (e) => {
+          if (e.target.tagName !== 'SCRIPT') return;
+          const say = () => {
+            const box = document.getElementById('sorry');
+            box.querySelector('p').textContent = 'A part of it could not be downloaded. Wait a moment, then reload the page.';
+            box.hidden = false;
+          };
+          document.readyState === 'loading' ? addEventListener('DOMContentLoaded', say) : say();
+        },
+        true,
+      );
+    </script>
   </head>
   <body>
     <div id="views"></div>

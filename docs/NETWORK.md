@@ -147,13 +147,15 @@ because wrangler shows the Worker its real host name.
 
 ## Deploy
 
-`server/_headers` has to be in `public/` before the build. Named profiles are marked experimental in wrangler 4.177.
+    npx wrangler auth create personal     # once, opens the browser: sign in to the personal account, not the work one
+    tools/deploy.sh                       # checks the account, builds, deploys, waits until the new version answers
 
-    env -u CLOUDFLARE_API_TOKEN npx wrangler auth create personal        # once, opens the browser: sign in to the right account
-    npx wrangler whoami --profile personal                              # check the account and copy its id
-    npm run build
-    env -u CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID=<id> npx wrangler deploy -c server/wrangler.jsonc --profile personal
-    curl https://downhill.shrix1.com/api/health
+Wrangler gives up on the sign-in after two minutes; run it again if it says "Timed out". The script refuses to go on when the sign-in does
+not reach the right account, or when the address already belongs to something else: without a terminal Wrangler would take it over silently,
+so the script gives it one and answers every question with no. `GET /api/health` names the build that is running.
+
+`public/_headers` holds the caching rules. Nothing is marked "keep for ever": the mark would also stick to the "not found" answer somebody gets
+while a new version is rolled out. A page left open during an update notices it at the next race, reloads and says so (`src/game/fresh.ts`).
 
 This creates the Worker, three Durable Object classes and the DNS record `downhill.shrix1.com`; the zone `shrix1.com` must be in that
 account. A deploy disconnects everybody for a moment; clients reconnect and running races go on.
