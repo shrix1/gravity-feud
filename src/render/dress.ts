@@ -252,7 +252,8 @@ export class Dresser {
       m.userData.kit = kit;
       m.castShadow = true;
       m.receiveShadow = true;
-      m.frustumCulled = false;
+      // only things with a sphere that follows them can be left out when nobody sees them
+      m.frustumCulled = !!(m as THREE.SkinnedMesh).isSkinnedMesh && !!(m as THREE.SkinnedMesh).boundingSphere;
     });
   }
 }

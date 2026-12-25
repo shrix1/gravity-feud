@@ -294,7 +294,8 @@ export class InputManager {
       this.keyboard('kb2', out, ex, airborne);
       for (const i of this.pads.keys()) this.pad(i, out, ex, airborne);
     } else if (device.startsWith('pad:')) this.pad(Number(device.slice(4)), out, ex, airborne);
-    else this.keyboard(device as 'kb1' | 'kb2', out, ex, airborne);
+    else if (device === 'kb1' || device === 'kb2') this.keyboard(device, out, ex, airborne);
+    // a device nobody knows (an old saved setting) just rides straight on
     return ex;
   }
 

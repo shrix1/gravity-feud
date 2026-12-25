@@ -45,6 +45,24 @@ export interface Species {
 }
 
 const MAX_LODS = 4;
+/** metres; the ground is divided into squares so that the CPU can tell which species are near at all */
+const CELL = 48;
+
+/** Which of the sun's three shadow maps an object is drawn into. Pictures use layer mask 1, the maps 1 plus their own bit. */
+class CastLayers extends THREE.Layers {
+  cast = 0b1110;
+  test(l: THREE.Layers) {
+    return l.mask === 1 || (this.cast & l.mask) !== 0;
+  }
+}
+interface Draw {
+  mesh: THREE.Mesh;
+  species: number;
+  lod: number;
+  near: number;
+  far: number;
+  layers: CastLayers;
+}
 
 export class Foliage {
   readonly group = new THREE.Group();
@@ -70,6 +88,13 @@ export class Foliage {
   private readonly pv = new THREE.Matrix4();
   total = 0;
   private args!: THREE.IndirectStorageBufferAttribute;
+  private readonly draws: Draw[] = [];
+  /** per ground square: middle x, z, lowest and highest point, and the species that grow there */
+  private readonly cells = new Map<number, { x: number; z: number; lo: number; hi: number; sp: number[] }>();
+  /** tangent of the sun's height: how long shadows are */
+  sunSlope = 1;
+  private shadowFar = 190;
+  private readonly ball = new THREE.Sphere();
 
   constructor(gfx: Gfx) {
     this.gfx = gfx;
@@ -100,6 +125,14 @@ export class Foliage {
         const q = i * 8;
         A.set([s.instances[q], s.instances[q + 1], s.instances[q + 2], s.instances[q + 4]], at * 4);
         // species number and the instance's random value share one float
+        const cx = Math.floor(s.instances[q] / CELL);
+        const cz = Math.floor(s.instances[q + 2] / CELL);
+        const key = cx * 4096 + cz;
+        let cell = this.cells.get(key);
+        if (!cell) this.cells.set(key, (cell = { x: (cx + 0.5) * CELL, z: (cz + 0.5) * CELL, lo: 1e9, hi: -1e9, sp: [] }));
+        cell.lo = Math.min(cell.lo, s.instances[q + 1]);
+        cell.hi = Math.max(cell.hi, s.instances[q + 1] + s.height * s.instances[q + 4]);
+        if (cell.sp[cell.sp.length - 1] !== k) cell.sp.push(k);
         B.set([s.instances[q + 3], s.instances[q + 5], s.instances[q + 6], k + Math.min(0.999, s.instances[q + 7])], at * 4);
         at++;
       }
@@ -195,6 +228,9 @@ export class Foliage {
       m.userData.near = d.lod === 0 ? 0 : tFar[d.species].getComponent(d.lod - 1);
       m.userData.far = tFar[d.species].getComponent(d.lod);
       m.userData.last = d.lod === s.lods.length - 1 ? 1 : 0;
+      const layers = new CastLayers();
+      m.layers = layers;
+      this.draws.push({ mesh: m, species: d.species, lod: d.lod, near: m.userData.near, far: m.userData.far, layers });
       this.group.add(m);
     });
   }
@@ -202,6 +238,64 @@ export class Foliage {
   setLevel(l: Level) {
     this.uFar.value = l.plantFar;
     this.uPlants.value = l.plants;
+    this.shadowFar = l.shadowFar;
+  }
+
+  private near: Uint8Array = new Uint8Array(0);
+  /** Leave out whatever cannot possibly be near enough: an empty draw still costs time on the CPU. */
+  private pick(cam: THREE.PerspectiveCamera, reach: number) {
+    const C = this.uCam.value;
+    const nS = this.species.length;
+    if (this.near.length !== nS * MAX_LODS) this.near = new Uint8Array(nS * MAX_LODS);
+    const on = this.near.fill(0);
+    let longest = 0;
+    for (const s of this.species) longest = Math.max(longest, s.lods[s.lods.length - 1].far);
+    longest *= reach * 1.1;
+    const half = CELL * 0.71;
+    const cx = Math.floor(C.x / CELL);
+    const cz = Math.floor(C.z / CELL);
+    const n = Math.ceil(longest / CELL) + 1;
+    for (let i = cx - n; i <= cx + n; i++)
+      for (let j = cz - n; j <= cz + n; j++) {
+        const c = this.cells.get(i * 4096 + j);
+        if (!c) continue;
+        const flat = Math.hypot(c.x - C.x, c.z - C.z);
+        if (flat - half > longest) continue;
+        const mid = (c.lo + c.hi) / 2;
+        this.ball.center.set(c.x, mid, c.z);
+        // generous: what stands behind the camera may still throw its shadow into the picture
+        this.ball.radius = Math.hypot(half, (c.hi - c.lo) / 2) + 30;
+        if (flat > 90 && !this.frustum.intersectsSphere(this.ball)) continue;
+        const dMin = Math.max(0, flat - half);
+        const dMax = Math.hypot(flat + half, Math.max(Math.abs(c.lo - C.y), Math.abs(c.hi - C.y)));
+        for (const k of c.sp) {
+          const L = this.species[k].lods;
+          let near = 0;
+          for (let l = 0; l < L.length; l++) {
+            const far = L[l].far * reach;
+            if (dMin < far * 1.1 && dMax > near / 1.1) on[k * MAX_LODS + l] = 1;
+            near = far;
+          }
+        }
+      }
+    // where the three shadow maps end, same rule as SunLightShadow3
+    const a = cam.near;
+    const f = this.shadowFar;
+    const split = (q: number) => (a + (f - a) * q + a * (f / a) ** q) / 2;
+    const ends = [split(1 / 3), split(2 / 3), f];
+    const t = Math.tan((cam.fov * Math.PI) / 360);
+    // the corners of the picture are further away than its middle
+    const corner = Math.sqrt(1 + t * t * (1 + cam.aspect * cam.aspect));
+    for (const d of this.draws) {
+      d.mesh.visible = on[d.species * MAX_LODS + d.lod] === 1;
+      if (!d.mesh.visible || !d.mesh.castShadow) continue;
+      const throwLen = (this.species[d.species].height * 1.35) / this.sunSlope;
+      const from = d.near * reach * 0.9 - throwLen;
+      const to = d.far * reach * 1.1 + throwLen;
+      let m = 0;
+      for (let i = 0; i < 3; i++) if (to >= (i ? ends[i - 1] * 0.9 : 0) && from <= ends[i] * corner) m |= 2 << i;
+      d.layers.cast = m;
+    }
   }
 
   /** Decide what this camera sees. Call right before rendering its view. */
@@ -215,6 +309,7 @@ export class Foliage {
     this.uCam.value.setFromMatrixPosition(cam.matrixWorld);
     // a long lens shows more detail far away, a wide one less
     this.uFocal.value = Math.min(1.6, 0.7 / Math.tan((cam.fov * Math.PI) / 360));
+    this.pick(cam, this.uFar.value * this.uFocal.value);
     this.gfx.renderer.compute(this.passes as never);
   }
 

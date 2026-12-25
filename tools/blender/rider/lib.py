@@ -13,7 +13,6 @@ MH = SCRATCH + "/dl/mh/makehuman/data"
 WORK = SCRATCH + "/work"
 OUT = SCRATCH + "/out"
 HERE = os.path.dirname(os.path.abspath(__file__))
-PUBLIC = os.path.abspath(HERE + "/../../../public/assets/rider")
 for _d in (WORK, OUT):
     os.makedirs(_d, exist_ok=True)
 

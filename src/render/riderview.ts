@@ -4,6 +4,7 @@ import { TRAVEL } from '../../shared/bike.ts';
 import type { Ground } from '../../shared/ground.ts';
 import { clamp, clamp01, lerp, smoothstep } from '../../shared/math.ts';
 import { type BikeState, RiderMode, Trick, Weapon } from '../../shared/types.ts';
+import { LodLayers } from './fuse.ts';
 import { Verlet } from './ragdoll.ts';
 import { type BoneName, Rig } from './skeleton.ts';
 
@@ -151,11 +152,39 @@ export class RiderView {
       this.bodyRoot.add(b);
     }
     this.group.add(this.bikeRoot, this.bodyRoot);
+    const spheres = (list: { obj: THREE.Object3D }[]) => {
+      const out: THREE.Sphere[] = [];
+      for (const { obj } of list)
+        obj.traverse((o) => {
+          const m = o as THREE.SkinnedMesh;
+          if (!m.isSkinnedMesh || !m.boundingSphere) return;
+          out.push((m.boundingSphere = m.boundingSphere.clone()));
+          if (m.userData.lod !== undefined) this.versions.push({ mesh: m, lod: m.userData.lod, layers: (m.layers = new LodLayers()) });
+        });
+      return out;
+    };
+    this.bikeHull = spheres(this.bikes);
+    this.bodyHull = spheres(this.bodies);
     this.setLod(0);
+  }
+  private readonly versions: { mesh: THREE.Mesh; lod: number; layers: LodLayers }[] = [];
+  /** what decides whether bike and body are in a picture or a shadow */
+  private readonly bikeHull: THREE.Sphere[];
+  private readonly bodyHull: THREE.Sphere[];
+  private hulls(bike: THREE.Vector3, body: THREE.Vector3) {
+    for (const s of this.bikeHull) s.center.copy(bike);
+    for (const s of this.bodyHull) s.center.copy(body);
   }
 
   setLod(l: number) {
     this.lod = l;
+    // a shadow is a silhouette a few centimetres coarse: the simple versions throw it
+    const c = l === 0 ? 1 : 2;
+    for (const v of this.versions) {
+      v.layers.main = v.lod === l;
+      v.layers.cast = v.lod === c;
+      v.mesh.visible = v.layers.main || v.layers.cast;
+    }
     this.bikes.forEach((b, i) => (b.obj.visible = i === Math.min(l, this.bikes.length - 1)));
     this.bodies.forEach((b, i) => (b.obj.visible = i === Math.min(l, this.bodies.length - 1)));
   }
@@ -184,6 +213,8 @@ export class RiderView {
     this.group.position.set(s.x, s.y, s.z);
     this.group.quaternion.set(s.qx, s.qy, s.qz, s.qw);
     this.group.updateMatrixWorld(true);
+    T1.set(0, 0.8, 0).applyMatrix4(this.group.matrixWorld);
+    this.hulls(T1, T1);
 
     // ------------------------------------------------ the bike itself
     const tr = s.trick;
@@ -545,6 +576,7 @@ export class RiderView {
     const mid = v().copy(c[0]).add(c[1]).multiplyScalar(0.5);
     this.bikeRoot.position.copy(mid).sub(T1.set(0, 0.37, 0).applyQuaternion(this.bikeRoot.quaternion));
     this.parts.wheelF.rotation.x += dt * 9;
+    this.hulls(mid, pelvis);
     void this.wreckRest;
     if (this.stick) this.stick.visible = false;
     if (this.bottle) this.bottle.visible = false;

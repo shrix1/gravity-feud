@@ -50,7 +50,7 @@ const frame = (dt: number) => {
   race.frame([view], dt);
   stage.foliage.tick(race.time);
   stage.props.update(race.time, race.sim.pickupT);
-  stage.hazards.update(race.sim.hazards, race.sim.smashed, race.sim.time);
+  stage.hazards.update(race.sim.hazards, race.sim.smashed, race.sim.time, [view.camera.position]);
   stage.aim(view.camera);
   R.updateFrame(dt);
   view.render();

@@ -45,3 +45,15 @@
 | leafy_grass | Poly Haven | CC0-1.0 | https://polyhaven.com/a/leafy_grass |
 | rocks_ground_01 | Poly Haven | CC0-1.0 | https://polyhaven.com/a/rocks_ground_01 |
 | rock_ground | Poly Haven | CC0-1.0 | https://polyhaven.com/a/rock_ground |
+
+## Rider
+
+| Source | Where | Licence | Used for |
+|---|---|---|---|
+| MakeHuman base mesh, targets, rig, weights | github.com/makehumancommunity/makehuman, commit a8bc2d54 | CC0 1.0 (only its program code is AGPL, none of that is used) | the body under the race kit |
+
+## Bark
+
+| Source | Where | Licence |
+|---|---|---|
+| bark_brown_02, pine_bark | polyhaven.com | CC0 1.0 |

@@ -195,7 +195,7 @@ if name == "jersey":
     col = (np.concatenate([col[0], p["traj"]], 1), np.concatenate([col[1], ptri + col[0].shape[1]]),
            np.concatenate([col[2], np.full(len(ptri), GROUP["pants"], np.int32)]))
 kw = dict(move=420, settle=160, sub=8, damp=6)
-kw.update(dict(bend=3, wind=6, turb=6, mu=0.20) if name == "pants" else dict(bend=2, wind=10, puff=5, windup=4, turb=12, mu=0.10))
+kw.update(dict(bend=3, wind=6, turb=6, mu=0.20) if name == "pants" else dict(bend=2, wind=10, puff=5, windup=4, turb=12, turbsym=0.75, mu=0.10))
 kw.update(opts)
 X = run(v, guide, pin, f, v, vm, gap, col, kw, bodyrest)
 res = dict(v0=X[-1], f0=f, W0=W, traj=X[:NK], guide=guide[-1], R=PO[POSE][0], P=PO[POSE][1])

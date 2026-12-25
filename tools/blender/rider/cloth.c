@@ -130,7 +130,7 @@ int main(int argc, char **argv) {
   float dt = par(argc, argv, "dt", 1.0f / 240), damp = par(argc, argv, "damp", 4), g = par(argc, argv, "g", 9.81f), mu = par(argc, argv, "mu", 0.35f);
   float cs = par(argc, argv, "stretch", 2e-4f), cc = par(argc, argv, "compress", 2e-3f), csh = par(argc, argv, "shear", 6e-3f), cb = par(argc, argv, "bend", 4);
   float sr = par(argc, argv, "selfr", 0.006f), wz = par(argc, argv, "wind", 0), wy = par(argc, argv, "windup", 0), puff = par(argc, argv, "puff", 0);
-  float turb = par(argc, argv, "turb", 0), tl = par(argc, argv, "turbl", 0.13f);
+  float turb = par(argc, argv, "turb", 0), tl = par(argc, argv, "turbl", 0.13f), tsym = par(argc, argv, "turbsym", 0);   // turbsym: 1 = mirrored left-right
   float carry = par(argc, argv, "carry", 1.0f), advh = par(argc, argv, "vmax", 0.004f);
   int nf4 = 0; (void)nf4;
   // shuffle the constraints: no directional bias
@@ -179,7 +179,7 @@ int main(int argc, char **argv) {
       // airflow, as an acceleration for the mean cloth mass
       force[i] = v(0, -g, 0);
       float nd = n.z * wz + n.y * wy, pr = (nd < 0 ? nd : nd * 0.45f) + puff;
-      if (turb != 0) { V q = X[i]; q.x = 0.75f * fabsf(q.x) + 0.25f * q.x; float k = 6.2832f / tl;               // standing ripples, mostly across the wind
+      if (turb != 0) { V q = X[i]; q.x = tsym * fabsf(q.x) + (1 - tsym) * q.x; float k = 6.2832f / tl;               // standing ripples, mostly across the wind
         float a = sinf(k * (0.95f * q.z + 0.35f * q.y + 0.25f * q.x) + 1.7f * sinf(9 * q.x + 2) + 0.8f * sinf(13 * q.y)) * 0.6f
                 + sinf(k * 1.7f * (0.7f * q.z - 0.5f * q.x + 0.55f * q.y) + 2.1f * sinf(7 * q.x - 5 * q.y)) * 0.4f;
         pr += turb * a; }

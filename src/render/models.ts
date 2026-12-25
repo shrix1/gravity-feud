@@ -1,7 +1,7 @@
 /** Loads bikes, riders, stones and plants; falls back to stand-ins for anything that is not there yet. */
 import * as THREE from 'three/webgpu';
 import { SCATTER, type ScatterKind, type World } from '../../shared/world.ts';
-import { fuseBike, fuseBody } from './fuse.ts';
+import { fuseBike, fuseBody, joinLods } from './fuse.ts';
 import type { Foliage, PartMaterial, SpeciesLod } from './foliage.ts';
 import type { Loaders } from './loaders.ts';
 import { placeholderBike, placeholderRider } from './placeholder.ts';
@@ -65,14 +65,15 @@ export class Models {
         get(['assets/rider/rider.glb', 'assets/rider/rider_lod1.glb', 'assets/rider/rider_lod2.glb'], placeholderRider),
       ]);
       const small = ['link', 'rocker', 'shock', 'shock_shaft', 'shock_coil', 'chain_lower'];
-      this.bikes = b.real ? b.l.map((o, i) => fuseBike(o, i === 0 ? [] : i === 1 ? small : [...small, 'pedal_l', 'pedal_r', 'fork_upper'])) : b.l;
-      this.riders = r.real ? r.l.map(fuseBody) : r.l;
+      this.bikes = b.real ? joinLods(b.l.map((o, i) => fuseBike(o, i === 0 ? [] : i === 1 ? small : [...small, 'pedal_l', 'pedal_r', 'fork_upper']))) : b.l;
+      this.riders = r.real ? joinLods(r.l.map(fuseBody)) : r.l;
       this.real = { bike: b.real, rider: r.real };
     }
     return { bikes: this.bikes, bodies: this.riders, real: this.real, meta: this.meta };
   }
   private moss = 0;
-  private meta: { back?: [number, number, number, number] } = {};
+  /** where the number sits on the jersey, in texture coordinates from the top left (docs/RIDER.md) */
+  private meta: { back?: [number, number, number, number] } = { back: [0.4147, 0.7729, 0.5204, 0.8706] };
   private real = { bike: false, rider: false };
 
   /** Stones, trees and plants for a world, into the foliage system. */
@@ -130,25 +131,32 @@ export class Models {
     if (!k?.tex) return null;
     const full = (q: string) => (q.startsWith('assets/') ? q : `assets/${q}`);
     const [g, map, normalMap, orm] = await Promise.all([this.load.gltf.loadAsync(this.base + full(k.file)), this.texture(full(k.tex.color), true), k.tex.normal ? this.texture(full(k.tex.normal), false) : null, k.tex.orm ? this.texture(full(k.tex.orm), false) : null]);
-    const node = g.scene.getObjectByName('LOD0') ?? g.scene;
-    node.updateMatrixWorld(true);
-    let geometry: THREE.BufferGeometry | null = null;
-    node.traverse((o) => {
-      const m = o as THREE.Mesh;
-      if (!m.isMesh || geometry) return;
-      geometry = m.geometry.clone();
-      for (const n of ['position', 'normal', 'uv']) {
-        const a = geometry.attributes[n] as THREE.BufferAttribute | undefined;
-        if (!a) continue;
-        const f = new Float32Array(a.count * a.itemSize);
-        for (let i = 0; i < a.count; i++) for (let c = 0; c < a.itemSize; c++) f[i * a.itemSize + c] = a.getComponent(i, c);
-        geometry.setAttribute(n, new THREE.BufferAttribute(f, a.itemSize));
-      }
-      geometry.applyMatrix4(m.matrixWorld);
-    });
-    if (!geometry) return null;
+    const read = (node: THREE.Object3D) => {
+      let geometry: THREE.BufferGeometry | null = null;
+      node.updateMatrixWorld(true);
+      node.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (!m.isMesh || geometry) return;
+        geometry = m.geometry.clone();
+        for (const n of ['position', 'normal', 'uv']) {
+          const a = geometry.attributes[n] as THREE.BufferAttribute | undefined;
+          if (!a) continue;
+          const f = new Float32Array(a.count * a.itemSize);
+          for (let i = 0; i < a.count; i++) for (let c = 0; c < a.itemSize; c++) f[i * a.itemSize + c] = a.getComponent(i, c);
+          geometry.setAttribute(n, new THREE.BufferAttribute(f, a.itemSize));
+        }
+        geometry.applyMatrix4(m.matrixWorld);
+      });
+      return geometry as THREE.BufferGeometry | null;
+    };
+    const lods = ['LOD0', 'LOD1', 'LOD2'].map((n) => g.scene.getObjectByName(n)).filter((o): o is THREE.Object3D => !!o).map(read).filter((o): o is THREE.BufferGeometry => !!o);
+    if (!lods.length) {
+      const all = read(g.scene);
+      if (!all) return null;
+      lods.push(all);
+    }
     const material = new THREE.MeshStandardNodeMaterial({ map, normalMap, normalScale: new THREE.Vector2(1, -1), roughnessMap: orm, aoMap: orm, metalnessMap: orm, metalness: 1, roughness: 1 });
-    return { geometry, material, size: k.size ?? [1, 1, 1] };
+    return { geometry: lods[0], lods, material, size: k.size ?? [1, 1, 1] };
   }
 
   private async species(k: ItemInfo, kind: ScatterKind) {
@@ -258,6 +266,8 @@ export function handProps() {
 /** A single prop or stone as an ordinary mesh, for things that move or stand alone. */
 export interface Item {
   geometry: THREE.BufferGeometry;
+  /** the same thing with fewer and fewer triangles, best first */
+  lods: THREE.BufferGeometry[];
   material: THREE.Material;
   size: [number, number, number];
 }

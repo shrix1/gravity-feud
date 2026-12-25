@@ -96,6 +96,8 @@ class SunLightShadow extends LightShadow {
 		for ( let i = 0; i < _cascadeCount; i ++ ) {
 
 			this._cameras.push( new OrthographicCamera() );
+			// layer i + 1 tells the cascades apart, so that things can stay out of maps they cannot reach (see CastLayers)
+			this._cameras[ i ].layers.mask = 1 | ( 2 << i );
 			this._matrices.push( new Matrix4() );
 			this._frustums.push( new Frustum() );
 			this._cascadeData.push( new Vector4() );

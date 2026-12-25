@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-const require = createRequire('/Users/shri/Desktop/shri/downhill/package.json');
+const require = createRequire(new URL('../../../package.json', import.meta.url));
 const imp = (m) => import(require.resolve(m));
 const { Document, NodeIO, Accessor, Primitive } = await imp('@gltf-transform/core');
 const { EXTMeshoptCompression, KHRMeshQuantization, KHRMaterialsClearcoat } = await imp('@gltf-transform/extensions');
@@ -67,3 +67,5 @@ await wr('normal', { nearLossless: true, quality: 60, effort: 5 });
 await wr('base', { quality: 92, smartSubsample: true, effort: 5 });
 await wr('orm', { nearLossless: true, quality: 40, effort: 5 });
 await wr('mask', { lossless: true, effort: 5 });
+
+fs.copyFileSync(`${work}/rider_info.json`, path.join(out, 'rider_info.json'));

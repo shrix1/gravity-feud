@@ -255,12 +255,12 @@ def poses(rig):
                          hands=g(tilt=62), feet=pedal_feet(heel=2),
                          elbow=((1, 0.0, -0.6), (-1, 0.0, -0.6)), knee=((0.1, 0, 1), (-0.1, 0, 1)),
                          clav=((8, 0), (8, 0)))
-    gs = g(tilt=60, y=1.20, z=0.30)
+    gs = g(tilt=62)
     ft = []
     for sg in (1, -1):
         Rm = rot([1, 0, 0], np.radians(140))
-        ft.append(dict(R=Rm, P=np.array([sg * 0.15, 1.50 + sg * 0.03, -1.74])))
-    out["superman"] = solve(rig, (0, 1.42, -0.62), 84, spine=-4, chest=-6, neck=-28, head=-26,
+        ft.append(dict(R=Rm, P=np.array([sg * 0.15, 1.46 + sg * 0.03, -1.80])))
+    out["superman"] = solve(rig, (0, 1.36, -0.665), 80, spine=-4, chest=-6, neck=-28, head=-26,
                             hands=gs, feet=ft, elbow=((1, 0.2, 0), (-1, 0.2, 0)), knee=((0.2, -1, 0.1), (-0.2, -1, 0.1)),
                             clav=((10, 22), (10, 22)))
     gp = g(tilt=48)

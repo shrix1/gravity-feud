@@ -2,6 +2,7 @@
 Writes parts.npz (everything the bake and the export need)."""
 import json
 import os
+import shutil
 import subprocess
 import sys
 import numpy as np
@@ -13,7 +14,7 @@ import helmet_sdf as H
 from s07_uv import RIGID
 from lib import BI, smoothstep, unit
 
-NODE = os.environ.get("NODE", "/Users/shri/.nvm/versions/node/v26.3.0/bin/node")
+NODE = os.environ.get("NODE") or shutil.which("node") or "node"
 BUDGET = {  # LOD0, LOD1, LOD2 triangles
     "jersey": (7750, 2570, 600), "pants": (7000, 2350, 520), "helmet": (None, 1740, 350), "visor": (None, 380, 104), "goggle_lens": (None, 96, 24),
     "goggle_frame": (None, 230, 40), "strap": (None, 210, 56), "pads": (None, 110, 16), "gloves_l": (None, 330, 74), "gloves_r": (None, 330, 74),
@@ -121,15 +122,18 @@ def garment(name):
         # the hem hugs the trousers at the sides and the front instead of sticking out as flaps
         q = garment.pants
         bvh = BVHTree.FromPolygons(q[0].tolist(), q[1].tolist())
-        low = smoothstep(1.13, 1.07, body[:, 1]) * smoothstep(-0.085, -0.045, body[:, 2]) * torso
+        low = smoothstep(1.115, 1.080, body[:, 1]) * smoothstep(-0.085, -0.045, body[:, 2]) * torso
         low = L.smooth_fast(low, e, n, 12, 0.5) * torso
         want = v.copy()
+        tuck = smoothstep(-0.040, 0.000, body[:, 2])      # front half is tucked in, the back hangs free
+        tuck = L.smooth_fast(tuck, e, n, 6, 0.5)
+        lo_, hi_ = 0.0040 * (1 - tuck) - 0.0110 * tuck, 0.0085 * (1 - tuck) - 0.0065 * tuck
         for i in np.where(low > 0.02)[0]:
             co, no, _, dd = bvh.find_nearest(v[i])
             co, no = np.array(co), np.array(no)
             sd = (v[i] - co) @ no
             sd = np.sign(sd) * dd
-            want[i] = co + no * np.clip(sd, 0.0040, 0.0085)
+            want[i] = co + no * np.clip(sd, lo_[i], hi_[i])
         d = L.smooth_fast((want - v) * low[:, None], e, n, 3, 0.5)
         v = v + d
         rest = RG.lbs_inv(v, W, A, T)

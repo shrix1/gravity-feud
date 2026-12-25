@@ -91,6 +91,14 @@ export class Terrain {
     this.mesh.frustumCulled = false;
     this.mesh.castShadow = true;
     this.mesh.receiveShadow = true;
+    this.mesh.name = 'terrain';
+    this.mesh.onBeforeShadow = (_r, _o, cam) => {
+      const m = (cam as THREE.Camera).layers.mask;
+      this.geo.instanceCount = m & 2 ? this.cut[0] : m & 4 ? this.cut[1] : this.cut[2];
+    };
+    this.mesh.onAfterShadow = () => {
+      this.geo.instanceCount = this.count;
+    };
     this.group.add(this.mesh);
     this.buildBounds();
   }
@@ -315,8 +323,10 @@ export class Terrain {
     const f = maps.far;
     const pos = new Float32Array(f.nx * f.nz * 3);
     for (let j = 0; j < f.nz; j++) for (let i = 0; i < f.nx; i++) pos.set([f.x0 + i * f.cell, f.h[j * f.nx + i], f.z0 + j * f.cell], (j * f.nx + i) * 3);
-    const idx = new Uint32Array((f.nx - 1) * (f.nz - 1) * 6);
-    let q = 0;
+    // in squares, so that what lies behind the camera costs nothing
+    const SQ = 64;
+    const blocks = new Map<number, number[]>();
+    const all: number[] = [];
     const { hf } = this.w;
     for (let j = 0; j < f.nz - 1; j++)
       for (let i = 0; i < f.nx - 1; i++) {
@@ -325,12 +335,15 @@ export class Terrain {
         // nothing under the course itself
         if (x > hf.x0 + 8 && z > hf.z0 + 8 && x + f.cell < hf.x1 - 8 && z + f.cell < hf.z1 - 8) continue;
         const a = j * f.nx + i;
-        idx.set([a, a + f.nx, a + 1, a + 1, a + f.nx, a + f.nx + 1], q);
-        q += 6;
+        const key = ((j / SQ) | 0) * 1000 + ((i / SQ) | 0);
+        let l = blocks.get(key);
+        if (!l) blocks.set(key, (l = []));
+        l.push(a, a + f.nx, a + 1, a + 1, a + f.nx, a + f.nx + 1);
+        all.push(a, a + f.nx, a + 1, a + 1, a + f.nx, a + f.nx + 1);
       }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    g.setIndex(new THREE.BufferAttribute(idx.slice(0, q), 1));
+    g.setIndex(all);
     g.computeVertexNormals();
     const m = new THREE.MeshStandardNodeMaterial({ metalness: 0, roughness: 0.95 });
     const gN = T.property('vec3', 'farNormal');
@@ -353,11 +366,22 @@ export class Terrain {
       return c;
     })();
     m.normalNode = T.cameraViewMatrix.transformDirection(gN);
-    const mesh = new THREE.Mesh(g, m);
-    mesh.receiveShadow = false;
-    mesh.castShadow = false;
-    mesh.frustumCulled = false;
-    this.group.add(mesh);
+    const V = new THREE.Vector3();
+    for (const list of blocks.values()) {
+      const part = new THREE.BufferGeometry();
+      part.setAttribute('position', g.attributes.position);
+      part.setAttribute('normal', g.attributes.normal);
+      part.setIndex(new THREE.BufferAttribute(new Uint32Array(list), 1));
+      const box = new THREE.Box3();
+      for (const v of list) box.expandByPoint(V.fromArray(pos, v * 3));
+      part.boundingBox = box;
+      part.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
+      const mesh = new THREE.Mesh(part, m);
+      mesh.name = 'far';
+      mesh.castShadow = false;
+      mesh.receiveShadow = false;
+      this.group.add(mesh);
+    }
   }
 
   /** min and max height for every quadtree node, for choosing and culling */
@@ -404,9 +428,41 @@ export class Terrain {
     this.count = 0;
     const top = this.mips[LEVELS - 1];
     for (let j = 0; j < top.nz; j++) for (let i = 0; i < top.nx; i++) this.pick(LEVELS - 1, i, j);
+    // nearest first: hidden ground costs less, and each shadow map can stop where its reach ends
+    const order = this.order;
+    order.length = this.count;
+    for (let i = 0; i < this.count; i++) order[i] = i;
+    order.sort((a, b) => this.dist[a] - this.dist[b]);
+    const a = this.patches.array as Float32Array;
+    for (let i = 0; i < this.count; i++) {
+      const o = order[i] * 4;
+      a[i * 4] = this.raw[o];
+      a[i * 4 + 1] = this.raw[o + 1];
+      a[i * 4 + 2] = this.raw[o + 2];
+      a[i * 4 + 3] = this.raw[o + 3];
+    }
+    const t = Math.tan((cam.fov * Math.PI) / 360);
+    const corner = Math.sqrt(1 + t * t * (1 + cam.aspect * cam.aspect));
+    const near = cam.near;
+    const far = this.shadowFar;
+    for (let c = 0; c < 3; c++) {
+      const q = (c + 1) / 3;
+      const end = c === 2 ? far : (near + (far - near) * q + near * (far / near) ** q) / 2;
+      // hills up to 30 m high may stand between the sun and the last thing this map covers
+      const reach = end * corner + 30 / this.sunSlope;
+      let n = 0;
+      while (n < this.count && this.dist[order[n]] < reach) n++;
+      this.cut[c] = n;
+    }
     this.geo.instanceCount = this.count;
     this.patches.needsUpdate = true;
   }
+  shadowFar = 190;
+  sunSlope = 1;
+  private readonly order: number[] = [];
+  private readonly raw = new Float32Array(MAX_PATCH * 4);
+  private readonly dist = new Float32Array(MAX_PATCH);
+  private readonly cut = [0, 0, 0];
 
   private pick(l: number, i: number, j: number) {
     const m = this.mips[l];
@@ -434,7 +490,8 @@ export class Terrain {
       this.pick(l - 1, i * 2 + 1, j * 2 + 1);
       return;
     }
-    const a = this.patches.array as Float32Array;
+    const a = this.raw;
+    this.dist[this.count] = Math.hypot(qx, qz);
     const o = this.count++ * 4;
     a[o] = x;
     a[o + 1] = z;

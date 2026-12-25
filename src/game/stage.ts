@@ -44,6 +44,9 @@ export class Stage {
     st.props = await Props.build(world, st.ground, models, sky, base);
     st.particles = new Particles(st.ground, sky, world.def.biome, (x, z) => st.canopyAt(x, z));
     st.hazards = await HazardView.build(world, models);
+    st.props.group.name = 'props';
+    st.particles.group.name = 'particles';
+    st.hazards.group.name = 'hazards';
     st.scene.add(st.props.group, st.particles.group, st.hazards.group);
     return st;
   }
@@ -56,6 +59,8 @@ export class Stage {
     this.terrain = terrain;
     this.ground = new Ground(world);
     this.foliage = new Foliage(gfx);
+    this.foliage.sunSlope = terrain.sunSlope = Math.tan(((look.sky.elevation ?? 40) * Math.PI) / 180);
+    terrain.shadowFar = level.shadowFar;
     sky.setLevel(level);
     sky.bake(gfx);
     sky.addTo(this.scene);

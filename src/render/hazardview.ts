@@ -12,6 +12,7 @@ const Q = new THREE.Quaternion();
 export class HazardView {
   readonly group = new THREE.Group();
   private readonly objs: (THREE.Object3D | null)[] = [];
+  private readonly loose: THREE.Object3D[] = [];
   private readonly w: World;
   private readonly gusts: { mesh: THREE.Mesh; i: number; u: N }[] = [];
 
@@ -36,6 +37,7 @@ export class HazardView {
       }
       if (o) {
         shade(o);
+        o.name = `${h.kind}_${h.model}`;
         v.group.add(o);
       }
       v.objs.push(o);
@@ -44,12 +46,14 @@ export class HazardView {
     for (const p of w.props) {
       const item = await models.item({ picnic_table: 'picnic_table', generator: 'generator', barrel_wood: 'barrel_wood', barrel_steel: 'barrel_steel', crate_a: 'crate_a', crate_b: 'crate_b', barrier_concrete: 'barrier_concrete', old_tyre: 'old_tyre', bench_painted: 'bench_painted', ladder_wood: 'ladder_wood', megaphone: 'megaphone' }[p.id] ?? '');
       if (!item) continue;
-      const m = new THREE.Mesh(item.geometry, item.material);
+      const m = wrap(item, () => {});
+      m.name = p.id;
       m.position.set(p.x, p.y, p.z);
       m.rotation.y = p.yaw;
       m.scale.setScalar(p.scale);
-      m.castShadow = m.receiveShadow = true;
+      shade(m);
       v.group.add(m);
+      v.loose.push(m);
     }
     return v;
   }
@@ -147,13 +151,22 @@ export class HazardView {
     this.gusts.push({ mesh, i, u });
   }
 
-  update(poses: HazardPose[], smashed: number[], t: number) {
+  /** `eyes`: where the cameras are */
+  update(poses: HazardPose[], smashed: number[], t: number, eyes: THREE.Vector3[]) {
+    const away = (x: number, z: number) => {
+      let d = 1e9;
+      for (const e of eyes) d = Math.min(d, Math.hypot(e.x - x, e.z - z));
+      return d;
+    };
+    for (const o of this.loose) detail(o, away(o.position.x, o.position.z));
     this.objs.forEach((o, i) => {
       if (!o) return;
+      const far = away(poses[i].x, poses[i].z);
       const h = this.w.hazards[i];
       const p = poses[i];
       if (h.kind === 'smash') {
-        o.visible = smashed[i] < 0;
+        detail(o, far);
+        o.visible &&= smashed[i] < 0;
         o.position.set(p.x, p.y, p.z);
         o.rotation.y = h.yaw;
         return;
@@ -162,8 +175,9 @@ export class HazardView {
         (o.userData.arm as THREE.Object3D).rotation.z = p.turn;
         return;
       }
-      o.visible = p.on;
-      if (!p.on) return;
+      detail(o, far);
+      o.visible &&= p.on;
+      if (!o.visible) return;
       o.position.set(p.x, p.y, p.z);
       o.quaternion.setFromAxisAngle(Y, p.yaw).multiply(Q.setFromAxisAngle(X, p.turn));
     });
@@ -182,16 +196,31 @@ function shade(o: THREE.Object3D) {
     m.receiveShadow = true;
   });
 }
+/** show the version that suits the distance */
+function detail(o: THREE.Object3D, d: number) {
+  o.visible = d < 210;
+  const n = (o.userData.lods as number) ?? 1;
+  if (n < 2 || !o.visible) return;
+  const l = Math.min(n - 1, d < 16 ? 0 : d < 45 ? 1 : 2);
+  o.children.forEach((c, i) => (c.visible = i === l));
+}
 function wrap(item: Item | null, place: (g: THREE.BufferGeometry, b: THREE.Box3) => void): THREE.Object3D {
   const o = new THREE.Group();
   if (!item) {
     o.add(new THREE.Mesh(new THREE.IcosahedronGeometry(0.5, 1), new THREE.MeshStandardNodeMaterial({ color: 0x777777 })));
     return o;
   }
-  const g = item.geometry.clone();
-  g.computeBoundingBox();
-  place(g, g.boundingBox!);
-  o.add(new THREE.Mesh(g, item.material));
+  item.geometry.computeBoundingBox();
+  const box = item.geometry.boundingBox!;
+  for (const q of item.lods) {
+    const g = q.clone();
+    // all versions are placed by the measurements of the best one
+    place(g, box.clone());
+    g.boundingSphere = g.boundingBox = null;
+    o.add(new THREE.Mesh(g, item.material));
+  }
+  o.userData.lods = item.lods.length;
+  o.children.forEach((c, i) => (c.visible = i === 0));
   return o;
 }
 const mid = new THREE.Vector3();

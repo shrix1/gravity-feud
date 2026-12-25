@@ -1,6 +1,10 @@
 /**
- * Bikes and riders come in many small pieces, one per material. Drawing them that way costs hundreds of draw calls, so every
- * moving part is fused into one mesh that remembers, per vertex, which material it was; one combined material does the rest.
+ * Bikes and riders come in many small pieces, one per material and moving part. Drawing them that way costs hundreds of draw
+ * calls, so everything is fused into one skinned mesh that remembers, per vertex, which part it follows and which material it
+ * was; one combined material does the rest.
+ *
+ * Both meshes live in world space (their own matrix never moves, only the bones do). three.js works out last frame's position
+ * of a skinned mesh with this frame's inverse matrix, which is wrong as soon as the mesh itself travels; standing still avoids it.
  */
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -42,11 +46,23 @@ function piece(m: THREE.Mesh, rel: THREE.Matrix4, part: number, skinned: boolean
 }
 const partOf = (m: THREE.Mesh, list: readonly string[]) => Math.max(0, list.indexOf((m.material as THREE.Material).name));
 
-/** One mesh per moving node. `still` names nodes that do not move at this distance and join their parent. */
+/** Put a skinned mesh into world space: see the note at the top. */
+function worldSpace(m: THREE.SkinnedMesh, skeleton: THREE.Skeleton, bind: THREE.Matrix4) {
+  m.bindMode = THREE.DetachedBindMode;
+  m.bind(skeleton, bind);
+  m.matrixAutoUpdate = m.matrixWorldAutoUpdate = false;
+  m.matrix.identity();
+  m.matrixWorld.identity();
+  // moved along with the rider by RiderView; without it three.js would measure every vertex
+  m.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 2.2);
+}
+
+/** The whole bike as one mesh whose bones are its moving nodes. `still` names nodes that do not move at this distance. */
 export function fuseBike(root: THREE.Object3D, still: string[] = []): THREE.Object3D {
   root.updateMatrixWorld(true);
   const pivots = new Set(['bike', 'frame', 'steer', 'fork_upper', 'fork_lower', 'swingarm', 'wheel_front', 'wheel_rear', 'crank', 'pedal_l', 'pedal_r', 'link', 'rocker', 'shock', 'shock_shaft', 'shock_coil', 'chain_lower'].filter((n) => !still.includes(n)));
-  const groups = new Map<THREE.Object3D, THREE.BufferGeometry[]>();
+  const bones: THREE.Object3D[] = [];
+  const pieces: THREE.BufferGeometry[] = [];
   const gone: THREE.Object3D[] = [];
   root.traverse((o) => {
     const m = o as THREE.Mesh;
@@ -54,19 +70,27 @@ export function fuseBike(root: THREE.Object3D, still: string[] = []): THREE.Obje
     let p: THREE.Object3D | null = m;
     while (p && !pivots.has(p.name)) p = p.parent;
     p ??= root;
-    const rel = new THREE.Matrix4().copy(p.matrixWorld).invert().multiply(m.matrixWorld);
-    if (!groups.has(p)) groups.set(p, []);
-    groups.get(p)!.push(piece(m, rel, partOf(m, PARTS), false));
+    let b = bones.indexOf(p);
+    if (b < 0) b = bones.push(p) - 1;
+    const g = piece(m, m.matrixWorld, partOf(m, PARTS), false);
+    const n = g.attributes.position.count;
+    const idx = new Uint16Array(n * 4);
+    const wgt = new Float32Array(n * 4);
+    for (let i = 0; i < n; i++) {
+      idx[i * 4] = b;
+      wgt[i * 4] = 1;
+    }
+    g.setAttribute('skinIndex', new THREE.BufferAttribute(idx, 4));
+    g.setAttribute('skinWeight', new THREE.BufferAttribute(wgt, 4));
+    pieces.push(g);
     gone.push(m);
   });
-  const stand = new THREE.MeshStandardNodeMaterial();
   for (const m of gone) m.removeFromParent();
-  for (const [p, list] of groups) {
-    const g = mergeGeometries(list, false);
-    const m = new THREE.Mesh(g, stand);
-    m.name = `${p.name}_fused`;
-    p.add(m);
-  }
+  const m = new THREE.SkinnedMesh(mergeGeometries(pieces, false), new THREE.MeshStandardNodeMaterial());
+  m.name = 'bike_fused';
+  root.add(m);
+  // the inverses are taken from the pose the model was saved in
+  worldSpace(m, new THREE.Skeleton(bones as THREE.Bone[]), new THREE.Matrix4());
   return root;
 }
 
@@ -87,9 +111,41 @@ export function fuseBody(root: THREE.Object3D): THREE.Object3D {
   const m = new THREE.SkinnedMesh(g, new THREE.MeshStandardNodeMaterial());
   m.name = 'body_fused';
   first.parent!.add(m);
-  m.matrix.copy(first.matrix);
-  m.matrix.decompose(m.position, m.quaternion, m.scale);
-  m.bind(first.skeleton, first.bindMatrix);
+  worldSpace(m, first.skeleton, first.bindMatrix);
   for (const q of same) q.removeFromParent();
   return root;
+}
+
+const skin = (o: THREE.Object3D) => {
+  let f: THREE.SkinnedMesh | null = null;
+  o.traverse((m) => {
+    if (!f && (m as THREE.SkinnedMesh).isSkinnedMesh) f = m as THREE.SkinnedMesh;
+  });
+  return f as THREE.SkinnedMesh | null;
+};
+/** Hang the simpler versions of a model on the bones of the best one: one pose to work out, and no jump when they swap. */
+export function joinLods(list: THREE.Object3D[]): THREE.Object3D[] {
+  const root = list[0];
+  const best = skin(root);
+  if (!best) return list;
+  best.userData.lod = 0;
+  list.slice(1).forEach((o, i) => {
+    const m = skin(o);
+    if (!m) return;
+    const bones = m.skeleton.bones.map((b) => ((b as THREE.Object3D) === o ? root : (root.getObjectByName(b.name) ?? root)) as THREE.Bone);
+    m.skeleton = new THREE.Skeleton(bones, m.skeleton.boneInverses);
+    m.userData.lod = i + 1;
+    m.removeFromParent();
+    root.add(m);
+  });
+  return [root];
+}
+
+/** Which version is seen by cameras (layer mask 1) and which by the sun's shadow maps (1 plus a bit of their own). */
+export class LodLayers extends THREE.Layers {
+  main = true;
+  cast = true;
+  test(l: THREE.Layers) {
+    return l.mask === 1 ? this.main : this.cast;
+  }
 }

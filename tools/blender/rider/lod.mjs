@@ -2,7 +2,7 @@
 // usage: node lod.mjs <workdir>   reads lod_in.json/.bin, writes lod_out.json/.bin
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
-const require = createRequire('/Users/shri/Desktop/shri/downhill/package.json');
+const require = createRequire(new URL('../../../package.json', import.meta.url));
 const { MeshoptSimplifier, MeshoptTangents } = await import(require.resolve('meshoptimizer').replace(/[^/]*$/, 'index.js'));
 await MeshoptSimplifier.ready; await MeshoptTangents.ready;
 const dir = process.argv[2];

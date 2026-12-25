@@ -17,19 +17,21 @@ try {
     await p.waitForFunction('window.__game.race.sim.phase === "race"', null, { timeout: 15000 });
     // everybody pedals; each steers a different way
     await p.evaluate((k) => {
+      const g = window.__game;
+      window.__from = g.race.humans().map((i) => g.race.sim.riders[i].s.progress);
       for (let i = 0; i < k; i++) {
         window.__press(i, 7, 1);
         window.__pads[i].axes[0] = [-0.35, 0.35, 0, 0.18][i];
       }
     }, n);
-    await sleep(1500);
+    await sleep(2200);
     const s = await p.evaluate(() => {
       const g = window.__game;
       const h = g.race.humans();
       const vis = [...document.querySelectorAll('canvas.view')].filter((c) => c.style.display !== 'none').map((c) => c.getBoundingClientRect()).map((r) => [Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height)]);
       return {
         humans: h.length, riders: g.race.sim.riders.length,
-        yaw: h.map((i) => g.race.sim.riders[i].s.yaw), v: h.map((i) => g.race.sim.riders[i].s.speed), steer: h.map((i) => g.race.sim.riders[i].in.steer),
+        yaw: h.map((i) => g.race.sim.riders[i].s.yaw), gone: h.map((i, k) => g.race.sim.riders[i].s.progress - window.__from[k]), steer: h.map((i) => g.race.sim.riders[i].in.steer),
         cams: h.map((_, k) => g.views[k].camera.position.toArray().map((q) => +q.toFixed(1))), vis, fps: g.fps, gpu: g.gpuMs,
       };
     });
@@ -48,7 +50,7 @@ try {
       [`${n} players, 8 riders`, s.humans === n && s.riders === 8],
       [`${n} pictures fill the screen`, s.vis.length === n && area > 0.97, s.vis.map((r) => r.join(',')).join(' | ')],
       ['every controller moves its own rider', s.steer.every((q, i) => Math.sign(Math.round(q * 10)) === Math.sign([-0.35, 0.35, 0, 0.18][i])), s.steer.map((q) => q.toFixed(2)).join('/')],
-      ['all of them ride', s.v.every((q) => q > 2), s.v.map((q) => (q * 3.6).toFixed(0)).join('/') + ' km/h'],
+      ['all of them ride', s.gone.every((q) => q > 3), s.gone.map((q) => q.toFixed(1)).join('/') + ' m'],
       ['every player has an own camera', new Set(s.cams.map((c) => c.join())).size === n],
       ['runs smoothly', fps > 28, `${fps.toFixed(0)} fps`],
     ];

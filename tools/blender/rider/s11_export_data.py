@@ -74,4 +74,29 @@ for n, (R, Pp) in PO.items():
     ql, tl = rg.local(R, Pp)
     poses[n] = dict(q={b: ql[i].tolist() for i, b in enumerate(L.BONES)}, hips=tl[L.BI["hips"]].tolist())
 json.dump(poses, open(L.WORK + "/poses.json", "w"))
+# what the game code wants to know, in glTF conventions (uv origin top left)
+num = json.load(open(L.WORK + "/number.json"))
+ln = lambda a, b: round(float(np.linalg.norm(rg.P[L.BI[a]] - rg.P[L.BI[b]])), 4)
+g = np.load(L.WORK + "/jersey_sim.npz")                    # stretch of the print area: pattern metres per uv metre
+x = np.load(L.WORK + "/jersey_uvxf.npy")
+k = json.load(open(L.WORK + "/uvinfo.json"))
+fu, fv, isl = g["uv"], g["rest"][g["f"]], g["isl"]
+m = isl == k["back_island"]
+c = x[k["back_island"]]
+z = fu[m].mean(1) - c[2:4]
+uvc = np.stack([z[:, 0] * c[0] - z[:, 1] * c[1] + c[4], z[:, 0] * c[1] + z[:, 1] * c[0] + c[5]], 1)
+inr = (uvc[:, 0] > num["u0"]) & (uvc[:, 0] < num["u1"]) & (uvc[:, 1] > num["v0_bottom"]) & (uvc[:, 1] < num["v1_top"])
+U, V3 = fu[m][inr], fv[m][inr]
+Du = np.stack([U[:, 1] - U[:, 0], U[:, 3] - U[:, 0]], 2)
+Dx = np.stack([V3[:, 1] - V3[:, 0], V3[:, 3] - V3[:, 0]], 2)
+sv = np.linalg.svd(Dx @ np.linalg.inv(Du), compute_uv=False)
+print("print area stretch, singular values p2/p50/p98:", np.percentile(sv[:, 0], [2, 50, 98]).round(3), np.percentile(sv[:, 1], [2, 50, 98]).round(3))
+info = dict(
+    numberRect=dict(u0=num["u0"], u1=num["u1"], v0=round(1 - num["v1_top"], 4), v1=round(1 - num["v0_bottom"], 4), widthM=num["width_m"], heightM=num["height_m"]),
+    maskGrey=0.84,
+    lengths=dict(upperarm=ln("upperarm_l", "forearm_l"), forearm=ln("forearm_l", "hand_l"), thigh=ln("thigh_l", "shin_l"), shin=ln("shin_l", "foot_l"),
+                 handToHold=round(float(np.linalg.norm(rg.hold_P[0] - rg.P[L.BI["hand_l"]])), 4), footToSole=round(float(np.linalg.norm(rg.sole_P[0] - rg.P[L.BI["foot_l"]])), 4)),
+    poses={n: dict(hips=[round(v, 4) for v in p["hips"]], q={b: [round(v, 5) for v in q] for b, q in p["q"].items()}) for n, p in poses.items() if n not in ("rest", "drape")})
+json.dump(info, open(L.WORK + "/rider_info.json", "w"), separators=(",", ":"))
+print("lengths", info["lengths"], "number", info["numberRect"])
 print("export data", off, "bytes")
