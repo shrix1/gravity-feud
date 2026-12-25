@@ -60,9 +60,14 @@ const frame = (dt: number) => {
   stage.foliage.tick(race.time);
   stage.props.update(race.time, race.sim.pickupT);
   stage.hazards.update(race.sim.hazards, race.sim.smashed, race.sim.time, [view.camera.position]);
+  race.clearView(view.camera, 0);
+  view.u.fade.value = Math.min(0.94, race.cams[0].blink * 1.3);
+  const open = view.u.shutter.value;
+  if (race.cuts[0]) view.u.shutter.value = 0;
   stage.aim(view.camera);
   R.updateFrame(dt);
   view.render();
+  view.u.shutter.value = open;
 };
 W.race = race;
 if (q.get('hide') === 'plants') stage.foliage.group.visible = false;

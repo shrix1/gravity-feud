@@ -978,10 +978,13 @@ export class Game implements GameApi {
       const id = r.humans()[k] ?? 0;
       const s = r.shown[id];
       const c = r.cams[Math.min(k, r.cams.length - 1)];
-      v.u.shutter.value = this.settings.reducedMotion ? 0 : g.motionBlur * (this.phase === 'race' ? 0.85 : 0.35);
+      // nothing moves from one side of a cut to the other
+      const riding = this.phase === 'race' && !this.opening;
+      v.u.shutter.value = this.settings.reducedMotion || r.cuts[k] ? 0 : g.motionBlur * (this.phase === 'race' ? 0.85 : 0.35);
+      v.u.fade.value = riding ? Math.min(0.94, c.blink * 1.3) : 0;
+      r.clearView(v.camera, riding && c.mode !== 'helmet' ? id : -1);
       v.u.rush.value += ((this.phase === 'race' && s.boosting ? 1 : 0) - v.u.rush.value) * 0.12;
       v.u.hurt.value += ((this.phase === 'race' ? clamp(0.75 - s.balance, 0, 0.7) * 0.8 : 0) - v.u.hurt.value) * 0.15;
-      void c;
       st.aim(v.camera);
       if (k === 0 && this.timer && !this.timing) {
         this.timing = began = true;

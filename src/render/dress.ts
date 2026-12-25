@@ -20,6 +20,8 @@ export interface Kit {
   number: number;
   /** 0 clean … 1 caked */
   dirt: number;
+  /** 0 solid … 1 gone; for whoever gets in the way of the camera */
+  clear: number;
 }
 export const kitOf = (l: RiderLook): Kit => ({
   primary: new THREE.Color(l.primary),
@@ -31,6 +33,7 @@ export const kitOf = (l: RiderLook): Kit => ({
   rims: new THREE.Color(l.rims ?? l.accent),
   number: l.number,
   dirt: 0.18,
+  clear: 0,
 });
 
 const colour = (k: keyof Kit) => T.uniform(new THREE.Color(1, 1, 1)).onObjectUpdate(({ object }: { object: THREE.Object3D }, self: { value: THREE.Color }) => self.value.copy(((object.userData.kit as Kit | undefined)?.[k] as THREE.Color | undefined) ?? WHITE));
@@ -75,6 +78,12 @@ export function numberMask(uv: N, num: N): N {
   const s = T.texture(t, T.vec2(x.clamp(0.02, 0.98).add(d).div(10), uv.y)).level(T.float(1)).r;
   return T.select(inside, T.smoothstep(0.35, 0.6, s), 0);
 }
+
+/** See-through by leaving out pixels, a different pattern in every picture: the temporal filter turns that into glass. */
+const solid = () => {
+  const c = value('clear', 0);
+  return c.lessThan(0.01).or(T.interleavedGradientNoise(T.screenCoordinate.xy.add(T.frameId.mod(32).mul(5.588))).greaterThan(c));
+};
 
 export class Dresser {
   private bike: Record<string, THREE.Material> | null = null;
@@ -170,7 +179,9 @@ export class Dresser {
         });
       return T.mix(c, this.uDirt, d);
     })();
-    m.maskNode = is('chain').not().or(link.a.greaterThan(0.5));
+    const links = is('chain').not().or(link.a.greaterThan(0.5));
+    m.maskNode = links.and(solid());
+    (m as unknown as { maskShadowNode: N }).maskShadowNode = links;
     (m as unknown as { maskShadowNode: N }).maskShadowNode = T.bool(true);
     // rain runs over paint, cloth and mud alike
     const damp = uWet.mul(0.48).oneMinus();
@@ -248,6 +259,8 @@ export class Dresser {
     m.roughnessNode = T.mix(T.select(lens, T.float(0.07), o.g), T.float(0.95), d).mul(uWet.mul(0.48).oneMinus()).clamp(0.04, 1);
     m.metalnessNode = T.select(lens, T.float(0.85), o.b).mul(d.oneMinus());
     m.aoNode = o.r;
+    m.maskNode = solid();
+    (m as unknown as { maskShadowNode: N }).maskShadowNode = T.bool(true);
     m.normalNode = T.normalMap(T.texture(normal), T.vec2(1, -1));
     m.clearcoatNode = L.y.mul(d.oneMinus());
     m.clearcoatRoughnessNode = T.float(0.1);

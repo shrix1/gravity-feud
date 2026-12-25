@@ -1,5 +1,6 @@
 /** One race on screen: the simulation, a view of every rider, and one to four cameras. */
 import * as THREE from 'three/webgpu';
+import { smoothstep } from '../../shared/math.ts';
 import { newBrain, think, type Brain } from '../../shared/ai.ts';
 import { DT } from '../../shared/bike.ts';
 import { Sim } from '../../shared/race.ts';
@@ -257,6 +258,7 @@ export class Race3D {
   }
 
   // ------------------------------------------------------------------ cameras nobody steers
+  private part = -1;
   readonly shot = { kind: -1, until: 0, who: 0, side: 1 };
   private readonly tvAt = new THREE.Vector3();
   private readonly tvLook = new THREE.Vector3();
@@ -305,6 +307,7 @@ export class Race3D {
     }
     const s = this.shown[sh.who];
     const v = this.riders[sh.who];
+    this.cuts[0] = cut;
     if (sh.kind === 1) {
       this.cams[0].baseFov = 60;
       this.cams[0].update(cam, s, v, dt, false);
@@ -365,6 +368,9 @@ export class Race3D {
    * Returns false when the film is over.
    */
   opening(views: View[], t: number): boolean {
+    const part = t < 2.9 ? 0 : t < 5.4 ? 1 : 2;
+    views.forEach((_, k) => (this.cuts[k] = part !== this.part));
+    this.part = part;
     const g = this.stage.ground;
     const ease = (x: number) => x * x * (3 - 2 * x);
     const humans = this.humans();
@@ -432,11 +438,47 @@ export class Race3D {
     });
     return t < OPENING;
   }
+  /** true while the picture of view k is the first after a cut */
+  readonly cuts: boolean[] = [];
+  /**
+   * Nobody may block the view of a player's own rider: whoever is right in front of the lens or between it and the rider turns
+   * see-through. Per view, right before it is drawn; `who` = -1: everybody is solid.
+   */
+  clearView(cam: THREE.Camera, who: number) {
+    const me = this.shown[who];
+    let ax = 0;
+    let ay = 0;
+    let az = 0;
+    let far = 0;
+    if (me) {
+      ax = me.x - cam.position.x;
+      ay = me.y + 1 - cam.position.y;
+      az = me.z - cam.position.z;
+      far = Math.hypot(ax, ay, az) || 1;
+    }
+    this.kits.forEach((kit, i) => {
+      if (!kit) return;
+      kit.clear = 0;
+      if (!me || i === who) return;
+      const s = this.shown[i];
+      const x = s.x - cam.position.x;
+      const y = s.y + 0.95 - cam.position.y;
+      const z = s.z - cam.position.z;
+      const d = Math.hypot(x, y, z);
+      if (d > far + 1) return;
+      const along = (x * ax + y * ay + z * az) / far;
+      const off = Math.sqrt(Math.max(0, d * d - along * along));
+      const between = along > 0.1 && along < far - 0.6 ? 0.8 * smoothstep(1.2, 0.5, off) : 0;
+      const close = along > -0.8 ? 0.92 * smoothstep(2.3, 1.25, d) : 0;
+      kit.clear = Math.max(between, close);
+    });
+  }
   frame(views: View[], dt: number) {
     const humans = this.humans();
     views.forEach((view, k) => {
       const i = humans[k] ?? 0;
       this.cams[k].update(view.camera, this.shown[i], this.riders[i], dt * this.slow, this.back[k]);
+      this.cuts[k] = this.cams[k].jumped;
     });
     this.riders.forEach((r) => {
       let d = 1e9;
