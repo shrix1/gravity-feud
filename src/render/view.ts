@@ -136,6 +136,7 @@ export class View {
       c = c.mul(T.mix(T.float(1), s.node.g, 0.22)).toVar();
       c = c.sub(tint.mul(s.dark).mul(0.7).min(c.mul(0.35))).add(tint.mul(s.light));
     }
+    if (sky.lamps) c = c.add(sky.lamps.air(depth, cam).mul(0.0062));
     // from here to the blur the picture holds squeezed light, see steady.ts
     const open = (q: N): N => (l.aa ? unsqueeze(q.rgb) : q.rgb);
     const shut = (q: N): N => (l.aa ? squeeze(q.rgb) : q.rgb);

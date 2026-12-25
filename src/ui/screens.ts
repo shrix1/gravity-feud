@@ -215,7 +215,7 @@ export const setup = (c: Ctx): Make => () => {
   const dn = diff.el.querySelector('small')!;
   // a single course is no choice: the card already names it
   const rows: Item[] = many ? [trackRow] : [];
-  rows.push(choice<Daylight>(s, 'light', 'Sky', [['day', 'Midday'], ['evening', 'Evening'], ['storm', 'Storm']], () => p.light, saved((v) => (p.light = v)), { ends: true }));
+  rows.push(choice<Daylight>(s, 'light', 'Sky', [['day', 'Midday'], ['evening', 'Evening'], ['storm', 'Storm'], ['night', 'Night']], () => p.light, saved((v) => (p.light = v)), { ends: true }));
   if (trial) rows.push(ghostRow(c));
   else
     rows.push(

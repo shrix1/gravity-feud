@@ -23,6 +23,8 @@ export const PRINT = 8;
 export const SIGN = 9;
 export const PLANKS = 10;
 export const GLASS = 11;
+/** glows in its own colour when lamps are lit */
+export const LAMP = 12;
 
 export interface Look {
   is: number;
@@ -404,6 +406,9 @@ export async function yardMaterial(models: Models, biome: string, banners: THREE
       .ElseIf(is(GLASS), () => {
         glow.assign(wx.lamps * 1.0);
       })
+      .ElseIf(is(LAMP), () => {
+        glow.assign(wx.lamps * 5);
+      })
       .Else(() => {
         fine.assign(old.mul(0.12).add(T.mx_noise_float(at.mul(6)).mul(0.05)).add(1));
       });
@@ -417,7 +422,7 @@ export async function yardMaterial(models: Models, biome: string, banners: THREE
   m.roughnessNode = T.mix(info.y, T.float(0.34), uWet.mul(0.8));
   m.metalnessNode = info.z;
   m.aoNode = tint.w;
-  if (wx.lamps) m.emissiveNode = rgb(0xffb45e).mul(glow).mul(1.5);
+  if (wx.lamps) m.emissiveNode = T.select(is(LAMP), tint.rgb, rgb(0xffb45e)).mul(glow).mul(1.5);
   // bark has a photographed relief, iron sheet is folded; the rest is as flat as its boards
   const fold = T.vec3(0.5, T.sin(uv.y.mul(82.67)).mul(0.3).mul(T.smoothstep(0.9, 0.3, T.fwidth(uv.y.mul(13.2)))).add(0.5), 1);
   m.normalNode = T.normalMap(T.select(is(BARK), T.texture(barkN, uv).xyz, T.select(is(SHEET), fold, T.vec3(0.5, 0.5, 1))), T.vec2(1.3, -1.3));

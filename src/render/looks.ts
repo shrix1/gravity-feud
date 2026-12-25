@@ -160,8 +160,37 @@ const STORM: Record<string, Pick<BiomeLook, 'grade' | 'shafts' | 'ranges' | 'ran
     weather: { kind: 'snow', wind: [5.5, 2.2], wet: 0, cover: 0.85 },
   },
 };
+/**
+ * A clear night under a big moon. Its light is only there to tell the trees from the sky: the way is shown by lamps (lamps.ts). The sky
+ * is computed, `image` is not used.
+ */
+const NIGHT: Record<string, Pick<BiomeLook, 'grade' | 'shafts' | 'ranges' | 'dustLight'> & { sky: Partial<BiomeLook['sky']>; far?: Partial<FarLook> }> = {
+  evergreen: {
+    sky: { night: { zenith: 0x0a1128, horizon: 0x25385a, stars: 1 }, azimuth: 27 * DEG, elevation: 19, lift: 0, sunColour: 0xa9c4ff, sunPower: 1.6, fill: 3, ground: 0x080b10, hazeDensity: 0.00016, hazeTint: 0xffffff, mistHeight: 16, mistDensity: 0.0007, clouds: 0.35, glow: 0.02 },
+    grade: { exposure: 1.2, contrast: 1.4, saturation: 1.12, cool: 0x101a30, warm: 0xfff2dc, vignette: 0.26, grain: 0.03 },
+    shafts: 0,
+    ranges: 0x9fb8e6,
+    dustLight: 0.05,
+  },
+  canyon: {
+    sky: { night: { zenith: 0x0a1026, horizon: 0x293752, stars: 1.25 }, azimuth: -34 * DEG, elevation: 20, lift: 0, sunColour: 0xb4caff, sunPower: 1.5, fill: 2.2, ground: 0x0d0b10, hazeDensity: 0.00012, hazeTint: 0xffffff, mistHeight: -40, mistDensity: 0.0003, clouds: 0.2, glow: 0.02 },
+    grade: { exposure: 1.1, contrast: 1.4, saturation: 1.05, cool: 0x111a30, warm: 0xfff0dc, vignette: 0.26, grain: 0.03 },
+    shafts: 0,
+    ranges: 0xa8bce4,
+    dustLight: 0.05,
+  },
+  highline: {
+    sky: { night: { zenith: 0x0b132c, horizon: 0x2a4162, stars: 1.15 }, azimuth: 34 * DEG, elevation: 20, lift: 0, sunColour: 0xb0caff, sunPower: 1.4, fill: 2, ground: 0x10151d, hazeDensity: 0.00012, hazeTint: 0xffffff, mistHeight: 0, mistDensity: 0.0004, clouds: 0.3, glow: 0.02 },
+    grade: { exposure: 1.05, contrast: 1.4, saturation: 1.1, cool: 0x101b32, warm: 0xfff2e0, vignette: 0.26, grain: 0.028 },
+    shafts: 0,
+    ranges: 0xaac4f0,
+    dustLight: 0.05,
+  },
+};
 export function lookOf(biome: string, light: Daylight = 'day'): BiomeLook {
   const day = LOOKS[biome];
+  const n = NIGHT[biome];
+  if (light === 'night' && n) return { ...day, ...n, sky: { ...day.sky, ...n.sky }, far: { ...day.far, ...n.far } };
   if (light === 'evening' && EVENING[biome]) return { ...day, ...EVENING[biome], sky: { ...day.sky, ...EVENING[biome].sky } };
   const s = STORM[biome];
   if (light === 'storm' && s) return { ...day, ...s, sky: { ...day.sky, ...s.sky }, far: { ...day.far, ...s.far } };

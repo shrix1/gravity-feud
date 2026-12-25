@@ -1,6 +1,7 @@
 /** One race on screen: the simulation, a view of every rider, and one to four cameras. */
 import * as THREE from 'three/webgpu';
-import { smoothstep, lerp } from '../../shared/math.ts';
+import { DS } from '../../shared/line.ts';
+import { clamp, clamp01, smoothstep, lerp } from '../../shared/math.ts';
 import { newBrain, think, type Brain } from '../../shared/ai.ts';
 import { DT } from '../../shared/bike.ts';
 import { Sim, SWING, WEAPONS } from '../../shared/race.ts';
@@ -16,6 +17,7 @@ import { lerpState } from './lerpstate.ts';
 import type { Stage } from './stage.ts';
 
 const D = new THREE.Vector3();
+const [H1, H2, H3, H4, H5] = Array.from({ length: 5 }, () => new THREE.Vector3());
 const Q = new THREE.Quaternion();
 export interface RiderSet {
   bikes: THREE.Object3D[];
@@ -210,7 +212,54 @@ export class Race3D {
       v.update(s, d);
       const p = this.stage.foliage.uPush.array[i] as THREE.Vector4;
       if (i < 8) p.set(s.x, s.y, s.z, s.mode === RiderMode.AIR ? 0 : 1);
+      if (this.stage.sky.lamps) this.shine(i, d);
     });
+    this.stage.sky.lamps?.flush();
+  }
+  /** where each rider's lamps point, and how far along his line he is */
+  private readonly beams: { to: THREE.Vector3; k: number; line: number }[] = [];
+  /**
+   * Lamps follow the bars and the head; a player's own lamp also looks where the trail goes: through the bend, and down to the landing
+   * while still in the air. That is what makes a night race easy to ride.
+   */
+  private shine(i: number, d: number) {
+    const s = this.shown[i];
+    const v = this.riders[i];
+    const w = this.stage.world;
+    const first = !this.beams[i];
+    const b = (this.beams[i] ??= { to: new THREE.Vector3(Math.sin(s.yaw), -0.1, Math.cos(s.yaw)), k: 0, line: -1 });
+    const L = w.lines[s.line] ?? w.lines[0];
+    const far = (k: number) => (L.x[k] - s.x) ** 2 + (L.z[k] - s.z) ** 2;
+    if (b.line !== L.id || far(Math.min(b.k, L.n - 1)) > 900) {
+      b.line = L.id;
+      b.k = 0;
+      for (let k = 0; k < L.n; k += 6) if (far(k) < far(b.k)) b.k = k;
+    }
+    while (b.k < L.n - 1 && far(b.k + 1) < far(b.k)) b.k++;
+    while (b.k > 0 && far(b.k - 1) < far(b.k)) b.k--;
+    const sp = Math.max(0, s.speed);
+    const reach = 11 + Math.min(24, sp * 0.95);
+    const down = s.mode === RiderMode.CRASH;
+    // over the bars
+    const yaw = s.yaw + s.steer * 0.7 + clamp(s.yawRate * 0.3, -0.4, 0.4);
+    const head = v.headPos;
+    H1.set(s.x + Math.sin(yaw) * reach, 0, s.z + Math.cos(yaw) * reach);
+    const t = Math.min(L.n - 1, b.k + Math.round(reach / DS));
+    const along = Math.cos(L.yaw[b.k] - s.yaw);
+    // a lamp that knows the way: nearly all of it on the trail, nothing when somebody rides off or back up the hill
+    const k = clamp01((along - 0.2) / 0.5) * clamp01((14 - Math.sqrt(far(b.k))) / 8) * 0.8 * (t > b.k + 8 ? 1 : 0);
+    H1.x = lerp(H1.x, L.x[t], k);
+    H1.z = lerp(H1.z, L.z[t], k);
+    H1.y = this.stage.ground.height(H1.x, H1.z, s.y + 3) + 0.35;
+    H1.sub(head).normalize();
+    b.to.lerp(H1, first ? 1 : 1 - Math.exp(-d * (down ? 1.5 : 9))).normalize();
+    const lay = down ? 0.55 : 1;
+    // on top of the helmet, below the bar, under the saddle
+    H2.set(0, 0.17, 0.09).applyQuaternion(v.eyeQ).add(head);
+    H3.set(0, 1.02, 0.52).applyMatrix4(v.group.matrixWorld);
+    H4.set(0, 0.86, -0.52).applyMatrix4(v.group.matrixWorld);
+    H5.set(-Math.sin(s.yaw), 0, -Math.cos(s.yaw));
+    this.stage.sky.lamps!.ride(i, lay, this.sim.opts.riders[i] === 'human', H2, H3, H4, b.to, H5, 27 + sp * 0.75);
   }
   /** Show recorded states instead of racing on. `jump`: a cut in time, nothing may fly across the picture. */
   play(states: BikeState[], dt: number, jump: boolean) {

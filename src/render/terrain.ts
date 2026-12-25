@@ -773,7 +773,7 @@ function lake(look: FarLook, sky: Sky, p: N, deep: N, fine: N) {
   const mirror = T.mix(above, above.mul(0.42).add(rgb(look.rock).mul(0.06)), peaks);
   const f = T.float(1).sub(v.dot(n).negate().clamp(0, 1)).pow(5).mul(0.96).add(0.03).mul(T.mix(T.float(1), T.float(0.72), calm));
   const s = r.dot(T.vec3(sky.sunDir.x, sky.sunDir.y, sky.sunDir.z)).max(0).toVar();
-  const glint = rgb(sky.look.sunColour).mul(s.pow(900).mul(7).add(s.pow(70).mul(0.35)).mul(sky.look.weather ? 0.05 : 1));
+  const glint = rgb(sky.look.sunColour).mul(s.pow(900).mul(7).add(s.pow(70).mul(0.35)).mul(sky.look.weather ? 0.05 : sky.look.night ? 0.16 : 1));
   return {
     mask: T.smoothstep(-0.25, 0.35, at),
     shore: T.smoothstep(-2.6, -0.4, at).mul(falloff(-0.2, 0.4, at)),

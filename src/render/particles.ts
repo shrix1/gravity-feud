@@ -3,6 +3,7 @@ import * as THREE from 'three/webgpu';
 import type { Ground } from '../../shared/ground.ts';
 import { clamp01 } from '../../shared/math.ts';
 import { type BikeState, type GameEvent, RiderMode, Surf } from '../../shared/types.ts';
+import type { Lamps } from './lamps.ts';
 import type { Sky } from './sky.ts';
 import { falloff, type N, rgb, T } from './tsl.ts';
 
@@ -98,6 +99,7 @@ export class Particles {
   private readonly sun: THREE.Vector3;
   /** a covered sky, no shadows */
   private readonly grey: boolean;
+  private readonly lamps: Lamps | null;
   /** what the ground of this mountain is mostly made of */
   private readonly home: Surf;
 
@@ -108,7 +110,8 @@ export class Particles {
     this.home = biome === 'canyon' ? Surf.SAND : biome === 'highline' ? Surf.GRAVEL : Surf.DIRT;
     this.canopy = canopy;
     this.sun = sky.sunDir.clone();
-    this.grey = sky.look.sunPower <= 2.6;
+    this.lamps = sky.lamps;
+    this.grey = sky.look.sunPower <= 2.6 && !sky.lamps;
     // fine dust is paler than the earth it comes from
     this.colours = (DUST_COLOUR[biome] ?? DUST_COLOUR.evergreen).map((c, i) => new THREE.Color(c).lerp(new THREE.Color(0xe9dccb), i === Surf.WATER || i === Surf.SNOW ? 0 : 0.26));
 
@@ -167,6 +170,7 @@ export class Particles {
     // (powder snow stays white: it is bluer than it is red, dust never is)
     const warm = T.select(vTone.z.greaterThan(vTone.x), T.vec3(1.45, 1.47, 1.5), T.mix(T.vec3(1), rgb(sky.look.sunColour), 0.45));
     soft.colorNode = vTone.rgb.mul(warm).mul(glow).mul(this.grey ? T.mix(T.float(0.86), T.float(1.1), side) : T.mix(T.float(0.62), T.float(1.5), side).add(vSun.z.negate().max(0).mul(0.75))).mul(light);
+    if (this.lamps) soft.colorNode = vTone.rgb.mul(T.vec3(light).add(T.varying(this.lamps.lit(T.positionWorld)).mul(side.mul(0.5).add(0.12))));
     const near = T.smoothstep(0.5, 2.4, T.positionWorld.sub(T.cameraPosition).length());
     soft.opacityNode = body.mul(vTone.a).mul(vK.oneMinus().pow(1.35)).mul(T.smoothstep(0, 0.06, vK)).mul(near);
     this.soft = new Pool(SOFT, soft, 5);
@@ -206,7 +210,7 @@ export class Particles {
       return out;
     })();
     const dd = T.positionWorld.sub(T.cameraPosition).length();
-    mm.colorNode = rgb(sky.look.sunColour).mul(glow).mul(0.9);
+    mm.colorNode = this.lamps ? T.varying(this.lamps.lit(T.positionWorld)).mul(0.55) : rgb(sky.look.sunColour).mul(glow).mul(0.9);
     mm.opacityNode = falloff(0.2, 1, T.uv().sub(0.5).mul(2).length()).mul(T.smoothstep(0.8, 2.2, dd)).mul(falloff(5, 8, dd)).mul(0.34);
     const motes = new THREE.Mesh(mg, mm);
     motes.frustumCulled = false;
@@ -223,6 +227,8 @@ export class Particles {
 
   /** how much light there is: from the sky as much as the ground gets there, and from the sun where the land does not stand in its way */
   private shade(x: number, z: number, y = -1e9) {
+    // at night the lamps do it, and they do it in the shader
+    if (this.lamps) return 1;
     if (this.grey) return 1 - 0.7 * this.canopy(x, z);
     const d = this.sun;
     // crowns on the way to the sun, at four heights, as for the distant woods in terrain.ts

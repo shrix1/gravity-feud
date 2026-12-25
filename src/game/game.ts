@@ -1,6 +1,6 @@
 /** The whole game: menus on top, one mountain underneath, races on the mountain. Implements what the menus need (GameApi). */
 import * as THREE from 'three/webgpu';
-import { type Daylight, type BikeState, emptyInput, newBikeState, type DeviceId, type GameEvent, type LocalPlayer, MAX_RIDERS, type RaceConfig, type RaceResult, RiderMode, type RiderLook, Weapon } from '../../shared/types.ts';
+import { cupSky, type Daylight, type BikeState, emptyInput, newBikeState, type DeviceId, type GameEvent, type LocalPlayer, MAX_RIDERS, type RaceConfig, type RaceResult, RiderMode, type RiderLook, skyOf, Weapon } from '../../shared/types.ts';
 import { clamp } from '../../shared/math.ts';
 import { GameAudio, type Ear } from '../audio/audio.ts';
 import { InputManager, type PlayerExtras } from '../input/input.ts';
@@ -341,8 +341,7 @@ export class Game implements GameApi {
     const gained = c.table.map((r) => r.gained);
     c.round++;
     for (const r of c.table) r.gained = 0;
-    // bad weather comes up in the middle of the cup, the final is ridden in the last light of the day
-    return this.startRace({ ...this.cupCfg, track: c.tracks[c.round - 1], light: c.round === c.rounds ? 'evening' : c.round % 3 === 2 ? 'storm' : c.round === 4 ? 'evening' : 'day' }).catch((e) => {
+    return this.startRace({ ...this.cupCfg, track: c.tracks[c.round - 1], light: cupSky(c.round, c.rounds) }).catch((e) => {
       // could not be loaded: stand where we stood, so that trying again rides the same mountain
       c.round--;
       c.table.forEach((r, i) => (r.gained = gained[i]));
@@ -685,7 +684,7 @@ export class Game implements GameApi {
         difficulty: start.difficulty,
         fighting: start.fighting,
         // everybody in the room sees the same light without a word being said
-        light: (['day', 'evening', 'day', 'storm'] as const)[start.seed % 4],
+        light: skyOf(start.seed),
         online: { room: net.room?.code ?? '', slot: start.slot, host: !!net.room?.amHost },
       };
       this.ui.loading(0.02, 'Everybody up the hill');

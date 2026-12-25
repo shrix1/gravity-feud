@@ -11,6 +11,7 @@ import type { Loaders } from '../render/loaders.ts';
 import { type BiomeLook, lookOf } from '../render/looks.ts';
 import type { Models } from '../render/models.ts';
 import { HazardView } from '../render/hazardview.ts';
+import { Lamps } from '../render/lamps.ts';
 import { Particles } from '../render/particles.ts';
 import { dropSigns, Props } from '../render/props.ts';
 import { Sky } from '../render/sky.ts';
@@ -44,6 +45,7 @@ export class Stage {
     progress(0.6, 'Planting trees');
     const st = new Stage(gfx, world, maps, look, sky, new Terrain(world, maps, layers, look.ground, look.snow, look.far, look.weather), level);
     try {
+      if (look.sky.night) sky.lamps = new Lamps(world);
       st.terrain.addFar(gfx, maps, layers, look.far, sky, level.plants < 0.5 ? 1536 : 2560);
       await models.scatter(world, st.foliage, look);
       st.foliage.finish((x, z) => st.openAt(x, z));
@@ -59,6 +61,10 @@ export class Stage {
       if (look.weather) {
         st.storm = new Storm(look.weather, sky, level.plants < 0.5 ? 0.5 : level.plants < 1 ? 0.75 : 1);
         st.scene.add(st.storm.mesh);
+      }
+      if (sky.lamps) {
+        sky.lamps.finish();
+        st.scene.add(sky.lamps.light, sky.lamps.mesh!);
       }
       st.scene.add(st.tracks.mesh, st.tracks.spots);
       st.props.group.name = 'props';
@@ -97,6 +103,7 @@ export class Stage {
     if (this.storm) follow(cam, this.dt);
     this.terrain.update(cam);
     this.foliage.cull(cam);
+    this.sky.lamps?.aim(cam);
   }
 
   /** once per frame, before the views; returns how loud thunder rolls right now */

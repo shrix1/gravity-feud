@@ -99,7 +99,7 @@ export const createUi: CreateUi = (root, game) => {
   };
   // ---- the title over the film before a race
   const card = h('div.opening', { 'aria-live': 'polite' });
-  const skies: Record<string, string> = { day: 'Midday', evening: 'Last light', evergreen: 'Rain', canyon: 'Sandstorm', highline: 'Snowstorm' };
+  const skies: Record<string, string> = { day: 'Midday', evening: 'Last light', night: 'Night race', evergreen: 'Rain', canyon: 'Sandstorm', highline: 'Snowstorm' };
   root.prepend(hud.el);
   root.append(card);
   root.append(loading.el);

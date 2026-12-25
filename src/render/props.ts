@@ -7,6 +7,8 @@ import type { PickupKind } from '../../shared/types.ts';
 import { HUT_LEN, type World } from '../../shared/world.ts';
 import type { Ground } from '../../shared/ground.ts';
 import { landmarks, type Turning } from './landmarks.ts';
+import type { Lamps } from './lamps.ts';
+import { lanterns, type Spot } from './lanterns.ts';
 import type { Models } from './models.ts';
 import { CLOTH, DARK, GREY, look, PAINT, ROPE, STEEL, STRAW, Yard, yardMaterial } from './places.ts';
 import type { Sky } from './sky.ts';
@@ -32,10 +34,15 @@ export class Props {
   private readonly rnd: () => number;
   /** everything people have built that does not move */
   private readonly yard: Yard;
+  /** at night only */
+  private lamps: Lamps | null = null;
+  /** where somebody stands and watches */
+  private readonly people: Spot[] = [];
   private readonly wheels: { o: THREE.Object3D; about: 'x' | 'z'; speed: number }[] = [];
 
   static async build(w: World, g: Ground, models: Models, sky: Sky, base: string, light: number, lost = 0): Promise<Props> {
     const p = new Props(w, g);
+    p.lamps = sky.lamps;
     const [banners, crowd, r1, r2] = await Promise.all([
       models.texture('assets/scene/banners.webp', true),
       models.texture('assets/scene/crowd.webp', true),
@@ -50,12 +57,13 @@ export class Props {
     p.bales();
     p.fences(banners);
     p.arena(banners);
-    // nobody flies in a storm
-    if (!sky.look.weather) p.birds(w.def.biome !== 'evergreen');
+    // nobody flies in a storm, or at night
+    if (!sky.look.weather && !sky.look.night) p.birds(w.def.biome !== 'evergreen');
     p.fans(crowd);
     p.tape();
     p.tokens();
     p.creeks(sky);
+    if (p.lamps) lanterns(w, p.yard, p.lamps, p.people, (x, z) => g.height(x, z, 1e4), (x, z, r) => p.free(x, z, r));
     await p.places(models, banners, sky);
     p.update(0, []);
     return p;
@@ -66,6 +74,21 @@ export class Props {
     this.g = g;
     this.rnd = mulberry32(w.def.seed + 4242);
     this.yard = new Yard(w);
+  }
+
+  /** no trunk or stone within r metres */
+  private free(x: number, z: number, r: number) {
+    let ok = true;
+    this.g.eachSolid(x, z, (o) => {
+      if ((o.x - x) ** 2 + (o.z - z) ** 2 < (o.r + r) ** 2) ok = false;
+    });
+    return ok;
+  }
+  /** at night it throws the light of a lamp back to whoever wears it */
+  private shiny(m: THREE.MeshStandardNodeMaterial, k = 1) {
+    if (!this.lamps) return;
+    const back = T.diffuseColor.rgb.mul(this.lamps.back(k));
+    m.emissiveNode = m.emissiveNode ? (m.emissiveNode as N).add(back) : back;
   }
 
   /** how far the ground falls per metre, measured `r` metres around */
@@ -79,7 +102,7 @@ export class Props {
     const texts: string[] = [];
     const turning: Turning[] = landmarks(this.w, this.yard, (t) => (texts.includes(t) ? texts.indexOf(t) : texts.push(t) - 1));
     // lamps are lit when the sun is low or behind clouds
-    const lamps = sky.look.weather ? 0.55 : sky.sunDir.y < 0.35 ? 1 : 0;
+    const lamps = sky.look.weather ? 0.55 : sky.look.night || sky.sunDir.y < 0.35 ? 1 : 0;
     const mat = await yardMaterial(models, this.w.def.biome, banners, painted(texts), { cover: sky.look.weather?.cover ?? 0, lamps });
     const add = (yard: Yard, name: string, long?: number) =>
       yard.geometry(long).map((g) => {
@@ -134,6 +157,13 @@ export class Props {
     const lit = T.mix(T.vec3(1), evening ? rgb(0x9a90a8).mul(0.62) : T.vec3(0.8, 0.82, 0.87), against);
     const depth = T.mix(air.add(against.mul(evening ? 0.16 : 0.08)).clamp(0, 1), T.float(1), lost);
     m.colorNode = T.vec4(T.mix(q.rgb.div(q.a.max(0.2)).mul(1.6).mul(rgb(light)).mul(lit), haze, depth), q.a);
+    if (sky.look.night) {
+      // black against the sky, and what is snow and bare rock by day shimmers in the moonlight
+      const rock = q.rgb.div(q.a.max(0.2)).toVar();
+      const pale = T.smoothstep(0.16, 0.62, rock.dot(T.vec3(0.3, 0.59, 0.11)));
+      const side = T.smoothstep(-0.9, 0.7, at).mul(0.45).oneMinus();
+      m.colorNode = T.vec4(T.mix(haze.mul(0.2).add(rgb(light).mul(pale.mul(side).mul(0.085))), haze, falloff(0.08, 0.62, uv.y).mul(0.8)), q.a);
+    }
     // an edge one pixel wide, however large the picture is
     const edge = q.a.sub(0.5).div(T.fwidth(q.a).max(0.001)).add(0.5);
     m.maskNode = edge.greaterThan(T.interleavedGradientNoise(T.screenCoordinate.xy.add(T.frameId.mod(32).mul(5.588))).mul(0.9).add(0.05));
@@ -307,6 +337,7 @@ export class Props {
         skin = T.mix(skin, T.mix(rgb(0xf1eee6), print, inside), on);
       }
       cloth.colorNode = skin.mul(seam.mul(0.35).add(0.65));
+      this.shiny(cloth, 0.16);
       this.footing(a, w, h - k, r, big);
       cloth.positionNode = T.Fn((b: N) => {
         const at = T.positionLocal.sub(T.normalLocal.mul(seam.oneMinus().mul(0.07))).toVar();
@@ -321,7 +352,9 @@ export class Props {
         const word = kind === 'start' ? 'GRAVITY FEUD' : 'FINISH';
         const t = sign(word, kind === 'start' ? '#e8431a' : '#141311', '#f1eee6');
         for (const sd of [1, -1]) {
-          const m = new THREE.Mesh(new THREE.PlaneGeometry(w * 1.5, 1.05), new THREE.MeshStandardNodeMaterial({ map: t, roughness: 0.6, side: THREE.FrontSide }));
+          const print = new THREE.MeshStandardNodeMaterial({ map: t, roughness: 0.6, side: THREE.FrontSide });
+          this.shiny(print, 0.3);
+          const m = new THREE.Mesh(new THREE.PlaneGeometry(w * 1.5, 1.05), print);
           m.position.set(0, h, sd * (r + 0.05));
           m.rotation.y = sd > 0 ? 0 : Math.PI;
           m.castShadow = false;
@@ -455,6 +488,7 @@ export class Props {
     const uv = T.uv();
     const row = T.varying(T.attribute('row', 'float'));
     mat.colorNode = T.texture(t, T.vec2(uv.x, uv.y.oneMinus().mul(0.98).add(0.01).add(row.add(0.5).floor()).div(8))).rgb.mul(0.62);
+    this.shiny(mat, 0.3);
     const m = new THREE.InstancedMesh(geo, mat, list.length);
     list.forEach((q, i) => m.setMatrixAt(i, q.m));
     m.castShadow = m.receiveShadow = true;
@@ -586,6 +620,7 @@ export class Props {
     const across = T.select(T.frontFacing, uv.x, uv.x.oneMinus());
     m.colorNode = T.texture(t, T.vec2(uv.y.mul(0.96).add(0.02), across.mul(0.96).add(0.02).add(row.add(0.5).floor()).div(8))).rgb.mul(0.82);
     m.normalNode = T.cameraViewMatrix.transformDirection(vN.normalize().mul(T.select(T.frontFacing, 1, -1)));
+    this.shiny(m, 0.3);
     const inst = new THREE.InstancedBufferGeometry();
     inst.setIndex(cloth.index);
     for (const q of Object.keys(cloth.attributes)) inst.setAttribute(q, cloth.attributes[q]);
@@ -650,6 +685,8 @@ export class Props {
       matte(tm, T.float(0.6));
       // light comes through the cloth
       tm.emissiveNode = T.select(T.frontFacing, T.float(0), T.float(0.22)).mul(T.materialColor ?? T.vec3(1));
+      // at night somebody has a light on inside
+      if (this.lamps) tm.emissiveNode = T.select(T.frontFacing, T.float(0.16), T.float(0.9)).mul(T.diffuseColor.rgb.add(0.02)).mul(rgb(0xffb468));
       const im = new THREE.InstancedMesh(g, tm, roofs.length);
       roofs.forEach((q, i) => {
         im.setMatrixAt(i, q.m);
@@ -720,6 +757,7 @@ export class Props {
       if (spots.length > was) Object.assign(spots[was], { who: 6, r: 0.62 });
     });
     const n = spots.length;
+    this.people.push(...spots);
     const geo = new THREE.InstancedBufferGeometry();
     const plane = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0);
     geo.setIndex(plane.index);
@@ -866,6 +904,7 @@ export class Props {
     g.computeVertexNormals();
     const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.5, side: THREE.DoubleSide });
     m.colorNode = T.mix(rgb(0xf1eee6), rgb(0xe03a14), T.step(0.5, T.uv().x.mul(2.2).add(T.uv().y.mul(0.22)).fract()));
+    this.shiny(m, 1.3);
     const wave = (t: N) => T.vec3(0, T.sin(t.mul(9).add(T.positionGeometry.x.mul(3)).add(T.positionGeometry.z.mul(2.3))).mul(0.014), T.sin(t.mul(7).add(T.positionGeometry.x.mul(2.1))).mul(0.012));
     m.positionNode = T.Fn((b: N) => {
       if (b.needsPreviousData?.()) T.positionPrevious.assign(T.positionGeometry.add(wave(this.uTime.sub(T.deltaTime))));
@@ -873,7 +912,9 @@ export class Props {
     })();
     const mesh = new THREE.Mesh(g, m);
     mesh.receiveShadow = true;
-    const pm = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.5, 0.5, 1, 6), new THREE.MeshStandardNodeMaterial({ color: 0xd8d4c8, roughness: 0.6 }), poles.length);
+    const post = new THREE.MeshStandardNodeMaterial({ color: 0xd8d4c8, roughness: 0.6 });
+    this.shiny(post);
+    const pm = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.5, 0.5, 1, 6), post, poles.length);
     poles.forEach((q, i) => pm.setMatrixAt(i, q));
     pm.castShadow = true;
     this.group.add(mesh, pm);
@@ -884,6 +925,8 @@ export class Props {
   private pools: THREE.InstancedMesh | null = null;
   private tokens() {
     const mat = enamel();
+    if (this.lamps) mat.emissiveNode = (mat.emissiveNode as N).mul(1.7);
+    this.shiny(mat, 0.4);
     const kinds = [...new Set(this.w.pickups.map((p) => p.kind))];
     for (const kind of kinds) {
       const mine = this.w.pickups.filter((p) => p.kind === kind);
