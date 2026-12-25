@@ -9,8 +9,10 @@ import { type BikeState, emptyInput, type GameEvent, newBikeState, type RaceConf
 import { RideCamera } from '../render/camera.ts';
 import type { Level } from '../render/gfx.ts';
 import { handProps, type Models } from '../render/models.ts';
-import { type Dresser, type Kit, kitOf } from '../render/dress.ts';
+import { type Dresser, type Kit, kitOf, uMud } from '../render/dress.ts';
+import { type Feel, feel, newFeel } from '../render/feel.ts';
 import { RiderView, setLinkage } from '../render/riderview.ts';
+import { blurOf, Spin } from '../render/spin.ts';
 import type { View } from '../render/view.ts';
 import type { Ghost } from './ghost.ts';
 import { lerpState } from './lerpstate.ts';
@@ -50,6 +52,9 @@ export class Race3D {
   /** bottles in the air */
   private readonly flying: THREE.Object3D[] = [];
   private readonly kits: Kit[];
+  private readonly feels: Feel[] = [];
+  /** the wheels of everybody, as they look when they turn fast */
+  private readonly spin: Spin;
   /** whom the swing of each rider is meant for (-1 nobody), and how far it was a picture ago */
   private readonly foes: { who: number; t: number }[] = [];
 
@@ -71,11 +76,14 @@ export class Race3D {
       this.prev.push(newBikeState(i));
       this.pilots.push(null);
       this.foes.push({ who: -1, t: -1 });
+      this.feels.push(newFeel());
       if (k === 'human') {
         this.cams.push(new RideCamera(stage.ground));
         this.back.push(false);
       }
     });
+    this.spin = new Spin((kinds.length + 1) * 2, stage.sky.sunDir, uMud);
+    stage.scene.add(this.spin.mesh);
     for (let i = 0; i < 6; i++) {
       const b = handProps().bottle;
       b.scale.setScalar(1.35);
@@ -211,11 +219,13 @@ export class Race3D {
       v.celebrate += (fin - v.celebrate) * (1 - Math.exp(-d * 4));
       v.ready = this.sim.phase === 'grid' ? 0 : 1;
       v.update(s, d);
+      this.sense(v, s, this.feels[i], kit, i, d);
       const p = this.stage.foliage.uPush.array[i] as THREE.Vector4;
       if (i < 8) p.set(s.x, s.y, s.z, s.mode === RiderMode.AIR ? 0 : 1);
       if (this.stage.sky.lamps) this.shine(i, d);
     });
     this.stage.sky.lamps?.flush();
+    this.spin.flush();
   }
   /** where each rider's lamps point, and how far along his line he is */
   private readonly beams: { to: THREE.Vector3; k: number; line: number }[] = [];
@@ -262,12 +272,34 @@ export class Race3D {
     H5.set(-Math.sin(s.yaw), 0, -Math.cos(s.yaw));
     this.stage.sky.lamps!.ride(i, lay, this.sim.opts.riders[i] === 'human', H2, H3, H4, b.to, H5, 27 + sp * 0.75);
   }
+  /** Hands on what this rider's machine and clothes have been through to those who draw it. */
+  private sense(v: RiderView, s: BikeState, f: Feel, kit: Kit | undefined, i: number, d: number) {
+    const w = this.stage.look.weather;
+    feel(f, s, d, w ? Math.hypot(...w.wind) : 0, w?.kind === 'rain' ? w.wet : 0);
+    if (!kit) return;
+    kit.blurF = blurOf(f.rateF);
+    kit.blurR = blurOf(f.rateR);
+    kit.heat = f.heat;
+    kit.wind = f.wind;
+    kit.flap = f.flap;
+    kit.flapWas = f.flapWas;
+    kit.rough = f.rough;
+    kit.beat = f.beat;
+    kit.beatWas = f.beatWas;
+    kit.chain = f.chain;
+    kit.chainWas = f.chainWas;
+    const p = v.parts;
+    const more = { clear: v.group.visible ? kit.clear : 1, heat: f.heat, dirt: Math.min(0.9, kit.dirt * 0.7), sky: kit.sky };
+    this.spin.set(i * 2, { at: p.wheelF.matrixWorld, rate: f.rateF, rear: false, ...more });
+    this.spin.set(i * 2 + 1, { at: p.wheelR.matrixWorld, rate: f.rateR, rear: true, ...more });
+  }
   /** Show recorded states instead of racing on. `jump`: a cut in time, nothing may fly across the picture. */
   play(states: BikeState[], dt: number, jump: boolean) {
     const d = Math.min(0.1, dt);
     this.time += d;
     states.forEach((q, i) => this.shown[i] && Object.assign(this.shown[i], q, { id: i }));
     if (jump) {
+      this.feels.forEach((f) => (f.fresh = true));
       this.cams.forEach((c) => c.cut());
       this.shot.until = 0;
     }
@@ -662,5 +694,7 @@ export class Race3D {
       this.stage.scene.remove(o);
       o.traverse((q) => q.dispose());
     }
+    this.stage.scene.remove(this.spin.mesh);
+    this.spin.dispose();
   }
 }

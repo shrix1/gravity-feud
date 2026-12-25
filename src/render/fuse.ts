@@ -9,7 +9,7 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
-export const PARTS = ['paint', 'rim', 'carbon', 'metal_dark', 'metal_light', 'stanchion', 'rubber', 'disc', 'plastic', 'grip', 'saddle', 'cable', 'chain', 'plate'] as const;
+export const PARTS = ['paint', 'rim', 'carbon', 'metal_dark', 'metal_light', 'stanchion', 'rubber', 'disc', 'plastic', 'grip', 'saddle', 'cable', 'chain', 'plate', 'spoke'] as const;
 export const CLOTHES = ['jersey', 'pants', 'gloves', 'helmet', 'visor', 'goggle_frame', 'goggle_lens', 'shoes', 'pads', 'skin'] as const;
 
 /** plain float copies: compressed models store small integers that cannot be moved about */
@@ -23,7 +23,36 @@ function plain(a: THREE.BufferAttribute | THREE.InterleavedBufferAttribute, size
   }
   return new THREE.BufferAttribute(o, size);
 }
-function piece(m: THREE.Mesh, rel: THREE.Matrix4, part: number, skinned: boolean) {
+/**
+ * Wheels are loose pieces that happen to share a material. Whatever reaches from the hub to the rim is a spoke, and so are the nipples at
+ * their ends; the valve is not, and it stays.
+ */
+export function spokesOf(p: THREE.BufferAttribute, index: ArrayLike<number>, axle: THREE.Vector3): Uint8Array {
+  const up = Int32Array.from({ length: p.count }, (_, i) => i);
+  const top = (i: number) => {
+    while (up[i] !== i) i = up[i] = up[up[i]];
+    return i;
+  };
+  for (let i = 0; i < index.length; i += 3) {
+    const a = top(index[i]);
+    up[top(index[i + 1])] = a;
+    up[top(index[i + 2])] = a;
+  }
+  const lo = new Float32Array(p.count).fill(9);
+  const hi = new Float32Array(p.count);
+  for (let i = 0; i < p.count; i++) {
+    const r = Math.hypot(p.getY(i) - axle.y, p.getZ(i) - axle.z);
+    const k = top(i);
+    lo[k] = Math.min(lo[k], r);
+    hi[k] = Math.max(hi[k], r);
+  }
+  return Uint8Array.from({ length: p.count }, (_, i) => {
+    const k = top(i);
+    return hi[k] > 0.27 && (lo[k] < 0.05 || lo[k] > 0.268) ? 1 : 0;
+  });
+}
+/** `wheel`: 0 not part of one, 1 front, 2 rear; written next to the material, because wheels change their looks with speed */
+function piece(m: THREE.Mesh, rel: THREE.Matrix4, part: number, skinned: boolean, wheel = 0, axle?: THREE.Vector3) {
   const g = new THREE.BufferGeometry();
   const s = m.geometry;
   g.setAttribute('position', plain(s.attributes.position as THREE.BufferAttribute, 3));
@@ -36,12 +65,18 @@ function piece(m: THREE.Mesh, rel: THREE.Matrix4, part: number, skinned: boolean
     g.setAttribute('skinIndex', new THREE.BufferAttribute(idx, 4));
     g.setAttribute('skinWeight', plain(s.attributes.skinWeight as THREE.BufferAttribute, 4));
   }
-  g.setAttribute('part', new THREE.BufferAttribute(new Float32Array(s.attributes.position.count).fill(part), 1));
   const n = s.index ? s.index.count : s.attributes.position.count;
   const ix = new Uint32Array(n);
   for (let i = 0; i < n; i++) ix[i] = s.index ? s.index.getX(i) : i;
   g.setIndex(new THREE.BufferAttribute(ix, 1));
   g.applyMatrix4(rel);
+  const id = new Float32Array(s.attributes.position.count * 2);
+  const thin = axle && PARTS[part].startsWith('metal') ? spokesOf(g.attributes.position as THREE.BufferAttribute, ix, axle) : null;
+  for (let i = 0; i < id.length; i += 2) {
+    id[i] = thin?.[i / 2] ? PARTS.indexOf('spoke') : part;
+    id[i + 1] = wheel;
+  }
+  g.setAttribute('part', new THREE.BufferAttribute(id, 2));
   return g;
 }
 const partOf = (m: THREE.Mesh, list: readonly string[]) => Math.max(0, list.indexOf((m.material as THREE.Material).name));
@@ -101,7 +136,8 @@ export function fuseBike(root: THREE.Object3D, still: string[] = []): THREE.Obje
     p ??= root;
     let b = bones.indexOf(p);
     if (b < 0) b = bones.push(p) - 1;
-    const g = piece(m, m.matrixWorld, partOf(m, PARTS), false);
+    const wheel = p.name === 'wheel_front' ? 1 : p.name === 'wheel_rear' ? 2 : 0;
+    const g = piece(m, m.matrixWorld, partOf(m, PARTS), false, wheel, wheel ? new THREE.Vector3().setFromMatrixPosition(p.matrixWorld) : undefined);
     const n = g.attributes.position.count;
     const idx = new Uint16Array(n * 4);
     const wgt = new Float32Array(n * 4);

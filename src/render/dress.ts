@@ -6,7 +6,8 @@ import * as THREE from 'three/webgpu';
 import type { RiderLook } from '../../shared/types.ts';
 import { CLOTHES, PARTS } from './fuse.ts';
 import type { Models } from './models.ts';
-import { type N, rgb, T } from './tsl.ts';
+import { glowing } from './spin.ts';
+import { falloff, type N, rgb, ripple, sway, swayLike, T } from './tsl.ts';
 import { uWet } from './weather.ts';
 
 export interface Kit {
@@ -30,6 +31,21 @@ export interface Kit {
   sky: number;
   /** hands are what the eye looks for first: the main colour, or the accent when that is nearly black */
   gloves: THREE.Color;
+  /** front and rear wheel: 0 every spoke can be counted … 1 they have dissolved, see spin.ts */
+  blurF: number;
+  blurR: number;
+  /** 0 cold … 1 glowing brake discs */
+  heat: number;
+  /** wind in the clothes, and where the flutter is, now and a picture ago; these and the following come from feel.ts */
+  wind: number;
+  flap: number;
+  flapWas: number;
+  /** how much plate and cables tremble, the beat they do it to, and the slack run of the chain */
+  rough: number;
+  beat: number;
+  beatWas: number;
+  chain: number;
+  chainWas: number;
 }
 const lum = (c: THREE.Color) => c.r * 0.3 + c.g * 0.6 + c.b * 0.1;
 /** bronze, silver, gold: what light does to them, not what they look like on paper */
@@ -49,6 +65,17 @@ export const kitOf = (l: RiderLook): Kit => ({
   metal: l.frame ? 1 : 0,
   sky: 1,
   gloves: new THREE.Color(lum(new THREE.Color(l.primary)) > 0.04 ? l.primary : l.accent),
+  blurF: 0,
+  blurR: 0,
+  heat: 0,
+  wind: 0,
+  flap: 0,
+  flapWas: 0,
+  rough: 0,
+  beat: 0,
+  beatWas: 0,
+  chain: 0,
+  chainWas: 0,
 });
 
 const colour = (k: keyof Kit) => T.uniform(new THREE.Color(1, 1, 1)).onObjectUpdate(({ object }: { object: THREE.Object3D }, self: { value: THREE.Color }) => self.value.copy(((object.userData.kit as Kit | undefined)?.[k] as THREE.Color | undefined) ?? WHITE));
@@ -106,6 +133,9 @@ export function numberMask(at: N, num: N): N {
   return T.select(inside, s, T.vec2(0));
 }
 
+/** dirt colour of the mountain we are on */
+export const uMud: N = T.uniform(new THREE.Color(0x4a3a2b));
+
 /** What a see-through rider is drawn with: first only how far away it is, then its nearest surface, blended over the picture. */
 export interface Panes {
   depth: THREE.Material;
@@ -118,14 +148,44 @@ export interface Panes {
  */
 const skylight = (): N => value('sky', 1).pow(T.mix(1, 1.6, T.diffuseColor.r.max(T.diffuseColor.g).clamp(0, 1)));
 
+/**
+ * Cloth in the wind: outward direction (xyz) and by how many metres (w), for a point of the standing figure (docs/RIDER.md). It depends on that
+ * point alone, so two pieces that share a seam move together, and it only ever lifts off the body, never into it.
+ */
+function flutter(jersey: N, was: boolean): N {
+  return T.Fn(() => {
+    const p = T.positionGeometry.toVar();
+    const wind = value('wind', 0).toVar();
+    const t = value(was ? 'flapWas' : 'flap', 0).toVar();
+    const side = p.x.sign().toVar();
+    // along the arm, from the shoulder down
+    const along = p.x.abs().sub(0.204).add(T.float(1.471).sub(p.y)).mul(Math.SQRT1_2).toVar();
+    const arm = T.step(0.1, along).mul(T.step(-0.18, p.x.abs().sub(0.204).sub(T.float(1.471).sub(p.y)))).toVar();
+    const joint = T.vec3(side.mul(along.mul(Math.SQRT1_2).add(0.204)), T.float(1.471).sub(along.mul(Math.SQRT1_2)), 0.0);
+    const away = T.mix(T.vec3(p.x.mul(0.7), 0, p.z.sub(0.02)), p.sub(joint), arm).toVar();
+    const dir = away.div(away.length().max(0.02)).toVar();
+    // the lee side fills with air, the front is pressed on
+    const lee = falloff(-0.7, 0.7, dir.z).mul(0.8).add(0.2).toVar();
+    const hem = falloff(1, 1.37, p.y).toVar();
+    const sleeve = T.smoothstep(0.08, 0.3, along).mul(falloff(0.46, 0.55, along).mul(0.6).add(0.4));
+    const calf = falloff(0.6, 0.86, p.y).mul(T.smoothstep(0.12, 0.3, p.y)).mul(0.42);
+    const w = T.select(jersey, T.mix(hem, sleeve.mul(0.75), arm), calf).mul(lee).mul(wind).toVar();
+    // folds run with the wind: down the back, out along the arm
+    const way = T.select(jersey, T.mix(p.y.negate(), along, arm), p.y.negate()).toVar();
+    const one = T.sin(way.mul(33).sub(t).add(p.x.mul(13)).add(T.sin(p.x.mul(19).add(t.mul(0.31))).mul(1.2)));
+    const two = T.sin(way.mul(57).sub(t.mul(1.63)).sub(p.x.mul(24)));
+    const wave = one.mul(0.62).add(two.mul(0.38)).mul(0.5).add(0.5);
+    return T.vec4(dir, w.mul(wave.mul(0.017).add(0.007)));
+  })();
+}
+
 export class Dresser {
   private bike: Record<string, THREE.Material> | null = null;
   private body: Record<string, THREE.Material> | null = null;
   rig: LinkageTable | null = null;
   private readonly models: Models;
   private readonly base: string;
-  /** dirt colour of the mountain we are on */
-  readonly uDirt = T.uniform(new THREE.Color(0x4a3a2b));
+  readonly uDirt = uMud;
   constructor(models: Models, base: string) {
     this.models = models;
     this.base = base;
@@ -155,6 +215,8 @@ export class Dresser {
       glass.opacityNode = edge.mul(0.5).add(0.42).clamp(0, 0.9).mul(value('clear', 0).oneMinus());
       glass.emissiveNode = rgb(0x58c8ff).mul(edge.pow(2).mul(1.3).add(0.16));
     } else glass.opacityNode = value('clear', 0).oneMinus().clamp(0, 1);
+    swayLike(depth, src);
+    swayLike(glass, src);
     const out = { depth, glass };
     cache.set(of, out);
     return out;
@@ -222,11 +284,16 @@ export class Dresser {
       cable: [0x0f0f10, 0.55, 0, 0],
       chain: [0xa9a49a, 0.42, 0.9, 0],
       plate: [0xf0ede4, 0.45, 0, 0],
+      spoke: [0xa9abae, 0.34, 0.95, 0],
     };
     const c1 = T.uniformArray(PARTS.map((k) => { const c = new THREE.Color(LOOK[k][0]); return new THREE.Vector4(c.r, c.g, c.b, LOOK[k][1]); }), 'vec4');
     const c2 = T.uniformArray(PARTS.map((k) => new THREE.Vector4(LOOK[k][2], LOOK[k][3], 0, 0)), 'vec4');
-    const id = T.varying(T.attribute('part', 'float')).add(0.5).floor().toInt().toVar();
+    const what = T.varying(T.attribute('part', 'vec2')).toVar();
+    const id = what.x.add(0.5).floor().toInt().toVar();
     const is = (k: (typeof PARTS)[number]) => id.equal(T.int(PARTS.indexOf(k)));
+    // how fast the wheel goes round that this belongs to; the front axle and the rear one stand 63 cm from the middle
+    const blur = T.select(what.y.lessThan(0.5), T.float(0), T.select(what.y.lessThan(1.5), value('blurF', 0), value('blurR', 0))).toVar();
+    const fromAxle = T.vec2(T.positionGeometry.y.sub(0.37), T.positionGeometry.z.abs().sub(0.63)).length().toVar();
     const uv = T.uv();
     const a1 = c1.element(id).toVar();
     const a2 = c2.element(id).toVar();
@@ -263,7 +330,12 @@ export class Dresser {
       return T.mix(c, this.uDirt, d);
     })();
     const links = is('chain').not().or(link.a.greaterThan(0.5));
-    m.maskNode = links;
+    // spokes and the arms of the rotors go grain by grain, and spin.ts draws what is left of them
+    const thin = is('spoke').or(is('disc').and(fromAxle.lessThan(0.0825)));
+    const grain = T.interleavedGradientNoise(T.screenCoordinate.xy.add(T.frameId.mod(16).mul(5.588)));
+    m.maskNode = links.and(thin.not().or(grain.greaterThanEqual(blur)));
+    (m as unknown as { maskShadowNode: N }).maskShadowNode = links.and(thin.not().or(blur.lessThan(0.5)));
+    m.emissiveNode = T.select(is('disc').and(fromAxle.greaterThan(0.0825)), glowing(value('heat', 0)), T.vec3(0));
     // rain runs over paint, cloth and mud alike
     const damp = uWet.mul(0.48).oneMinus();
     // where the frame would be painted in its main colour; the second colour and the lettering stay paint
@@ -273,7 +345,23 @@ export class Dresser {
     m.aoNode = T.select(is('chain').or(is('plate')), T.float(1), surf.r).mul(skylight());
     m.clearcoatNode = a2.y.mul(d.oneMinus());
     m.clearcoatRoughnessNode = T.float(0.08);
-    m.normalNode = T.select(is('rubber'), T.normalMap(T.texture(tyreN), T.vec2(1, -1)), T.normalView);
+    // knobs that rush past melt into one another
+    m.normalNode = T.select(is('rubber'), T.normalMap(T.texture(tyreN), T.vec2(1, -1).mul(blur.mul(-0.6).add(1))), T.normalView);
+    // the chain whips between ring and tension pulley, the plate trembles on its ties, the cables on the loop they make in front of the bars
+    sway(m, (was) => {
+      const q = T.positionGeometry;
+      const part = T.attribute('part', 'vec2').x.add(0.5).floor().toInt();
+      const of = (k: (typeof PARTS)[number]) => part.equal(T.int(PARTS.indexOf(k)));
+      const u = q.z.add(0.605).div(0.42).clamp(0, 1).mul(Math.PI).toVar();
+      const slack = value(was ? 'chainWas' : 'chain', 0);
+      const whip = T.vec3(0, T.sin(u).add(T.sin(u.mul(2)).mul(0.35)).mul(slack).mul(0.024).mul(T.step(q.y, 0.3)), 0);
+      const t = value(was ? 'beatWas' : 'beat', 0).toVar();
+      const rough = value('rough', 0).toVar();
+      const plate = T.vec3(0, T.sin(t.mul(101)).mul(0.0009), T.sin(t.mul(83)).mul(q.y.sub(1.03).mul(0.055)).add(T.sin(t.mul(117)).mul(q.x.mul(0.035)))).mul(rough);
+      const loop = T.smoothstep(0.34, 0.45, q.z).mul(T.smoothstep(0.7, 0.84, q.y));
+      const cable = T.vec3(T.sin(t.mul(64).add(q.y.mul(21))).mul(0.0045), T.sin(t.mul(77).add(q.x.mul(17))).mul(0.0055), T.sin(t.mul(58).add(q.y.mul(9))).mul(0.0035)).mul(rough).mul(loop);
+      return T.select(of('chain'), whip, T.select(of('plate'), plate, T.select(of('cable'), cable, T.vec3(0))));
+    });
     this.bike = { '*': m };
     return this.bike;
   }
@@ -303,7 +391,7 @@ export class Dresser {
       skin: [0, 0, 0, 0.1],
     };
     const tab = T.uniformArray(CLOTHES.map((k) => new THREE.Vector4(...LOOK[k])), 'vec4');
-    const id = T.varying(T.attribute('part', 'float')).add(0.5).floor().toInt().toVar();
+    const id = T.varying(T.attribute('part', 'vec2')).x.add(0.5).floor().toInt().toVar();
     const is = (k: (typeof CLOTHES)[number]) => id.equal(T.int(CLOTHES.indexOf(k)));
     const L = tab.element(id).toVar();
     const b = T.texture(base).toVar();
@@ -355,11 +443,18 @@ export class Dresser {
     m.roughnessNode = T.mix(T.select(lens, T.float(0.07), o.g), T.float(0.95), d).mul(uWet.mul(0.48).oneMinus()).clamp(0.04, 1);
     m.metalnessNode = T.select(lens, T.float(0.85), o.b).mul(d.oneMinus());
     m.aoNode = o.r.mul(skylight());
-    m.normalNode = T.normalMap(bump, T.vec2(1, -1).mul(T.select(L.x.equal(1), 1, 1.35)));
     m.clearcoatNode = L.y.mul(d.oneMinus());
     m.clearcoatRoughnessNode = T.float(0.1);
     m.sheenNode = T.vec3(L.z);
     m.sheenRoughnessNode = T.float(0.55);
+    const shirt = is('jersey').or(is('pants'));
+    m.normalNode = ripple(T.normalMap(bump, T.vec2(1, -1).mul(T.select(L.x.equal(1), 1, 1.35))), T.select(shirt, flutter(is('jersey'), false).w, T.float(0)));
+    sway(m, (was) => {
+      const part = T.attribute('part', 'vec2').x.add(0.5).floor().toInt();
+      const jersey = part.equal(T.int(CLOTHES.indexOf('jersey')));
+      const f = flutter(jersey, was).toVar();
+      return T.select(jersey.or(part.equal(T.int(CLOTHES.indexOf('pants')))), f.xyz.mul(f.w), T.vec3(0));
+    });
     const helmeted = id.greaterThanEqual(T.int(CLOTHES.indexOf('helmet'))).and(id.lessThanEqual(T.int(CLOTHES.indexOf('goggle_lens')))).or(is('skin'));
     m.maskNode = value('inside', 0).lessThan(0.5).or(helmeted.not());
     (m as unknown as { maskShadowNode: N }).maskShadowNode = T.bool(true);
