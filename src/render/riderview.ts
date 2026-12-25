@@ -97,7 +97,7 @@ const X = new THREE.Vector3(1, 0, 0);
 const Y = new THREE.Vector3(0, 1, 0);
 const Z = new THREE.Vector3(0, 0, 1);
 const T1 = v(), T2 = v(), T3 = v(), T4 = v(), T5 = v(), HIP = v(), HIT = v();
-const Q1 = q(), Q2 = q(), Q3 = q(), QC = q(), QH = q();
+const Q1 = q(), Q2 = q(), Q3 = q(), QC = q(), QH = q(), QE = q();
 const M1 = new THREE.Matrix4(), M2 = new THREE.Matrix4();
 const BACK = new THREE.Vector3(0, 0, -1);
 const FRONT = new THREE.Vector3(0, 0, 1);
@@ -170,6 +170,8 @@ export class RiderView {
   private bob = 0;
   private bobV = 0;
   private look = 0;
+  /** glances at the others while waiting */
+  private idle = 0;
   private torso = 1;
   /** how far the bike lies against the ground it is on, positive to the right: in a banked corner nearly nothing */
   private tilt = 0;
@@ -528,11 +530,14 @@ export class RiderView {
     // ------------------------------------------------ head: level, eyes on the way out of the corner
     // before the start they look at each other, never all at once
     const about = st * (1 - this.tense) * (me.wait === 1 ? 0.75 : 0.35) * clamp(Math.sin(this.clock * 0.55 * me.pace + s.id * 1.7) * 2.2, -1, 1);
-    const want = lerp(clamp(s.yawRate * 0.42 - 0.12 * lie, -0.55, 0.55) + about + 0.05 * fid2, clamp(Math.atan2(HIT.x, Math.max(0.1, HIT.z + 0.35)), -1, 1), clamp01(Math.abs(e) * 1.4));
-    this.look += (want - this.look) * (1 - Math.exp(-k * (e !== 0 ? 16 : st > 0.5 ? 4 : 7)));
+    const want = lerp(clamp(s.yawRate * 0.42 - 0.12 * lie, -0.55, 0.55) + 0.05 * fid2, clamp(Math.atan2(HIT.x, Math.max(0.1, HIT.z + 0.35)), -1, 1), clamp01(Math.abs(e) * 1.4));
+    this.look += (want - this.look) * ease(e !== 0 ? 16 : 7);
+    this.idle += (about - this.idle) * ease(4);
     const gaze = clamp(-s.pitch * (air ? 0.55 : 0.35), -0.5, 0.55) + 0.05;
     const nod = 0.02 * Math.sin(s.progress * 3) * clamp01(s.speed / 15) + 0.035 * this.sprint * Math.cos(crank * 2) - 0.1 * this.fold;
-    pose(QH, gaze + nod, -lean * (air ? 0.55 : 0.82) + me.head - 0.55 * this.rock, this.look);
+    pose(QH, gaze + nod, -lean * (air ? 0.55 : 0.82) + me.head - 0.55 * this.rock, this.look + this.idle);
+    // who rides with the helmet camera gets a calmer head: it leans a little, and does not look about by itself
+    pose(QE, gaze, -lean * 0.55 - 0.2 * this.rock, this.look);
     Q1.copy(QC).slerp(QH, 0.45);
     rig.set('neck', Q1);
     rig.set('head', QH);
@@ -645,7 +650,7 @@ export class RiderView {
     this.headPos.copy(rig.j.head.p).applyMatrix4(this.group.matrixWorld);
     if (ey) {
       this.eye.copy(ey.local).applyQuaternion(rig.j.head.r).add(rig.j.head.p).applyMatrix4(this.group.matrixWorld);
-      this.eyeQ.copy(this.group.quaternion).multiply(rig.j.head.r);
+      this.eyeQ.copy(this.group.quaternion).multiply(QE);
     }
   }
 
