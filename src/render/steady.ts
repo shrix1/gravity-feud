@@ -11,11 +11,15 @@ import { haltonSequence } from 'three/addons/math/Halton.js';
 import { type N, T } from './tsl.ts';
 
 const MID = 0.25;
-/** light, however bright, into 0 to 1 */
-export const squeeze = (c: N): N => c.div(c.r.max(c.g).max(c.b).add(MID));
-export const unsqueeze = (c: N): N => c.mul(MID).div(c.r.max(c.g).max(c.b).oneMinus().max(0.002));
+const bright = (c: N): N => c.dot(T.vec3(0.25, 0.5, 0.25));
+/**
+ * Light, however bright, to a brightness between 0 and 1. Brightness, not the strongest colour: that one sinks between a yellow leaf and
+ * blue haze, and every sunlit tree would get a dark outline.
+ */
+export const squeeze = (c: N): N => c.div(bright(c).add(MID));
+export const unsqueeze = (c: N): N => c.mul(MID).div(bright(c).oneMinus().max(0.002));
 
-const toY = (c: N): N => T.vec3(c.dot(T.vec3(0.25, 0.5, 0.25)), c.r.sub(c.b).mul(0.5), c.dot(T.vec3(-0.25, 0.5, -0.25)));
+const toY = (c: N): N => T.vec3(bright(c), c.r.sub(c.b).mul(0.5), c.dot(T.vec3(-0.25, 0.5, -0.25)));
 const fromY = (c: N): N => T.vec3(c.x.add(c.y).sub(c.z), c.x.add(c.z), c.x.sub(c.y).sub(c.z));
 
 /** the same places as in TRAANode */
@@ -64,7 +68,7 @@ export class Steady extends (TRAANode as unknown as new (...a: N[]) => N) {
           nearAt.assign(at);
         });
         far.assign(far.max(d));
-        const c = toY(T.safeHalfFloat(beautyNode.load(at)).rgb.clamp(0, 1)).toVar();
+        const c = toY(T.safeHalfFloat(beautyNode.load(at)).rgb).toVar();
         sum.addAssign(c);
         squares.addAssign(c.mul(c));
         // where this point really lies, seen from the middle of the pixel
@@ -93,7 +97,7 @@ export class Steady extends (TRAANode as unknown as new (...a: N[]) => N) {
       old.assign(mid.add(off.div(over.x.max(over.y).max(over.z).max(1))));
 
       const fresh = known.select(speed.div(160).min(0.14).add(0.06), 1);
-      return T.vec4(fromY(T.mix(old, now, fresh)).clamp(0, 1), 1);
+      return T.vec4(fromY(T.mix(old, now, fresh)).max(0), 1);
     })();
   }
 
@@ -112,7 +116,7 @@ export class Steady extends (TRAANode as unknown as new (...a: N[]) => N) {
     const c = one.add(2).div(size).toVar();
     const look = (x: N, y: N, k: N): N => T.vec4(this._historyTextureNode.sample(T.vec2(x, y)).rgb, 1).mul(k);
     const all = look(b.x, b.y, w12.x.mul(w12.y)).add(look(b.x, a.y, w12.x.mul(w0.y))).add(look(a.x, b.y, w0.x.mul(w12.y))).add(look(c.x, b.y, w3.x.mul(w12.y))).add(look(b.x, c.y, w12.x.mul(w3.y))).toVar();
-    return all.rgb.div(all.a).clamp(0, 1);
+    return all.rgb.div(all.a).max(0);
   }
 }
 
@@ -126,7 +130,6 @@ export function crisp(tex: N, power: number): N {
   return T.Fn(() => {
     const p = T.ivec2(T.screenCoordinate.xy).toVar();
     const last = T.ivec2(tex.size()).sub(1).toVar();
-    const bright = (c: N): N => c.dot(T.vec3(0.25, 0.5, 0.25));
     const me = tex.load(p).rgb.toVar();
     const l = bright(me).toVar();
     const low = l.toVar();
@@ -142,6 +145,6 @@ export function crisp(tex: N, power: number): N {
     const some = T.smoothstep(0.012, 0.06, high.sub(low));
     const k = low.min(high.oneMinus()).div(high.max(0.001)).clamp(0, 1).sqrt().add(1).mul(-0.5 * power).mul(some).toVar();
     const to = sum.mul(k).add(l).div(k.mul(4).add(1)).clamp(low, high);
-    return T.vec4(me.mul(to.div(l.max(0.001))).clamp(0, 1), 1);
+    return T.vec4(me.mul(to.div(l.max(0.001))), 1);
   })();
 }
