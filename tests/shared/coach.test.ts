@@ -44,3 +44,47 @@ it('explains things when they matter and stops once they are learned', () => {
   expect(total()).toBeLessThan(first * 0.7);
   expect([...seen.keys()].some((t) => t.includes('{hop}, let go'))).toBe(false);
 }, 30000);
+
+it('waits while the instruments are busy, and does not count that as shown', () => {
+  const w = buildWorld(TRACKS[0]);
+  const sim = new Sim(w, { mode: 'race', difficulty: 1, fighting: true, seed: 3, riders: ['human', ...Array(7).fill('bot')] as never });
+  const coach = new Coach({});
+  const step = (busy: boolean) => coach.step(1 / 60, false, sim.riders[0], sim.riders, w, true, busy);
+  for (let i = 0; i < 60 * 60; i++) expect(step(true)).toBeNull();
+  expect(step(false)).toContain('{pedal}');
+  // one that is up stays long enough to be read, then makes room
+  expect(step(true)).toContain('{pedal}');
+  for (let i = 0; i < 90; i++) step(true);
+  expect(step(true)).toBeNull();
+}, 30000);
+
+it('explains the slipstream twice in a race at most', () => {
+  const w = buildWorld(TRACKS[0]);
+  const sim = new Sim(w, { mode: 'race', difficulty: 1, fighting: true, seed: 3, riders: ['human', ...Array(7).fill('bot')] as never });
+  const learned = () => ({ pedal: 2, steer: 2, hop: 2, trick: 2, flip: 2, hit: 2, brake: 2, boost: 2, reset: 2 });
+  // the second one forgets how often it has said so already: without the rule it would be too often here
+  const coaches = [new Coach(learned()), new Coach(learned())];
+  sim.startCountdown(1);
+  const b = newBrain(0, 2, 5);
+  const times = [0, 0];
+  const was = [false, false];
+  for (let i = 0; i < 100 * 60; i++) {
+    for (let k = 0; k < 2; k++) {
+      if (sim.phase === 'race') think(b, sim.riders[0], sim.ground, sim.riders, DT, sim.time, true);
+      sim.step();
+    }
+    // somebody three metres ahead, for four seconds out of every ten
+    const me = sim.riders[0];
+    const ahead = { ...me, s: { ...me.s, x: me.s.x + Math.sin(me.s.yaw) * 3, z: me.s.z + Math.cos(me.s.yaw) * 3 } } as typeof me;
+    const others = i % 600 < 240 ? [me, ahead] : [me];
+    coaches.forEach((c, k) => {
+      c.done.draft = 0;
+      if (k) (c as unknown as { shown: Record<string, number> }).shown.draft = 0;
+      const on = c.step(1 / 60, sim.phase === 'race', me, others, w, false)?.includes('Slipstream') ?? false;
+      if (on && !was[k]) times[k]++;
+      was[k] = on;
+    });
+  }
+  expect(times[1]).toBeGreaterThan(2);
+  expect(times[0]).toBe(2);
+}, 30000);

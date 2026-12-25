@@ -127,10 +127,19 @@ nothing else. The chosen thing is always the one bright object: menu rows turn i
 Navigation moves take 110-190 ms. "Less motion" (`settings.reducedMotion`) puts class `calm` on `<html>` and stops all of it.
 It also keeps the lens clean, whatever "Drops on the lens" (`settings.graphics.drops`) says.
 
+## Two things at once
+
+Besides place, clock and speed (with the chain at its side) never more than two things show at the same moment. `View.makeRoom()` in
+`hud.ts` decides it once per frame, in this order: start, fall, balance, who put whom down; the newest line of the feed; the time at a
+gate; air, manual or slipstream (one of them); older lines; words about blows and pickups; a hint; a challenge. The time at a gate and a
+challenge wait, the others go without. `UiApi.busy(i)` tells the coach that a hint has to wait, so it does not count as shown. A new sign
+gets a line there; `node tests/ui/run.mjs "two at once"` throws everything at the instruments and counts.
+Challenges done stand on the results page (`.did`) as well, for those the race had no calm moment for.
+
 ## Good riding on the instruments
 
-`HudFrame.lee` shows the word "Slipstream" (on above 0.4, off below 0.2). `manual` shares its place with the air time: a rider is either
-in the air or on the rear wheel. `chain` and `chainLeft` are the multiplier on the left of the speed and the line under it that runs out;
+`HudFrame.lee` shows the word "Slipstream" (on above 0.4, off below 0.2, never in the air). `manual` shares its place with the air time:
+a rider is either in the air or on the rear wheel. The feed does not repeat the multiplier. `chain` and `chainLeft` are the multiplier on the left of the speed and the line under it that runs out;
 it appears with the second link. The `flow` event writes a line in the feed like a trick does. Rules and numbers: `shared/flow.ts`.
 
 ## HUD cost
@@ -139,7 +148,7 @@ Everything is built once. A frame only compares numbers and moves transforms tak
 slide behind a slot, so they cause no layout. Text changes only on events, place, points and weapon. The only string built per frame is
 the position of the bottle target while it is shown. `node tests/ui/run.mjs cost` measures it.
 
-"Instruments" and their size (`graphics.hud`, `graphics.hudSize`) are read by `Hud.settle()` once per frame, so they change behind the
+Options has a page "Instruments" (what to show, size, unit, frame counter). `graphics.hud` and `graphics.hudSize` are read by `Hud.settle()` once per frame, so they change behind the
 pause page. A larger size stops where the upper instruments would meet the lower ones.
 
 Best splits are kept per course in `localStorage` (`gf.splits.<track>`) and written after a new best time with one local player.
