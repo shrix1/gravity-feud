@@ -3,6 +3,16 @@ import { TRACKS } from '../../shared/tracks/index.ts';
 import { buildLines } from '../../shared/world.ts';
 import type { TrackInfo } from '../ui/api.ts';
 
+/** Gold is what the fastest rivals need on average, silver a good club rider, bronze anybody who stays on the bike. tools/casual.ts */
+const MEDALS: Record<string, [number, number, number]> = {
+  blackpine: [149, 160, 174],
+  rustback: [126.5, 139, 151],
+  highline: [114, 120.5, 131],
+  millrace: [108, 121, 132],
+  bonespur: [109, 120, 131],
+  whiteout: [108.5, 113.5, 124],
+};
+
 /** What the menus show about each course, worked out from the course itself. */
 export function trackInfos(best: Record<string, number>): TrackInfo[] {
   return TRACKS.map((def) => {
@@ -28,6 +38,6 @@ export function trackInfos(best: Record<string, number>): TrackInfo[] {
       if (f.k === 'arch' && f.label === 'finish') finish = segStart[i] + f.at;
     }));
     void resolveAt;
-    return { id: def.id, name: def.name, place: def.place, blurb: def.blurb, lengthM: Math.round(finish), dropM: Math.round(hi - lo), path, profile, bestTime: best[def.id], image: `${import.meta.env?.BASE_URL ?? '/'}ui/tracks/${def.id}.webp` };
+    return { id: def.id, name: def.name, place: def.place, blurb: def.blurb, lengthM: Math.round(finish), dropM: Math.round(hi - lo), path, profile, bestTime: best[def.id], medals: MEDALS[def.id], image: `${import.meta.env?.BASE_URL ?? '/'}ui/tracks/${def.id}.webp` };
   });
 }

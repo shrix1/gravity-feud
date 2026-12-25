@@ -1,6 +1,7 @@
 /** Title, main menu, race setup, split-screen joining, rider, credits. */
 import type { MenuPress } from '../input/input.ts';
 import type { Daylight, DeviceId, Difficulty, LocalPlayer, RaceConfig, RiderLook } from '../../shared/types.ts';
+import type { TrackInfo } from './api.ts';
 import { MAX_RIDERS, SUSPENSION, TYRES } from '../../shared/types.ts';
 import { button, choice, plate, sign, slam, slider, ties, toggle, type Item, type Make, type Row } from './core.ts';
 import { courseMap, coursePicture, courseProfile } from './course.ts';
@@ -8,7 +9,7 @@ import { bestTimes } from './board.ts';
 import { cupSetup } from './cup.ts';
 import type { Ctx, JoinSlot, SetupMode } from './ctx.ts';
 import { CREDITS, DIFFICULTY, DIFFICULTY_NOTE, KITS, PAINT, PARTS, type PaintKey } from './data.ts';
-import { clamp, clock, h, inkOn, listed, raw, thousands, wrap } from './dom.ts';
+import { MEDAL, medalFor, clamp, clock, h, inkOn, listed, raw, thousands, wrap } from './dom.ts';
 import { letterEntry } from './entry.ts';
 import { keyGlyph, menuGlyph } from './glyphs.ts';
 import { logoSvg } from './logo.ts';
@@ -133,6 +134,13 @@ export function lineup(c: Ctx, many: boolean): LocalPlayer[] | null {
 export const ghostRow = (c: Ctx): Row =>
   choice<'mine' | 'best' | 'off'>(c.s, 'ghost', 'Ride against', [['mine', 'My best'], ['best', 'Fastest online'], ['off', 'Nobody']], () => c.game.settings.ghost, (v) => ((c.game.settings.ghost = v), c.save()), { note: 'Shows a ghost on the course' });
 
+/** The three times to beat, with the ones already won filled in. */
+const medals = (t: TrackInfo) => {
+  if (!t.medals) return '';
+  const got = medalFor(t.medals, t.bestTime);
+  return h('div.medals', null, ...t.medals.map((s, i) => h(`span.m${i}${i >= got ? '.won' : ''}`, { title: `${MEDAL[i]} medal` }, h('i'), clock(s).replace(/\.\d+$/, ''))));
+};
+
 export const setup = (c: Ctx): Make => () => {
   const { s, game } = c;
   const p = game.profile;
@@ -160,6 +168,7 @@ export const setup = (c: Ctx): Make => () => {
         h('p.place', null, t.place),
         h('p.blurb', null, t.locked ? 'Locked. Finish the course before this one on the podium to open it.' : t.blurb),
         h('dl', null, h('div', null, h('dt', null, 'Length'), h('dd', null, thousands(t.lengthM), h('small', null, 'm'))), h('div', null, h('dt', null, 'Drop'), h('dd', null, thousands(t.dropM), h('small', null, 'm'))), h('div.best', null, h('dt', null, 'Your best'), h('dd', null, t.bestTime ? clock(t.bestTime) : 'None yet'))),
+        medals(t),
         h('div.prof', null, raw(courseProfile(t, 300, 60)), h('span', null, 'Start'), h('span', null, 'Finish')),
       ),
       many ? h('div.picks', null, ...game.tracks.map((q) => h('span' + (q.id === t.id ? '.at' : '') + (q.locked ? '.shut' : ''), { onclick: () => q.id !== t.id && show(q.id) }, q.name, q.locked ? h('small', null, 'Locked') : null))) : '',

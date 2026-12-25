@@ -426,6 +426,18 @@ nav .btn.on::after { right: .7rem; }
 .plate.time .num { font-size: 6rem; }
 .results .best { align-self: flex-start; display: flex; align-items: baseline; gap: 1rem; padding: .6rem 1.2rem; background: var(--ink); font-weight: 700; font-size: 1.4rem; }
 .results .best b { font: italic 900 2.2rem/1 'GF Display'; }
+.medals { display: flex; gap: 1.3rem; margin-top: .5rem; font: italic 900 1.5rem/1 'GF Display'; color: #8d897b; }
+.medals span { display: flex; align-items: center; gap: .45rem; }
+.medals i, .results .won i { flex: none; width: 1.5rem; height: 1.5rem; border-radius: 50%; border: .16rem solid var(--m); box-sizing: border-box; }
+.medals .won { color: var(--ink); }
+.medals .won i, .results .won i { background: radial-gradient(circle at 35% 30%, #fff9, #fff0 55%), var(--m); }
+.m0 { --m: #d9a520; }
+.m1 { --m: #9aa3ab; }
+.m2 { --m: #b0703a; }
+.results .won { align-self: flex-start; display: flex; align-items: center; gap: 1rem; margin-top: 1rem; padding: .7rem 1.5rem .7rem 1rem; color: var(--ink); background: var(--plate); rotate: -.8deg; animation: slam 180ms 420ms var(--snap) backwards; }
+.results .won i { width: 3.4rem; height: 3.4rem; border-width: .3rem; box-shadow: 0 .2rem .5rem #0005; }
+.results .won b { font: 800 2.4rem/1 'GF Stencil'; text-transform: uppercase; }
+.results .goal { align-self: flex-start; margin-top: .8rem; font-size: 1.3rem; font-weight: 700; color: var(--plate); opacity: .8; }
 .results .best.new { background: var(--acid); color: var(--ink); rotate: 1.2deg; animation: slam 180ms 260ms var(--snap) backwards; }
 .results .slip { position: absolute; left: 31rem; right: 4rem; top: 3.4rem; font-size: 1.3rem; animation: print 420ms steps(9) 80ms backwards; }
 .cap { display: flex; justify-content: space-between; align-items: baseline; border-bottom: .16rem dashed #8f8b7c; padding-bottom: .7rem; margin-bottom: .4rem; font-weight: 700; }

@@ -16,6 +16,8 @@ export interface TrackInfo {
   /** picture of the track, if there is one */
   image?: string;
   bestTime?: number;
+  /** seconds to beat for gold, silver and bronze */
+  medals?: [number, number, number];
   locked?: boolean;
 }
 
@@ -209,7 +211,7 @@ export interface UiApi {
   /** a short hint for a new rider, or null; {hop}, {steer}, {trick} and the like stand for this player's buttons */
   hint(viewport: number, text: string | null): void;
   pause(on: boolean, by?: DeviceId): void;
-  results(r: RaceResult[], cfg: RaceConfig, best: { time: number; isNew: boolean } | null): void;
+  results(r: RaceResult[], cfg: RaceConfig, best: { time: number; isNew: boolean; /** the best time here before this race */ before?: number } | null): void;
   /** network trouble, controller unplugged, ... */
   notice(text: string, kind?: 'info' | 'warn'): void;
   /** called every frame with menu presses while any menu is open; returns true when the UI is in charge of input */

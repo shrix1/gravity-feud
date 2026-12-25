@@ -51,3 +51,10 @@ export function inkOn(hex: string): string {
   const l = 0.2126 * f((n >> 16) & 255) + 0.7152 * f((n >> 8) & 255) + 0.0722 * f(n & 255);
   return l > 0.24 ? '#0f100e' : '#f1efe7';
 }
+
+export const MEDAL = ['Gold', 'Silver', 'Bronze'] as const;
+/** 0 gold, 1 silver, 2 bronze, 3 none */
+export const medalFor = (goals: readonly number[] | undefined, time: number | undefined) => {
+  const i = goals && time ? goals.findIndex((g) => time <= g) : -1;
+  return i < 0 ? 3 : i;
+};

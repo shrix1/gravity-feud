@@ -7,7 +7,7 @@ import { coursePicture, courseMap } from './course.ts';
 import { askLeave } from './cup.ts';
 import type { Ctx } from './ctx.ts';
 import { TIPS } from './data.ts';
-import { clock, h, inkOn, listed, ordinal, raw, thousands } from './dom.ts';
+import { MEDAL, medalFor, clock, h, inkOn, listed, ordinal, raw, thousands } from './dom.ts';
 import { logoSvg } from './logo.ts';
 import { options } from './options.ts';
 
@@ -140,7 +140,7 @@ const replay = (c: Ctx): Make => () => {
   };
 };
 
-export const results = (c: Ctx, r: RaceResult[], cfg: RaceConfig, best: { time: number; isNew: boolean } | null, cup: CupState | null, done: (what: 'again' | 'course' | 'menu' | 'room' | 'standings') => void): Make => () => {
+export const results = (c: Ctx, r: RaceResult[], cfg: RaceConfig, best: { time: number; isNew: boolean; before?: number } | null, cup: CupState | null, done: (what: 'again' | 'course' | 'menu' | 'room' | 'standings') => void): Make => () => {
   const { s, game } = c;
   const mph = game.settings.graphics.units === 'mph';
   const spd = (v: number) => `${Math.round(v * (mph ? 2.23694 : 3.6))}`;
@@ -167,6 +167,10 @@ export const results = (c: Ctx, r: RaceResult[], cfg: RaceConfig, best: { time: 
   const line = best
     ? h('div.best' + (best.isNew ? '.new' : ''), null, h('span', null, best.isNew ? 'New best time' : 'Best time here'), h('b', null, clock(best.time)))
     : null;
+  // a medal is announced once, on the day it is won; after that it hangs on the course page
+  const medal = best ? medalFor(track?.medals, best.time) : 3;
+  const won = best?.isNew && medal < medalFor(track?.medals, best.before) ? h(`div.won.m${medal}`, null, h('i'), h('b', null, `${MEDAL[medal]} medal`)) : null;
+  const next = medal > 0 && medal <= 3 && best && track?.medals ? h('div.goal', null, `${MEDAL[medal - 1]} at ${clock(track.medals[medal - 1]).replace(/\.\d+$/, '')}`) : null;
   const gap = (q: RaceResult) => (!q.time ? 'Not finished' : q.time === lead ? clock(q.time) : `+${(q.time - lead).toFixed(2)}`);
 
   const head = ['', 'Rider', 'Time', 'Points', 'Best trick', 'Knock-downs', 'Air', mph ? 'mph' : 'km/h'];
@@ -194,7 +198,7 @@ export const results = (c: Ctx, r: RaceResult[], cfg: RaceConfig, best: { time: 
   if (game.canWatch) items.splice(1, 0, button('watch', 'Replay', () => (game.sound('ok'), s.push(replay(c))), 'line'));
   return {
     name: 'results',
-    el: h('section.results' + (trial ? '.timed' : ''), null, h('div.left', null, sign(cup ? `Race ${cup.round} of ${cup.rounds}` : 'Finish'), boards, line), ...(trial ? [figures, public10!.el] : [table]), h('div.acts', null, ...items.map((i) => i.el))),
+    el: h('section.results' + (trial ? '.timed' : ''), null, h('div.left', null, sign(cup ? `Race ${cup.round} of ${cup.rounds}` : 'Finish'), boards, line, won, next), ...(trial ? [figures, public10!.el] : [table]), h('div.acts', null, ...items.map((i) => i.el))),
     items,
     back: () => items.at(-1)!.ok!({ device: 'kb1', mouse: false }),
     close: () => public10?.close(),

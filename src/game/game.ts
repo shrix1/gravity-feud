@@ -673,12 +673,12 @@ export class Game implements GameApi {
     const cfg = this.cfg;
     const me = this.race.humans()[0];
     const mine = list.find((r) => r.id === me);
-    let best: { time: number; isNew: boolean } | null = null;
+    let best: { time: number; isNew: boolean; before?: number } | null = null;
     if (mine && mine.time > 0 && cfg.mode !== 'free') {
       const old = this.saved.best[cfg.track];
       const isNew = !old || mine.time < old;
       if (isNew) this.saved.best[cfg.track] = mine.time;
-      best = { time: this.saved.best[cfg.track], isNew };
+      best = { time: this.saved.best[cfg.track], isNew, before: old };
       this.profile.races++;
       if (mine.place === 1 && list.length > 1) this.profile.wins++;
       const t = this.tracks.find((q) => q.id === cfg.track);
