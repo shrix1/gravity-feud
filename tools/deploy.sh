@@ -47,6 +47,21 @@ if ! CLOUDFLARE_ACCOUNT_ID=$ACCOUNT careful $W deploy -c server/wrangler.jsonc -
   exit 1
 fi
 
+# The owner's key for the list of best times (tools/board.mjs): made once, never shown, and only kept here when the Worker has it.
+# It goes in by standard input, so that it is in no list of processes. The Worker exists by now, so nothing else can be created by this.
+KEY=server/.admin-key
+if [ ! -s "$KEY" ]; then
+  rm -f "$KEY.new"
+  if (umask 077 && openssl rand -hex 32 > "$KEY.new") && [ "$(wc -c < "$KEY.new")" -ge 64 ] &&
+    CLOUDFLARE_ACCOUNT_ID=$ACCOUNT $W secret put ADMIN_KEY -c server/wrangler.jsonc < "$KEY.new" > /dev/null; then
+    mv "$KEY.new" "$KEY"
+    echo "New key for the list of best times: $KEY (tools/board.mjs uses it; keep it to yourself)"
+  else
+    rm -f "$KEY.new"
+    echo "The key for the list of best times could not be handed over. The game is online all the same; start me again to try once more."
+  fi
+fi
+
 echo "Waiting for the new version to answer ..."
 for _ in $(seq 1 60); do
   if curl -fsS --max-time 5 "https://$HOST/api/health" 2>/dev/null | grep -q "\"build\":\"$MARK\""; then

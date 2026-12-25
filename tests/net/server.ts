@@ -20,7 +20,7 @@ export interface TestServer {
 }
 
 /** `first`: every test file starts looking at its own port, because they run at the same time */
-export async function startServer(first: number, timing: Record<string, number> = {}): Promise<TestServer> {
+export async function startServer(first: number, timing: Record<string, number> = {}, vars: Record<string, string> = {}): Promise<TestServer> {
   const conf = JSON.parse(readFileSync(dir + 'wrangler.jsonc', 'utf8').replace(/^\s*\/\/.*$/gm, ''));
   const out = await build({ entryPoints: [dir + conf.main], bundle: true, format: 'esm', target: 'es2024', external: ['cloudflare:workers'], write: false, logLevel: 'silent' });
   let port = first;
@@ -32,7 +32,7 @@ export async function startServer(first: number, timing: Record<string, number> 
     durableObjects: Object.fromEntries(
       conf.durable_objects.bindings.map((b: { name: string; class_name: string }) => [b.name, { className: b.class_name, useSQLite: conf.migrations[0].new_sqlite_classes.includes(b.class_name) }]),
     ),
-    bindings: { ...conf.vars, TIMING: JSON.stringify(timing) },
+    bindings: { ...conf.vars, TIMING: JSON.stringify(timing), ...vars },
     serviceBindings: { ASSETS: () => new Response('<!doctype html>game', { headers: { 'Content-Type': 'text/html' } }) as never },
     host: '127.0.0.1',
     port,

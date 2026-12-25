@@ -1,6 +1,6 @@
 /** Entry point: the API. Everything that is not /api/* is a static file and never gets here. */
-import { cleanCode, isTrackId, makeCode, PROTOCOL } from '../shared/protocol.ts';
-import { callerOf, hintFor, json, Limiter, originOk, type Env } from './env.ts';
+import { cleanCode, cleanName, cleanText, isTrackId, makeCode, PROTOCOL } from '../shared/protocol.ts';
+import { callerOf, hintFor, isOwner, json, Limiter, originOk, type Env } from './env.ts';
 
 export { Board } from './board.ts';
 export { Lobby } from './lobby.ts';
@@ -71,6 +71,21 @@ async function api(request: Request, env: Env): Promise<Response> {
       if (!b) return json({ error: 'Bad request' }, 400);
       const r = await board.submit(arg, b, who);
       return 'error' in r ? json({ error: r.error }, r.status) : json(r);
+    }
+    // the owner tidies up. Without a key on the server (or with a careless one) this does not exist
+    const key = env.ADMIN_KEY?.trim() ?? '';
+    if ((request.method === 'DELETE' || request.method === 'PATCH') && key.length >= 32) {
+      if (!limit.ok('owner' + who, 60)) return slow();
+      if (!(await isOwner(request, key))) return json({ error: 'Wrong key' }, 401);
+      const { at, time, name } = (await body(request, 1024)) ?? {};
+      if (typeof at !== 'number' || typeof time !== 'number') return json({ error: 'Bad request' }, 400);
+      let done;
+      if (request.method === 'DELETE') done = await board.remove(arg, at, time);
+      else {
+        if (!cleanText(name, 16)) return json({ error: 'Bad name' }, 400);
+        done = await board.rename(arg, at, time, cleanName(name));
+      }
+      return done ? json(done) : json({ error: 'No such entry' }, 404);
     }
   }
 

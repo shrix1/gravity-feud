@@ -505,7 +505,7 @@ export class Game implements GameApi {
       const had = z ? await loadGhost(cfg.track).catch(() => null) : null;
       if (z && (isNew || !had || time < had.time)) await saveGhost(z, cfg.track);
       if (!this.settings.shareTimes) return;
-      const b: BoardSubmit = { player: this.saved.id, name: run.name, time: Math.round(time * 1000), difficulty: cfg.difficulty, mode: 'trial', floor: Math.round((world.finishS / 38) * 1000), ghost: z ? toBase64(z) : undefined };
+      const b: BoardSubmit = { player: this.saved.id, name: run.name, number: run.look.number, time: Math.round(time * 1000), difficulty: cfg.difficulty, mode: 'trial', floor: Math.round((world.finishS / 38) * 1000), ghost: z ? toBase64(z) : undefined };
       await fetch(`/api/board/${cfg.track}-${markOf(cfg.track)}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b), signal: AbortSignal.timeout(8000) });
     })().catch(() => {});
   }

@@ -14,6 +14,8 @@ export interface Env {
   BUILD?: string;
   /** JSON overriding single entries of TIMING; only the tests set it */
   TIMING?: string;
+  /** secret of the owner, for taking entries off the list of best times (tools/board.mjs); without it nobody can */
+  ADMIN_KEY?: string;
 }
 
 /** milliseconds */
@@ -59,6 +61,13 @@ export function originOk(request: Request, env: Env): boolean {
     return false;
   }
   return host === own || isLocal(host) || (env.HOSTS ?? '').split(',').some((h) => h.trim() === host && host !== '');
+}
+
+/** "Authorization: Bearer <key>". Both sides are hashed first: equally long, and the comparison takes as long for a near miss as for nonsense. */
+export async function isOwner(request: Request, key: string): Promise<boolean> {
+  const hash = (s: string) => crypto.subtle.digest('SHA-256', new TextEncoder().encode(s));
+  const [sent, right] = await Promise.all([hash(request.headers.get('Authorization') ?? ''), hash(`Bearer ${key}`)]);
+  return crypto.subtle.timingSafeEqual(sent, right);
 }
 
 /** Where a new room should live: near whoever opens it. */

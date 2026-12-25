@@ -618,6 +618,8 @@ export interface BoardSubmit {
   /** random secret kept in this browser, 16-64 characters of [A-Za-z0-9_-]; one entry per player and track */
   player: string;
   name: string;
+  /** on the plate; stands in for a name that cannot be shown */
+  number?: number;
   time: number;
   difficulty: Difficulty;
   mode: 'race' | 'trial';
