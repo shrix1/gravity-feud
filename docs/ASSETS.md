@@ -57,3 +57,20 @@
 | Source | Where | Licence |
 |---|---|---|
 | bark_brown_02, pine_bark | polyhaven.com | CC0 1.0 |
+
+## Skies
+
+| Source | Where | Licence | Used for |
+|---|---|---|---|
+| table_mountain_2_puresky | https://polyhaven.com/a/table_mountain_2_puresky | CC0 1.0 | forest and high alps, evening |
+| qwantani_sunset_puresky | https://polyhaven.com/a/qwantani_sunset_puresky | CC0 1.0 | desert, evening |
+| kloofendal_48d_partly_cloudy_puresky | https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky | CC0 1.0 | forest, midday |
+| kloofendal_43d_clear_puresky | https://polyhaven.com/a/kloofendal_43d_clear_puresky | CC0 1.0 | desert, midday |
+| rustig_koppie_puresky | https://polyhaven.com/a/rustig_koppie_puresky | CC0 1.0 | high alps, midday |
+| overcast_soil_puresky | https://polyhaven.com/a/overcast_soil_puresky | CC0 1.0 | rain |
+| kloofendal_misty_morning_puresky | https://polyhaven.com/a/kloofendal_misty_morning_puresky | CC0 1.0 | sandstorm |
+| mud_road_puresky | https://polyhaven.com/a/mud_road_puresky | CC0 1.0 | snowstorm |
+
+## Storm sounds
+
+Rain and thunder are computed from noise by `tools/audio/build_storm.py`; nothing recorded. All other sounds: `docs/AUDIO.md`.
