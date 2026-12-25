@@ -127,8 +127,8 @@ is accepted. A time cannot be verified beyond that: whoever writes their own cli
 ## Free plan
 
 100,000 requests a day (incoming WebSocket messages count 1/20), 13,000 GB-s (128 MB while a room is awake), 100,000 rows written.
-Measured by `tests/net/race.test.ts`: 13.1 messages/s and 0.9 kB/s up, 7 kB/s down per racer. A 145 s race with eight people is about 800
-requests, so about **125 full races a day**; duration would allow about 630. Requests run out first; past the limit rooms stop until 00:00 UTC.
+Measured by `tests/net/race.test.ts`: 13.2 messages/s and 0.9 kB/s up, 7 kB/s down per racer. A 145 s race with eight people is about 810
+requests, so about **120 full races a day**; duration would allow about 630. Requests run out first; past the limit rooms stop until 00:00 UTC.
 
 ## Run locally
 

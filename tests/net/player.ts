@@ -176,3 +176,27 @@ export class Raw {
 }
 export const newRoom = async (base: string, isPublic = false): Promise<string> =>
   ((await (await fetch(`${base}/api/rooms`, { method: 'POST', body: JSON.stringify({ public: isPublic }) })).json()) as { code: string }).code;
+
+export const bag = (): Storage => {
+  const m = new Map<string, string>();
+  return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k) } as Storage;
+};
+
+/** a race that is on, with bots; the players are added to `all` */
+export async function racing(base: string, all: Player[], names: string[], bots: number, length = 5000, setup = (_: Player) => {}): Promise<Player[]> {
+  const list = names.map((n) => new Player(base, n, bag()));
+  all.push(...list);
+  const { code } = await list[0].net.create({ public: false });
+  for (const p of list.slice(1)) await p.net.join(code);
+  list[0].net.configure({ bots });
+  for (const p of list) {
+    p.length = length;
+    setup(p);
+  }
+  list[0].net.start();
+  await until('racing', () => list.every((p) => p.net.phase === 'racing'), 6000);
+  await wait(500);
+  return list;
+}
+export const slotOf = (p: Player) => p.start!.slot;
+export const botsOf = (p: Player) => p.start!.slots.filter((s) => !s.human).map((s) => s.slot);

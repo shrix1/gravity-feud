@@ -80,7 +80,8 @@ def garment(name):
         m = smoothstep(-0.015, 0.075, body[:, 2]) * smoothstep(1.24, 1.10, body[:, 1])
         m = L.smooth_fast(np.maximum(m, 0), e, n, 25, 0.5)
         cut = pat.copy()                                  # and shorter, level with where the draped hem sits at the sides
-        cut[:, 1] = np.where(pat[:, 1] < 1.06, 1.06 - (1.06 - pat[:, 1]) * 0.42, pat[:, 1])
+        sq = 0.40 - 0.28 * smoothstep(0.05, 0.13, np.abs(body[:, 0]))
+        cut[:, 1] = np.where(pat[:, 1] < 1.065, 1.065 - (1.065 - pat[:, 1]) * sq, pat[:, 1])
         rest = rest * (1 - m[:, None]) + cut * m[:, None]
     else:
         # same for the deep fold in the groin

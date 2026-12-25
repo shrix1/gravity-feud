@@ -193,8 +193,8 @@
   ],
   "family": "pine",
   "file": "trees/treeC_1.glb",
-  "height": 19.726,
-  "radius": 3.745,
+  "height": 19.724,
+  "radius": 3.746,
   "lods": [
    3216,
    762,
@@ -239,8 +239,8 @@
   ],
   "family": "pine",
   "file": "trees/treeC_2.glb",
-  "height": 17.726,
-  "radius": 3.415,
+  "height": 17.724,
+  "radius": 3.416,
   "lods": [
    2840,
    702,
@@ -556,7 +556,7 @@
   "family": "fir",
   "file": "plants/sapling_1.glb",
   "height": 2.733,
-  "radius": 0.945,
+  "radius": 0.937,
   "lods": [
    1010,
    324,
@@ -590,7 +590,7 @@
   "family": "fir",
   "file": "plants/sapling_2.glb",
   "height": 1.721,
-  "radius": 0.723,
+  "radius": 0.716,
   "lods": [
    986,
    324,

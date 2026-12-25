@@ -42,7 +42,8 @@ export function impostorMaterial( T, w, h, translucency, views = 8, alphaTest = 
 	const cell = k => vec2( k.mod( views ).add( uv().x.clamp( .004, .996 ) ).div( views ), uv().y );
 	// one sharp view per pixel, dithered between neighbours: keeps the outline crisp
 	const ign = fract( fract( screenCoordinate.x.mul( .06711056 ).add( screenCoordinate.y.mul( .00583715 ) ) ).mul( 52.9829189 ) ), k = f.greaterThan( ign.mul( .24 ).add( .38 ) ).select( k0.add( 1 ), k0 ), t = texture( T.color, cell( k ) ), n = texture( T.normal, cell( k ) );
-	m.colorNode = vec4( seenFromBehind( t.rgb ), t.a ); m.alphaTest = alphaTest; m.aoNode = n.a; m.specularIntensityNode = smoothstep( - .1, .6, positionViewDirection.dot( sunView ) ).mul( .4 );
+	m.colorNode = vec4( seenFromBehind( t.rgb ).mul( n.a.mul( .5 ).add( .5 ) ), t.a ); m.alphaTest = alphaTest;   // no self-shadowing on a card: occlusion stands in for it
+	m.aoNode = n.a; m.specularIntensityNode = smoothstep( - .1, .6, positionViewDirection.dot( sunView ) ).mul( .4 );
 	const R = varying( vec3( right.x, 0, right.y ) ), F = varying( vec3( to.x, 0, to.y ) ), nv = n.xyz.mul( 2 ).sub( 1 );
 	const nw = R.mul( nv.x ).add( vec3( 0, 1, 0 ).mul( nv.y ) ).add( F.mul( nv.z ) ); m.normalNode = cameraViewMatrix.mul( vec4( nw, 0 ) ).xyz.normalize();
 	m.thicknessColorNode = glow( t.rgb, translucency ).mul( n.a ); m.thicknessDistortionNode = float( .35 ); m.thicknessAmbientNode = float( .10 ); m.thicknessAttenuationNode = float( .24 ); m.thicknessPowerNode = float( 3 ); m.thicknessScaleNode = float( 1.7 );

@@ -2,7 +2,8 @@
 //   bake raster in.bin out.bin         in : int32 n res; float uv[n][3][2]
 //                                      out: int32 tri[res*res] (-1 empty); float bary[res*res][2]; uint8 inside[res*res]
 //   bake ray in.bin out.bin            in : int32 nv nt nq; float v[nv][3], n[nv][3]; int32 t[nt][3]; float p[nq][3], d[nq][3], maxd
-//                                      out: float dist[nq] (1e9 = miss, signed along d); float n[nq][3]
+//                                      out: float dist[nq] (1e9 = miss, signed along d); float n[nq][3]; int32 tri[nq]
+//   bake edt in.bin out.bin            in : int32 res; uint8 inside[res*res]   out: float distance to the nearest outside texel
 //   bake ao in.bin out.bin             in : int32 nv nt nq rays; float v; int32 t; float p[nq][3], n[nq][3], maxd
 //                                      out: float ao[nq]
 #include <math.h>
@@ -18,7 +19,7 @@ static inline float dot(V a, V b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
 static inline V cross(V a, V b) { V r = {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x}; return r; }
 static inline V norm(V a) { float l = sqrtf(dot(a, a)); return l > 1e-12f ? mul(a, 1 / l) : a; }
 typedef struct { float lo[3], hi[3]; int l, first, n; } Node;
-static int nv, nt, nq, nn = 0, rays = 32; static V *P, *Nn, *Q, *D; static int *T, *ord; static float *C, maxd, *od; static V *on; static Node *N;
+static int nv, nt, nq, nn = 0, rays = 32; static V *P, *Nn, *Q, *D; static int *T, *ord; static float *C, maxd, *od; static int *oi; static V *on; static Node *N;
 static void rd(void *p, size_t s, FILE *f) { if (fread(p, 1, s, f) != s) { fprintf(stderr, "short read\n"); exit(2); } }
 static void nth(int *a, int n, int k, int ax) {
   int lo = 0, hi = n - 1;
@@ -61,7 +62,7 @@ static void *work(void *arg) {
       if (a >= 0) na = norm(add(add(mul(Nn[T[3 * a]], 1 - u1 - v1), mul(Nn[T[3 * a + 1]], u1)), mul(Nn[T[3 * a + 2]], v1)));
       if (b >= 0) nb = norm(add(add(mul(Nn[T[3 * b]], 1 - u2 - v2), mul(Nn[T[3 * b + 1]], u2)), mul(Nn[T[3 * b + 2]], v2)));
       float ca = a >= 0 ? t1 + (dot(na, d) < 0.05f ? 10 : 0) : 1e9, cb = b >= 0 ? t2 + (dot(nb, d) < 0.05f ? 10 : 0) : 1e9;
-      if (ca >= 10 && cb >= 10) { od[i] = 1e9; on[i] = d; } else if (ca < cb) { od[i] = t1; on[i] = na; } else { od[i] = -t2; on[i] = nb; }
+      if (ca >= 10 && cb >= 10) { od[i] = 1e9; on[i] = d; oi[i] = -1; } else if (ca < cb) { od[i] = t1; on[i] = na; oi[i] = a; } else { od[i] = -t2; on[i] = nb; oi[i] = b; }
     } else {
       V n = norm(D[i]); V t = fabsf(n.y) < 0.9f ? (V){0, 1, 0} : (V){1, 0, 0}; V a = norm(cross(t, n)), b = cross(n, a); V o = add(Q[i], mul(n, 6e-4f)); float s = 0;
       unsigned h = (unsigned)i * 2654435761u; float r0 = (h & 0xffff) / 65536.f, r1 = (h >> 16) / 65536.f;
@@ -86,15 +87,28 @@ static void raster(FILE *f, FILE *o) {
       if (bd < M * M && bd < ds[q]) { ds[q] = bd; tri[q] = t; ba[2 * q] = c1; ba[2 * q + 1] = c2; } } }
   fwrite(tri, 4, (size_t)R * R, o); fwrite(ba, 8, (size_t)R * R, o); fwrite(in, 1, (size_t)R * R, o);
 }
+static void edt1(float *f, int n, float *d, int *v, float *z) {
+  int k = 0; v[0] = 0; z[0] = -1e20f; z[1] = 1e20f;
+  for (int q = 1; q < n; q++) { float s; do { int p = v[k]; s = ((f[q] + (float)q * q) - (f[p] + (float)p * p)) / (2.f * q - 2.f * p); } while (s <= z[k] && --k >= 0); k++; v[k] = q; z[k] = s; z[k + 1] = 1e20f; }
+  k = 0; for (int q = 0; q < n; q++) { while (z[k + 1] < q) k++; d[q] = (float)(q - v[k]) * (q - v[k]) + f[v[k]]; }
+}
+static void edt(FILE *f, FILE *o) {
+  int R; rd(&R, 4, f); unsigned char *m = malloc((size_t)R * R); rd(m, (size_t)R * R, f); float *g = malloc((size_t)R * R * 4), *a = malloc(R * 4), *d = malloc(R * 4), *z = malloc((R + 1) * 4); int *v = malloc(R * 4);
+  for (size_t i = 0; i < (size_t)R * R; i++) g[i] = m[i] ? 1e9f : 0;
+  for (int x = 0; x < R; x++) { for (int y = 0; y < R; y++) a[y] = g[(size_t)y * R + x]; edt1(a, R, d, v, z); for (int y = 0; y < R; y++) g[(size_t)y * R + x] = d[y]; }
+  for (int y = 0; y < R; y++) { edt1(g + (size_t)y * R, R, d, v, z); for (int x = 0; x < R; x++) g[(size_t)y * R + x] = sqrtf(d[x]); }
+  fwrite(g, 4, (size_t)R * R, o);
+}
 int main(int c, char **a) {
   FILE *f = fopen(a[2], "rb"), *o = fopen(a[3], "wb");
   if (!strcmp(a[1], "raster")) { raster(f, o); fclose(o); return 0; }
+  if (!strcmp(a[1], "edt")) { edt(f, o); fclose(o); return 0; }
   mode = !strcmp(a[1], "ao"); int h[4]; rd(h, mode ? 16 : 12, f); nv = h[0]; nt = h[1]; nq = h[2]; if (mode) rays = h[3];
   P = malloc((size_t)nv * 12); rd(P, (size_t)nv * 12, f); if (!mode) { Nn = malloc((size_t)nv * 12); rd(Nn, (size_t)nv * 12, f); }
   T = malloc((size_t)nt * 12); rd(T, (size_t)nt * 12, f); Q = malloc((size_t)nq * 12); D = malloc((size_t)nq * 12); rd(Q, (size_t)nq * 12, f); rd(D, (size_t)nq * 12, f); rd(&maxd, 4, f);
   C = malloc((size_t)nt * 12); ord = malloc((size_t)nt * 4); N = malloc(sizeof(Node) * (size_t)(2 * nt + 2));
   for (int t = 0; t < nt; t++) { ord[t] = t; V m = add(add(P[T[3 * t]], P[T[3 * t + 1]]), P[T[3 * t + 2]]); C[3 * t] = m.x; C[3 * t + 1] = m.y; C[3 * t + 2] = m.z; }
-  nn = 1; build(0, 0, nt); od = malloc((size_t)nq * 4); on = mode ? 0 : malloc((size_t)nq * 12);
+  nn = 1; build(0, 0, nt); od = malloc((size_t)nq * 4); on = mode ? 0 : malloc((size_t)nq * 12); oi = malloc((size_t)nq * 4);
   pthread_t th[4]; for (size_t i = 0; i < 4; i++) pthread_create(&th[i], 0, work, (void *)i); for (int i = 0; i < 4; i++) pthread_join(th[i], 0);
-  fwrite(od, 4, nq, o); if (!mode) fwrite(on, 12, nq, o); fclose(o); return 0;
+  fwrite(od, 4, nq, o); if (!mode) { fwrite(on, 12, nq, o); fwrite(oi, 4, nq, o); } fclose(o); return 0;
 }

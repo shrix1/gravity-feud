@@ -103,6 +103,7 @@ export class Game implements GameApi {
     this.pickLevel();
     this.addView();
     for (const ev of ['pointerdown', 'keydown', 'touchend']) window.addEventListener(ev, () => void this.audio.unlock(), { passive: true });
+    this.audio.setScreenSides?.([0, 0]);
     void this.audio.preload(`${this.base}assets/audio/`).catch(() => {});
     this.applyAudio();
     addEventListener('resize', () => this.resize());
@@ -115,6 +116,8 @@ export class Game implements GameApi {
     this.ui.loading(1, 'Ready');
     this.phase = 'menu';
     this.last = performance.now();
+    this.ui.title();
+    this.audio.music('menu');
     this.gfx.renderer.setAnimationLoop((t: number) => this.frame(t));
   }
 
@@ -615,6 +618,7 @@ export class Game implements GameApi {
       else r.television(this.views[0], this.time, dt, () => attract(this.views[0].camera, st.ground, this.time));
     }
     const g = this.settings.graphics;
+    let began = false;
     views.forEach((v, k) => {
       const id = r.humans()[k] ?? 0;
       const s = r.shown[id];
@@ -625,15 +629,13 @@ export class Game implements GameApi {
       void c;
       st.aim(v.camera);
       if (k === 0 && this.timer && !this.timing) {
-        this.timing = true;
+        this.timing = began = true;
         this.timer.begin();
       }
       v.render();
     });
-    if (this.timing && this.timer) {
-      const t = this.timer;
-      this.timing = true;
-      t.end()
+    if (began) {
+      this.timer!.end()
         .then((q) => {
           if (q) this.gpuMs = this.gpuMs * 0.9 + q.delta * 0.1;
         })

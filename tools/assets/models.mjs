@@ -81,14 +81,21 @@ export const ASSETS = {
     rock('canyon_cliff_b', 'cliff', C, 'namaqualand_cliff_02', { scale: 0.85, lods: [7000, 1400, 260], reproject: [1, 2] }),
     rock('canyon_med_a', 'rockM', C, 'namaqualand_boulder_03', { scale: 0.45, rot: ['y', 140] }),
     rock('canyon_med_b', 'rockM', C, 'namaqualand_boulder_04', { scale: 0.5, rot: ['y', 200] }),
-    rock('canyon_med_c', 'rockM', C, 'namaqualand_boulder_02', { scale: 0.55, reproject: [1, 2] }),
+    rock('canyon_med_c', 'rockM', C, 'namaqualand_boulder_03', { scale: 0.36, rot: ['x', 90] }),
     rock('canyon_med_d', 'rockM', C, 'namaqualand_boulder_04', { scale: 0.34, rot: ['x', 90] }),
     rock('canyon_small_a', 'rockS', C, 'namaqualand_rocks_01', { pick: /_a$/, scale: 1.8, set: 'namaqualand_rocks', size: 512 }),
     rock('canyon_small_b', 'rockS', C, 'namaqualand_rocks_01', { pick: /_b$/, scale: 2.0, set: 'namaqualand_rocks', size: 512 }),
     rock('canyon_small_c', 'rockS', C, 'namaqualand_rocks_01', { pick: /_c$/, scale: 2.1, set: 'namaqualand_rocks', size: 512 }),
     rock('canyon_small_d', 'rockS', C, 'namaqualand_rocks_01', { pick: /_d$/, scale: 1.9, set: 'namaqualand_rocks', size: 512 }),
   ],
-  highline: [],
+  // also highline (listed under evergreen): cliff_face_a, cliff_face_b, stone_med_a..c, stone_small_a..d
+  highline: [
+    rock('highline_boulder_a', 'rockL', H, 'namaqualand_boulder_05', { scale: 2.5, reproject: [2] }),
+    rock('highline_boulder_b', 'rockL', H, 'rock_moss_set_02', { pick: m2('13'), scale: 1.7 }),
+    rock('highline_boulder_c', 'rockL', H, 'rock_moss_set_02', { pick: m2('11'), scale: 1.55 }),
+    rock('highline_crag', 'cliff', H, 'mountainside', { scale: 1.0, lods: [7000, 1400, 260], reproject: [1, 2] }),
+    rock('highline_med_d', 'rockM', H, 'namaqualand_boulder_05', { scale: 0.9, rot: ['y', 150], reproject: [2] }),
+  ],
 };
 
 // ---------------------------------------------------------------- download
