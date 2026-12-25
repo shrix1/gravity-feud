@@ -80,9 +80,12 @@ export class Tracks {
     const s = vS.abs();
     const shoulder = T.step(0.5, s);
     const knob = T.smoothstep(0.28, 0.42, vD.mul(15).add(shoulder.mul(0.5)).fract().sub(0.5).abs().oneMinus().sub(0.35));
-    const edge = falloff(0.78, 1, s);
-    m.colorNode = rgb(snow ? 0x33414f : 0x0d0805);
-    m.opacityNode = vK.mul(edge).mul(knob.mul(0.5).add(0.5)).mul(snow ? 0.5 : 0.46);
+    // soft at the edges, and never equally deep for long: a print, not a cable
+    const edge = falloff(0.3, 1, s);
+    const ground = T.positionWorld.xz;
+    const depth = T.smoothstep(-0.55, 0.45, T.mx_noise_float(ground.mul(1.3))).mul(T.mx_noise_float(ground.mul(0.31)).mul(0.5).add(0.75).clamp(0.3, 1));
+    m.colorNode = rgb(snow ? 0x3d4a5a : 0x0d0805);
+    m.opacityNode = vK.mul(edge).mul(knob.mul(0.5).add(0.5)).mul(depth).mul(snow ? 0.42 : 0.48);
     this.mesh = new THREE.Mesh(geo, m);
     this.mesh.name = 'tracks';
     this.mesh.frustumCulled = false;
@@ -104,7 +107,7 @@ export class Tracks {
       const i = this.next++ % MAX;
       this.from.setXYZW(i, o.x, o.y, o.z, o.d);
       this.to.setXYZW(i, x, y, z, 0);
-      this.how.setXYZW(i, Math.min(1.25, deep * (1 + slip * 0.6)), this.time, 0.075 + 0.09 * Math.min(1, slip), 0);
+      this.how.setXYZW(i, Math.min(1.25, deep * (1 + slip * 0.6)), this.time, 0.105 + 0.1 * Math.min(1, slip), 0);
       for (const t of [this.from, this.to, this.how]) {
         t.addUpdateRange(i * 4, 4);
         t.needsUpdate = true;

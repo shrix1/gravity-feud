@@ -91,6 +91,9 @@ export class Particles {
   /** 0 dry … 1 soaked: dust turns into spray */
   wet = 0;
 
+  private readonly sun: THREE.Vector3;
+  /** brightness of a shadow; under a covered sky there is none */
+  private readonly dark: number;
   /** what the ground of this mountain is mostly made of */
   private readonly home: Surf;
 
@@ -98,6 +101,8 @@ export class Particles {
     this.g = g;
     this.home = biome === 'canyon' ? Surf.SAND : biome === 'highline' ? Surf.GRAVEL : Surf.DIRT;
     this.canopy = canopy;
+    this.sun = sky.sunDir.clone();
+    this.dark = sky.look.sunPower > 2.6 ? 0.3 : 1;
     this.colours = (DUST_COLOUR[biome] ?? DUST_COLOUR.evergreen).map((c) => new THREE.Color(c));
 
     const born = T.attribute('born', 'vec4');
@@ -192,13 +197,30 @@ export class Particles {
     this.group.add(this.hard.mesh, this.soft.mesh, motes);
   }
 
-  private shade(x: number, z: number) {
-    return 1 - 0.62 * this.canopy(x, z);
+  /** Fresh snow on everything (0…1): what flies up behind the wheels is mostly snow, with some of the earth below. */
+  snow(k: number) {
+    // under a covered sky it has the blue of everything that is lit from above only
+    const w = new THREE.Color(0xd9e5fb);
+    this.colours.forEach((c, i) => i !== Surf.WATER && i !== Surf.WOOD && c.lerp(w, i === Surf.SNOW ? 1 : k));
+  }
+
+  /** how much light there is: less under trees, and in the shadow of the land itself */
+  private shade(x: number, z: number, y = -1e9) {
+    let s = 1 - 0.62 * this.canopy(x, z);
+    if (y > -1e8 && this.dark < 1) {
+      const d = this.sun;
+      for (let t = 1.7; t < 100; t *= 1.6)
+        if (this.g.w.hf.h(x + d.x * t, z + d.z * t) > y + d.y * t + 0.15) {
+          s *= this.dark;
+          break;
+        }
+    }
+    return s;
   }
 
   puff(x: number, y: number, z: number, vx: number, vy: number, vz: number, size: number, life: number, surf: number, alpha: number) {
     const c = this.colours[surf];
-    const s = this.shade(x, z) * 1.3;
+    const s = this.shade(x, z, y) * 1.3;
     this.soft.add(x, y, z, this.time, vx, vy, vz, life, size * 0.35, size, -0.28, 2.6, c.r * s, c.g * s, c.b * s, alpha);
   }
   spray(x: number, y: number, z: number, vx: number, vy: number, vz: number, size: number, life: number) {

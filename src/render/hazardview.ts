@@ -16,8 +16,12 @@ export class HazardView {
   private readonly w: World;
   private readonly gusts: { mesh: THREE.Mesh; i: number; u: N }[] = [];
 
-  static async build(w: World, models: Models): Promise<HazardView> {
+  /** how bright things without shading are at this time of day */
+  private light = 1;
+
+  static async build(w: World, models: Models, light = 1): Promise<HazardView> {
     const v = new HazardView(w);
+    v.light = light;
     const biome = w.def.biome;
     const pick = biome === 'canyon' ? ['canyon_med_b', 'canyon_med_a', 'canyon_med_d'] : biome === 'highline' ? ['stone_med_a', 'stone_med_b'] : ['stone_med_a', 'stone_med_b', 'stone_med_c'];
     const [stones, crateA, crateB, barrelW, barrelS, tyre] = await Promise.all([Promise.all(pick.map((i) => models.item(i))), models.item('crate_a'), models.item('crate_b'), models.item('barrel_wood'), models.item('barrel_steel'), models.item('old_tyre')]);
@@ -104,7 +108,7 @@ export class HazardView {
   private wind(i: number) {
     const h = this.w.hazards[i];
     const L = this.w.lines[0];
-    const n = 260;
+    const n = 520;
     const seeds = new Float32Array(n * 4);
     const pos = new Float32Array(n * 3);
     for (let k = 0; k < n; k++) {
@@ -113,7 +117,8 @@ export class HazardView {
       const d = (Math.random() - 0.5) * 26;
       const x = L.x[j] + Math.cos(L.yaw[j]) * d;
       const z = L.z[j] - Math.sin(L.yaw[j]) * d;
-      pos.set([x, L.h[j] + 0.15 + Math.random() ** 2 * 3.4, z], k * 3);
+      // most of it creeps over the ground, a little flies head-high
+      pos.set([x, L.h[j] + 0.1 + Math.random() ** 3 * 3.2, z], k * 3);
       seeds.set([Math.random(), Math.random(), Math.random(), Math.random()], k * 4);
     }
     const g = new THREE.InstancedBufferGeometry();
@@ -130,25 +135,81 @@ export class HazardView {
     const sd = T.attribute('seed', 'vec4');
     const dir = Math.sign(h.a);
     const w = new THREE.Vector3(Math.cos(h.yaw) * dir, 0, -Math.sin(h.yaw) * dir);
+    const vShow = T.varyingProperty('float', 'gustShow');
+    const vSeed = T.varyingProperty('float', 'gustSeed');
     m.positionNode = T.Fn((b: N) => {
-      const k = u.y.mul(sd.x.mul(0.5).add(0.9)).add(sd.y).fract();
-      const move = T.vec3(w.x, 0, w.z).mul(k.sub(0.5).mul(30)).add(T.vec3(0, T.sin(k.mul(9).add(sd.z.mul(6))).mul(0.35), 0));
+      const pace = sd.x.mul(0.5).add(0.9).toVar();
+      const k = u.y.mul(pace).add(sd.y).fract().toVar();
+      const move = T.vec3(w.x, 0, w.z).mul(k.sub(0.5).mul(30)).add(T.vec3(0, T.sin(k.mul(9).add(sd.z.mul(6))).mul(0.22), 0));
       const c = at.add(move).toVar();
-      const to = T.cameraPosition.sub(c).normalize();
-      const along = T.vec3(w.x, 0.04, w.z);
-      const up = along.cross(to).normalize();
-      const out = c.add(along.mul(T.positionGeometry.x.mul(sd.w.mul(1.6).add(0.9)))).add(up.mul(T.positionGeometry.y.mul(0.05))).toVar();
-      if (b.needsPreviousData?.()) T.positionPrevious.assign(out.sub(along.mul(0.35)));
+      const to = T.cameraPosition.sub(c).toVar();
+      const far = to.length();
+      const along = T.vec3(w.x, 0.02, w.z);
+      const up = along.cross(to.div(far)).normalize();
+      // grows and dies on its way, and never right in front of the lens, where it would be a bar across the picture
+      vShow.assign(T.sin(k.mul(Math.PI)).mul(T.smoothstep(3.5, 9, far)));
+      vSeed.assign(sd.z.mul(37).add(sd.w.mul(11)));
+      const out = c.add(along.mul(T.positionGeometry.x.mul(sd.w.mul(3.2).add(2.2)))).add(up.mul(T.positionGeometry.y.mul(sd.z.mul(0.2).add(0.1)))).toVar();
+      // 30 m in 1 / (0.55 pace) seconds, at 60 pictures a second
+      if (b.needsPreviousData?.()) T.positionPrevious.assign(out.sub(along.mul(pace.mul(0.275))));
       return out;
     })();
     const uv = T.uv();
-    m.colorNode = rgb(this.w.def.biome === 'canyon' ? 0xe0b088 : 0xf4f8ff).mul(1.1);
-    m.opacityNode = T.sin(uv.x.mul(Math.PI)).mul(T.sin(uv.y.mul(Math.PI))).mul(u.x).mul(0.5);
+    m.colorNode = rgb(this.w.def.biome === 'canyon' ? 0xe0b088 : 0xf4f8ff).mul(1.05 * this.light);
+    // a wisp with holes in it, no line
+    const wisp = T.smoothstep(-0.25, 0.55, T.mx_noise_float(T.vec3(uv.x.mul(5).sub(u.y.mul(6)), uv.y.mul(1.6), vSeed)));
+    m.opacityNode = T.sin(uv.x.mul(Math.PI)).mul(T.sin(uv.y.mul(Math.PI))).mul(wisp).mul(vShow).mul(u.x.mul(u.x)).mul(0.85);
     const mesh = new THREE.Mesh(g, m);
     mesh.frustumCulled = false;
     mesh.renderOrder = 6;
     this.group.add(mesh);
     this.gusts.push({ mesh, i, u });
+
+    // windsocks on the side the wind comes from: they hang while it is calm and fly across the trail when it blows
+    const len = 1.55;
+    const tube = new THREE.CylinderGeometry(0.12, 0.23, len, 14, 12, true).rotateZ(-Math.PI / 2).translate(len / 2, 0, 0);
+    const cloth = new THREE.MeshStandardNodeMaterial({ roughness: 0.75, side: THREE.DoubleSide });
+    const fly = (clock: N) => {
+      const q = T.positionGeometry;
+      const t = q.x.div(len);
+      const lift = u.x.sub(0.22).div(0.78).clamp(0, 1);
+      const id = T.modelWorldMatrix.element(3).x;
+      const flap = T.sin(clock.mul(13).sub(t.mul(5)).add(id)).mul(lift.mul(0.13).add(0.05)).add(T.sin(clock.mul(5.3).add(id.mul(3))).mul(0.06));
+      // 78 degrees down at rest, nearly level in a gust, more so near the mouth than at the tip
+      const a = T.mix(T.float(1.36), T.float(0.1), lift).mul(t.mul(0.4).add(0.6)).add(flap.mul(t));
+      const slack = T.mix(T.float(0.62), T.float(1), lift);
+      const sway = T.sin(clock.mul(9).add(t.mul(4)).add(id)).mul(t).mul(0.08);
+      const c = T.cos(a);
+      const n = T.sin(a);
+      return T.vec3(c.mul(q.x).add(n.mul(q.y).mul(slack)), n.mul(q.x).negate().add(c.mul(q.y).mul(slack)), q.z.mul(slack).add(sway));
+    };
+    // u.y runs at 0.55 of real time
+    const clock = u.y.div(0.55);
+    cloth.positionNode = T.Fn((b: N) => {
+      if (b.needsPreviousData?.()) T.positionPrevious.assign(fly(clock.sub(0.0166)));
+      return fly(clock);
+    })();
+    cloth.colorNode = T.select(T.positionGeometry.x.div(len).mul(5).floor().mod(2).lessThan(0.5), rgb(0xff4a14), rgb(0xf4f1ea));
+    const steel = new THREE.MeshStandardNodeMaterial({ color: 0xb9bdc2, roughness: 0.45, metalness: 0.7 });
+    const mast = new THREE.CylinderGeometry(0.028, 0.038, 3.7, 8).translate(0, 1.55, 0);
+    const ring = new THREE.TorusGeometry(0.23, 0.014, 6, 18).rotateY(Math.PI / 2).translate(0.04, 3.3, 0);
+    for (const s of [h.s - 9, h.s + h.b * 0.25, h.s + h.b * 0.62, h.s + h.b - 2]) {
+      const j = Math.max(0, Math.min(L.n - 1, Math.round(s * 2)));
+      const d = -dir * (L.w[j] / 2 + 1.05);
+      const x = L.x[j] + Math.cos(L.yaw[j]) * d;
+      const z = L.z[j] - Math.sin(L.yaw[j]) * d;
+      const o = new THREE.Group();
+      const sock = new THREE.Mesh(tube, cloth);
+      sock.position.set(0.05, 3.3, 0);
+      sock.frustumCulled = false;
+      o.add(new THREE.Mesh(mast, steel), new THREE.Mesh(ring, steel), sock);
+      o.position.set(x, this.w.hf.h(x, z), z);
+      // +x of the sock points down the wind
+      o.rotation.y = Math.atan2(-w.z, w.x);
+      o.name = 'windsock';
+      shade(o);
+      this.group.add(o);
+    }
   }
 
   /** `eyes`: where the cameras are */

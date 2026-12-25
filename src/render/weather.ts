@@ -76,8 +76,8 @@ export class Storm {
       const size = T.mix(T.float(k.size[0]), T.float(k.size[1]), seed.w).toVar();
       const len = size.max(speed.mul(k.open).min(1.1)).toVar();
       const d = rel.length();
-      // the same water spread over a longer streak is fainter
-      vFade.assign(T.smoothstep(k.fall > 5 ? 0.5 : 1.1, k.fall > 5 ? 1.6 : 2.6, d).mul(falloff(k.box * 0.3, k.box * 0.5, d)).mul(size.mul(k.fall > 5 ? 34 : 9).div(len).clamp(0.16, 1)));
+      // the same water spread over a longer streak is fainter; right at the lens it would be a bar across the whole picture
+      vFade.assign(T.smoothstep(k.fall > 5 ? 1.1 : 2.2, k.fall > 5 ? 2.4 : 4.2, d).mul(falloff(k.box * 0.3, k.box * 0.5, d)).mul(size.mul(k.fall > 5 ? 34 : 9).div(len).clamp(0.16, 1)));
       const out = at.add(dir.mul(T.positionGeometry.y.mul(len))).add(side.mul(T.positionGeometry.x.mul(size))).toVar();
       if (b.needsPreviousData?.()) T.positionPrevious.assign(out.sub(vel.mul(this.uStep)));
       return out;

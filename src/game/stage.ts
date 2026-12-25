@@ -49,10 +49,11 @@ export class Stage {
     progress(0.8, 'Hanging the banners');
     st.props = await Props.build(world, st.ground, models, sky, base, look.ranges ?? 0xffffff, look.rangeFade ?? 0);
     st.particles = new Particles(st.ground, sky, world.def.biome, (x, z) => st.canopyAt(x, z), look.dustLight ?? 1);
-    st.hazards = await HazardView.build(world, models);
+    st.hazards = await HazardView.build(world, models, look.dustLight ?? 1);
     st.tracks = new Tracks(st.ground, !!look.snow);
     uWet.value = look.weather?.wet ?? 0;
     st.particles.wet = look.weather?.wet ?? 0;
+    if (look.weather?.cover) st.particles.snow(look.weather.cover * 0.95);
     if (look.weather) {
       st.storm = new Storm(look.weather, sky, level.plants < 0.5 ? 0.5 : level.plants < 1 ? 0.75 : 1);
       st.scene.add(st.storm.mesh);

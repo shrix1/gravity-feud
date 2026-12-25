@@ -477,8 +477,9 @@ export class Race3D {
       if (d > far + 1) return;
       const along = (x * ax + y * ay + z * az) / far;
       const off = Math.sqrt(Math.max(0, d * d - along * along));
-      const between = along > 0.1 && along < far - 0.6 ? 0.8 * smoothstep(1.2, 0.5, off) : 0;
-      const close = along > -0.8 ? 0.92 * smoothstep(2.3, 1.25, d) : 0;
+      const between = along > 0.1 && along < far - 0.6 ? 0.72 * smoothstep(1.2, 0.5, off) : 0;
+      // right at the lens: gone altogether, a few stray dots would look like dirt on the glass
+      const close = along > -0.8 ? smoothstep(2.35, 1.5, d) : 0;
       kit.clear = Math.max(between, close);
     });
   }
