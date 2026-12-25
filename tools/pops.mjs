@@ -19,7 +19,7 @@ const ctx = await chromium.launchPersistentContext(dir, {
 try {
   const p = ctx.pages()[0] ?? (await ctx.newPage());
   p.on('pageerror', (e) => console.log('PAGE ERROR', String(e).slice(0, 300)));
-  await p.goto(`http://127.0.0.1:5199/ride.html?q=high&${query}`, { waitUntil: 'domcontentloaded' });
+  await p.goto(`${process.env.GF_PAGE ?? "http://127.0.0.1:5199"}/ride.html?q=high&${query}`, { waitUntil: 'domcontentloaded' });
   await p.waitForFunction('window.__ready', null, { timeout: 70000 });
   const r = await p.evaluate((q) => window.__pops(q), { t: Number(from), seconds: Number(seconds), max: 6 });
   console.log(`${query}: ${r.frames} frames until ${r.until.toFixed(1)} s, ${r.count} suspicious`);
