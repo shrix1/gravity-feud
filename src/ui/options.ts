@@ -57,7 +57,7 @@ export const options = (c: Ctx, page?: number): Make => () => {
       choice(s, 'quality', 'Quality', [['auto', 'Automatic'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra']], () => g.quality, put('quality'), { note: 'Automatic measures this computer' }),
       slider(s, 'scale', 'Resolution', { min: 0.5, max: 1.5, step: 0.05, show: pct }, () => g.scale, put('scale'), 'Lower is faster, higher is sharper'),
       slider(s, 'fov', 'Field of view', { min: 60, max: 100, step: 1, show: (v) => `${v}°` }, () => g.fov, put('fov')),
-      slider(s, 'blur', 'Motion blur', { min: 0, max: 1, step: 0.1, show: off }, () => g.motionBlur, put('motionBlur'), 'Only what rushes past gets soft, you stay sharp', () => (game.blurs ? null : 'Not at Low')),
+      slider(s, 'blur', 'Motion blur', { min: 0, max: 1, step: 0.1, show: off }, () => g.motionBlur, put('motionBlur'), 'Only what rushes past gets soft, you stay sharp', () => (g.quality === 'low' || (g.quality === 'auto' && !game.blurs) ? 'Not at Low' : null)),
       slider(s, 'shake', 'Camera shake', { min: 0, max: 1, step: 0.1, show: off }, () => g.shake, put('shake')),
       choice(s, 'units', 'Speed in', [['kmh', 'km/h'], ['mph', 'mph']], () => g.units, put('units')),
       toggle(s, 'fps', 'Frame counter', () => g.showFps, put('showFps')),
