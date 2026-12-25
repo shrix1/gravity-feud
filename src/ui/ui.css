@@ -21,8 +21,8 @@
   --wash: linear-gradient(#eceae1b8 0 0);
   --snap: cubic-bezier(.2, 1.3, .4, 1);
 }
-/* a phone with a controller clipped on: everything has to fit, even if it is small */
-@media (max-height: 480px) { :root { font-size: clamp(6.6px, min(1.058vw, 1.84vh), 10px); } }
+/* a phone with a controller clipped on, or a window over half the screen: everything has to fit, even if it is small */
+@media (max-height: 480px), (max-width: 900px) { :root { font-size: clamp(6.6px, min(1.058vw, 1.84vh), 10px); } }
 
 .gf { position: fixed; inset: 0; overflow: clip; color: var(--plate); font: 500 1.15rem/1.25 'GF Text', 'Barlow Condensed', sans-serif; font-feature-settings: 'tnum'; user-select: none; -webkit-user-select: none; pointer-events: none; }
 .gf.open { pointer-events: auto; }

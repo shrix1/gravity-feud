@@ -1,4 +1,5 @@
 /** Settings, profile and best times in the browser. Works without storage too. */
+import { TRACKS } from '../../shared/tracks/index.ts';
 import { defaultControls } from '../input/input.ts';
 import type { Profile, Settings } from '../ui/api.ts';
 import { DEFAULT_LOOKS } from './roster.ts';
@@ -52,6 +53,8 @@ export function loadSave(): Saved {
       const m = merge(d, g);
       m.best = typeof g.best === 'object' && g.best ? g.best : {};
       m.learned = typeof g.learned === 'object' && g.learned ? g.learned : {};
+      // a course that has been taken out or renamed since
+      if (!TRACKS.some((t) => t.id === m.profile.track)) m.profile.track = d.profile.track;
       return m;
     }
   } catch {

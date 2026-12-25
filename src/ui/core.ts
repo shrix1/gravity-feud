@@ -279,7 +279,8 @@ export class Shell {
       const start = p.key === 'start' ? s.prompts?.().find((q) => q.key === 'start') : null;
       if (start?.run) return start.run();
       if (this.cur?.ok) return this.cur.ok({ device: p.device, mouse: false });
-      if (this.cur?.adjust) return this.cur.adjust(1, false);
+      // the menu button of a controller is no way to change a setting
+      if (this.cur?.adjust && p.key === 'ok') return this.cur.adjust(1, false);
       return g.sound('error');
     }
     if (p.key === 'alt') return void s.prompts?.().find((q) => q.key === 'alt')?.run?.();

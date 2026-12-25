@@ -212,6 +212,8 @@ export class InputManager {
   private keys = new Set<string>();
   /** pressed since the last poll / before it: a tap shorter than a frame still counts for one */
   private fresh = new Set<string>();
+  /** sticks that have been seen near their middle: the lever of a throttle that rests at one end steers nothing */
+  private alive = new Map<number, boolean[]>();
   private tapped = new Set<string>();
   private dt = 1 / 60;
   private mem = new Map<string, Memory>();
@@ -246,7 +248,7 @@ export class InputManager {
       if (typing || !this.enabled) return;
       // whatever was missed: a key that repeats is down
       if (e.repeat) this.keys.add(e.code);
-      if (/^(Arrow|Space|Tab|Slash|Quote|Backspace)/.test(e.code) || (e.code === 'Enter' && el === document.body)) e.preventDefault();
+      if (/^(Arrow|Space|Tab|Slash|Quote|Backspace|Escape)/.test(e.code) || (e.code === 'Enter' && el === document.body)) e.preventDefault();
       // two Shift keys down and one let go: a Mac reports that as another press of it
       if (!e.repeat && /^Shift/.test(e.code) && this.keys.has(e.code)) return void this.keys.delete(e.code);
       if (!e.repeat) {
@@ -304,11 +306,16 @@ export class InputManager {
       if (!g || !g.connected) continue;
       seen.add(g.index);
       if (!this.pads.has(g.index)) news = true;
-      this.pads.set(g.index, { state: normalisePad(g), kind: padKind(g.id), id: g.id, raw: g });
+      const state = normalisePad(g);
+      const alive = this.alive.get(g.index) ?? [false, false, false, false];
+      this.alive.set(g.index, alive);
+      state.axes = state.axes.map((v, k) => ((alive[k] ||= Math.abs(v) < 0.5) ? v : 0)) as PadState['axes'];
+      this.pads.set(g.index, { state, kind: padKind(g.id), id: g.id, raw: g });
     }
     for (const i of [...this.pads.keys()])
       if (!seen.has(i)) {
         this.pads.delete(i);
+        this.alive.delete(i);
         news = true;
       }
     if (news) this.changed();
@@ -348,8 +355,10 @@ export class InputManager {
     const val = (a: Action) => c.pad[a].reduce((v, k) => Math.max(v, b[k] ?? 0), 0);
     const on = (a: Action) => val(a) > 0.4;
     let [sx, sy] = stick(p.state.axes[0], p.state.axes[1], c.deadzone);
-    if (b[BTN.LEFT] > 0.5 && !c.pad.camera.includes(BTN.LEFT)) sx = -1;
-    if (b[BTN.RIGHT] > 0.5) sx = 1;
+    // the cross steers as well, unless the player has given that direction something else to do
+    const steers = (q: number) => b[q] > 0.5 && !Object.values(c.pad).some((l) => l.includes(q));
+    if (steers(BTN.LEFT)) sx = -1;
+    if (steers(BTN.RIGHT)) sx = 1;
     const [rx, ry] = stick(p.state.axes[2], p.state.axes[3], 0.35);
     const curve = Math.sign(sx) * Math.pow(Math.abs(sx), 1 / clampS(c.sensitivity));
     add(out, 'steer', curve);
