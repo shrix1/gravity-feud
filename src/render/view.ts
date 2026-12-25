@@ -1,13 +1,12 @@
 /** One player's picture: a canvas, a camera and the chain of effects between the raw scene and the screen. */
 import * as THREE from 'three/webgpu';
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
-import { traa } from 'three/addons/tsl/display/TRAANode.js';
-import { sharpen } from 'three/addons/tsl/display/SharpenNode.js';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { cascadedShafts, cascadesOfSun } from './lib/shafts.js';
 import type { Gfx, Level } from './gfx.ts';
 import type { Sky } from './sky.ts';
 import { Rush, smear } from './motion.ts';
+import { crisp, squeeze, steady, unsqueeze } from './steady.ts';
 import { falloff, type N, rgb, T } from './tsl.ts';
 
 export interface Grade {
@@ -137,17 +136,21 @@ export class View {
       c = c.mul(T.mix(T.float(1), s.node.g, 0.22)).toVar();
       c = c.sub(tint.mul(s.dark).mul(0.7).min(c.mul(0.35))).add(tint.mul(s.light));
     }
-    let out: N = own(T.convertToTexture(T.vec4(c, 1)));
+    // from here to the blur the picture holds squeezed light, see steady.ts
+    const open = (q: N): N => (l.aa ? unsqueeze(q.rgb) : q.rgb);
+    const shut = (q: N): N => (l.aa ? squeeze(q.rgb) : q.rgb);
+    let out: N = own(T.convertToTexture(T.vec4(shut(c.max(0).min(6e4)), 1)));
     out.name = 'compose';
     if (l.aa) {
-      const aa = own(traa(out, depth, vel, cam) as N);
-      out = own(sharpen(aa.getTextureNode(), 0.75 as never) as N).getTextureNode();
+      const aa = own(steady(out, depth, vel, cam));
+      out = own(T.convertToTexture(crisp(aa.getTextureNode(), 0.18)));
+      out.name = 'crisp';
     }
     if (l.blurTaps > 0) {
       this.rush = own(new Rush(vel, u.shutter));
       this.tile();
-      out = smear(own(T.convertToTexture(out)), vel, this.rush, u.shutter, l.blurTaps, (q) => q.rgb);
-    }
+      out = smear(out, vel, this.rush, u.shutter, l.blurTaps, open, shut);
+    } else out = T.vec4(open(out), 1);
     const hdr = own(T.convertToTexture(out));
     hdr.name = 'smear';
     const glow = own(bloom(hdr, 0.16 as never, 0.62 as never, 1.6 as never) as N);

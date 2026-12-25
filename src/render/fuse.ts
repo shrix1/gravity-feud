@@ -46,6 +46,35 @@ function piece(m: THREE.Mesh, rel: THREE.Matrix4, part: number, skinned: boolean
 }
 const partOf = (m: THREE.Mesh, list: readonly string[]) => Math.max(0, list.indexOf((m.material as THREE.Material).name));
 
+const HUB = new THREE.Vector3();
+const REST = new THREE.Matrix4();
+/**
+ * For the picture a wheel only moves the way its axle does. The way a knob of the tyre takes leads straight out of the wheel: the blur
+ * would follow it and make the tyre see-through, and the smoothing of its edge would look for the last picture in the wrong place.
+ */
+class Rolling extends THREE.Skeleton {
+  update() {
+    super.update();
+    const was = (this as unknown as { previousBoneMatrices: Float32Array | null }).previousBoneMatrices;
+    if (!was) return;
+    const now = this.boneMatrices!;
+    this.bones.forEach((b, i) => {
+      if (b.name !== 'wheel_front' && b.name !== 'wheel_rear') return;
+      HUB.setFromMatrixPosition(REST.copy(this.boneInverses[i]).invert());
+      const k = i * 16;
+      for (let r = k; r < k + 3; r++) {
+        const hub = (m: ArrayLike<number>) => m[r] * HUB.x + m[r + 4] * HUB.y + m[r + 8] * HUB.z + m[r + 12];
+        const moved = hub(was) - hub(now);
+        for (let c = 0; c < 16; c += 4) was[r + c] = now[r + c];
+        was[r + 12] += moved;
+      }
+    });
+  }
+  clone() {
+    return new Rolling(this.bones, this.boneInverses) as this;
+  }
+}
+
 /** Put a skinned mesh into world space: see the note at the top. */
 function worldSpace(m: THREE.SkinnedMesh, skeleton: THREE.Skeleton, bind: THREE.Matrix4) {
   m.bindMode = THREE.DetachedBindMode;
@@ -90,7 +119,7 @@ export function fuseBike(root: THREE.Object3D, still: string[] = []): THREE.Obje
   m.name = 'bike_fused';
   root.add(m);
   // the inverses are taken from the pose the model was saved in
-  worldSpace(m, new THREE.Skeleton(bones as THREE.Bone[]), new THREE.Matrix4());
+  worldSpace(m, new Rolling(bones as THREE.Bone[]), new THREE.Matrix4());
   return root;
 }
 
@@ -133,7 +162,7 @@ export function joinLods(list: THREE.Object3D[]): THREE.Object3D[] {
     const m = skin(o);
     if (!m) return;
     const bones = m.skeleton.bones.map((b) => ((b as THREE.Object3D) === o ? root : (root.getObjectByName(b.name) ?? root)) as THREE.Bone);
-    m.skeleton = new THREE.Skeleton(bones, m.skeleton.boneInverses);
+    m.skeleton = new Rolling(bones, m.skeleton.boneInverses);
     m.userData.lod = i + 1;
     m.removeFromParent();
     root.add(m);

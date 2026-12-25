@@ -108,8 +108,8 @@ export class Rush {
   }
 }
 
-/** The blurred picture. `open` turns what `tex` holds into light. */
-export function smear(tex: N, vel: N, rush: Rush, shutter: N, taps: number, open: (c: N) => N): N {
+/** The blurred picture. `open` turns what `tex` holds into light, `shut` is the way back. */
+export function smear(tex: N, vel: N, rush: Rush, shutter: N, taps: number, open: (c: N) => N, shut: (c: N) => N): N {
   return T.Fn(() => {
     const p = T.screenCoordinate.xy.toVar();
     const size = T.vec2(vel.size()).toVar();
@@ -119,52 +119,94 @@ export function smear(tex: N, vel: N, rush: Rush, shutter: N, taps: number, open
     const raw = me.xy.mul(scale).toVar();
     const len = raw.length().toVar();
     const most = longest(size).toVar();
-    const mid = open(tex.load(T.ivec2(p))).toVar();
+    const plain = tex.load(T.ivec2(p)).rgb.toVar();
+    const out = open(plain).toVar();
     const noise = (k: number) => T.interleavedGradientNoise(p.add(T.frameId.mod(16).mul(3.777)).add(k));
-    const out = mid.toVar();
+    // a short way needs few looks
+    const looks = (l: N): N => T.int(l.div(3)).add(3).min(taps).toVar();
+    const along = (n: N, look: (i: N) => void) => T.Loop({ start: T.int(0), end: n, type: 'int', condition: '<' }, ({ i }: { i: N }) => look(i));
 
-    T.If(len.greaterThan(1), () => {
-      const v = short(raw, most).toVar();
-      const j = noise(0).toVar();
-      const sum = mid.toVar();
-      const w = T.float(1).toVar();
-      // a rider who hardly moves keeps his outline; whatever rushes past becomes see-through at its edges
-      const back = T.mix(0.35, 1, T.smoothstep(2, 8, len)).toVar();
-      T.Loop(taps, ({ i }: { i: N }) => {
-        const at = p.add(v.mul(T.float(i).add(j).div(taps).sub(0.5))).clamp(T.vec2(0.5), last).toVar();
-        const o = vel.load(T.ivec2(at)).toVar();
-        // same movement, or lying behind: belongs into the trail of this pixel
-        const alike = falloff(0.25, 0.8, o.xy.mul(scale).sub(raw).length().div(len));
-        const k = alike.max(T.smoothstep(1.02, 1.12, o.z.div(me.z)).mul(back)).toVar();
-        sum.addAssign(open(tex.sample(at.div(size))).mul(k));
-        w.addAssign(k);
-      });
-      out.assign(sum.div(w));
-    });
-
-    // what else comes by here while the shutter is open? The tiles must not show: look into the next one now and then
+    // the strongest movement around here. The tiles must not show, so now and then look into the next one
     const cell = T.vec2(rush.around.size()).toVar();
     const shift = T.vec2(noise(17.3), noise(41.9)).sub(0.5).mul(0.6);
     const dom = rush.around.load(T.ivec2(p.div(size).mul(cell).add(shift).clamp(T.vec2(0), cell.sub(0.5)))).xy.toVar();
     const far = dom.length().toVar();
-    T.If(far.greaterThan(1.5).and(dom.sub(raw).length().greaterThan(far.mul(0.25))), () => {
-      const j = noise(71.7).toVar();
-      const front = T.vec3(0).toVar();
-      const cover = T.float(0).toVar();
-      T.Loop(taps, ({ i }: { i: N }) => {
-        const t = T.float(i).add(j).div(taps).sub(0.5).toVar();
-        const at = p.add(dom.mul(t)).clamp(T.vec2(0.5), last).toVar();
+    const other = far.greaterThan(1.5).and(dom.sub(raw).length().greaterThan(far.mul(0.25))).toVar();
+
+    // whatever comes by in front while the shutter is open: its light, and the share of the time it is here
+    const front = T.vec3(0).toVar();
+    const cover = T.float(0).toVar();
+    /** `o` moves as written there, `t` of the path `v` away from here: how much of it lands on this pixel? */
+    const lands = (o: N, t: N, v: N, l: N): N => {
+      // clearly nearer: the ground in front of a wheel is not, it never gets past it
+      const near = falloff(0.75, 0.92, o.z.div(me.z));
+      const way = o.xy.mul(scale).dot(v).div(l).abs().min(most).toVar();
+      return near.mul(way.mul(0.5).sub(t.abs().mul(l)).div(2).add(0.5).clamp(0, 1)).mul(l.div(way.max(1)).min(1.6));
+    };
+
+    T.If(len.greaterThan(1), () => {
+      const v = short(raw, most).toVar();
+      const l = v.length().toVar();
+      const j = noise(0).toVar();
+      const w = T.mix(1, 0.3, T.smoothstep(3, 12, l)).toVar();
+      const sum = out.mul(w).toVar();
+      // a rider who hardly moves keeps his outline; whatever rushes past becomes see-through at its edges
+      const back = T.mix(0.35, 1, T.smoothstep(2, 8, l)).toVar();
+      const n = looks(l);
+      along(n, (i) => {
+        const t = T.float(i).add(j).div(T.float(n)).sub(0.5).toVar();
+        const at = p.add(v.mul(t)).clamp(T.vec2(0.5), last).toVar();
         const o = vel.load(T.ivec2(at)).toVar();
-        const l = o.xy.mul(scale).length().min(most).toVar();
-        // clearly nearer: the ground in front of a wheel is not, it never gets past it
-        const near = falloff(0.75, 0.92, o.z.div(me.z));
-        const reach = l.mul(0.5).sub(t.abs().mul(far)).div(2).add(0.5).clamp(0, 1);
-        const k = near.mul(reach).mul(far.div(l.max(1)).min(3)).toVar();
-        front.addAssign(open(tex.sample(at.div(size))).mul(k));
-        cover.addAssign(k);
+        const c = open(tex.sample(at.div(size))).toVar();
+        // same movement, or lying behind: belongs into the trail of this pixel
+        const alike = falloff(0.25, 0.8, o.xy.mul(scale).sub(raw).length().div(len)).toVar();
+        const k = alike.max(T.smoothstep(1.02, 1.12, o.z.div(me.z)).mul(back)).toVar();
+        sum.addAssign(c.mul(k));
+        w.addAssign(k);
+        const h = other.select(0, lands(o, t, v, l).mul(alike.oneMinus())).div(T.float(n)).toVar();
+        front.addAssign(c.mul(h));
+        cover.addAssign(h);
       });
-      const all = cover.div(taps).toVar();
-      out.assign(out.mul(all.oneMinus().max(0)).add(front.div(taps).div(all.max(1))));
+      out.assign(sum.div(w));
+    });
+    T.If(other, () => {
+      const j = noise(71.7).toVar();
+      const n = looks(far);
+      along(n, (i) => {
+        const t = T.float(i).add(j).div(T.float(n)).sub(0.5).toVar();
+        const at = p.add(dom.mul(t)).clamp(T.vec2(0.5), last).toVar();
+        const h = lands(vel.load(T.ivec2(at)).toVar(), t, dom, far).div(T.float(n)).toVar();
+        front.addAssign(open(tex.sample(at.div(size))).mul(h));
+        cover.addAssign(h);
+      });
+    });
+    out.assign(out.mul(cover.oneMinus().max(0)).add(front.div(cover.max(1))));
+
+    // The last pixel before the outline of a rider holds a bit of him and a bit of the ground. How much of him, tell the colours; the
+    // rest is the blurred ground. Otherwise the blur would cut him out along whole pixels.
+    T.If(len.greaterThan(2), () => {
+      const edge = me.z.mul(0.92).toVar();
+      const near = edge.toVar();
+      const from = T.ivec2(0).toVar();
+      const pace = T.vec2(0).toVar();
+      for (const [x, y] of [[0, -1], [-1, 0], [1, 0], [0, 1]]) {
+        const at = T.ivec2(p.add(T.vec2(x, y)).clamp(T.vec2(0.5), last)).toVar();
+        const o = vel.load(at).toVar();
+        T.If(o.z.lessThan(near), () => {
+          near.assign(o.z);
+          from.assign(at);
+          pace.assign(o.xy);
+        });
+      }
+      T.If(near.lessThan(edge), () => {
+        const ground = shut(out).toVar();
+        const him = tex.load(from).rgb.sub(ground).toVar();
+        const share = plain.sub(ground).dot(him).div(him.dot(him).max(0.0001)).clamp(0, 1);
+        const his = pace.mul(scale).toVar();
+        // where he is blurred across his outline himself there is no such pixel any more, and between leaves flying past together none at all
+        const kept = falloff(3, 8, his.length()).max(cover.mul(-2).add(1).clamp(0, 1)).mul(T.smoothstep(0.35, 0.7, his.sub(raw).length().div(len)));
+        out.assign(open(ground.add(him.mul(share).mul(kept))));
+      });
     });
     return T.vec4(out, 1);
   })();
