@@ -40,6 +40,24 @@
         background: #0d0c0b;
         font: 18px/1.5 system-ui, sans-serif;
       }
+      #sorry strong {
+        font-size: 26px;
+      }
+      #sorry p {
+        max-width: 34em;
+        margin: 0;
+      }
+      #sorry button {
+        justify-self: center;
+        margin-top: 8px;
+        padding: 10px 26px;
+        border: 0;
+        color: #0d0c0b;
+        background: #ff4b1f;
+        font: inherit;
+        font-weight: 700;
+        cursor: pointer;
+      }
       #sorry[hidden] {
         display: none;
       }
@@ -51,7 +69,7 @@
     <div id="sorry" hidden>
       <strong>The game could not start.</strong>
       <p></p>
-      <span>It needs a recent Chrome, Edge or Safari with graphics acceleration switched on.</span>
+      <button type="button" onclick="location.reload()">Reload</button>
     </div>
     <script type="module" src="/src/main.ts"></script>
   </body>

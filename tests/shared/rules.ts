@@ -9,7 +9,8 @@ import { TRACKS } from '../../shared/tracks/index.ts';
 import { RiderMode, Trick, Weapon } from '../../shared/types.ts';
 import { buildWorld, type World } from '../../shared/world.ts';
 
-const id = process.env.TRACK ?? 'blackpine';
+/** Every rule for one mountain. One test file per mountain calls this, so that they run side by side. */
+export function rules(id: string) {
 const def = TRACKS.find((t) => t.id === id)!;
 let w: World;
 beforeAll(() => {
@@ -274,3 +275,4 @@ describe.runIf(id === 'rustback')('rustback: the chasm', () => {
     }
   }, 20000);
 });
+}

@@ -96,10 +96,18 @@ export class Game implements GameApi {
   }
 
   // ------------------------------------------------------------------ start-up
+  /** the graphics device is gone for good */
+  onLost: () => void = () => {};
+
   async boot(uiRoot: HTMLElement, createUi: CreateUi, forceWebGL: boolean) {
     this.ui = createUi(uiRoot, this);
     this.ui.loading(0.01, 'Starting');
     this.gfx = await createGfx(document.createElement('canvas'), forceWebGL);
+    void (this.gfx.renderer.backend as unknown as { device?: GPUDevice }).device?.lost.then((i) => {
+      if (i.reason === 'destroyed') return;
+      this.gfx.renderer.setAnimationLoop(null);
+      this.onLost();
+    });
     this.load = new Loaders(this.gfx, this.base);
     this.models = new Models(this.load, this.base);
     this.dresser = new Dresser(this.models, this.base);
