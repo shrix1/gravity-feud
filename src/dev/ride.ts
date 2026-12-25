@@ -45,6 +45,24 @@ if (q.get('grade')) {
 const R = gfx.renderer as unknown as { frameAutoUpdate: boolean; updateFrame(d: number): void; backend: { device?: GPUDevice }; info: { render: { drawCalls: number; triangles: number } } };
 gfx.renderer.setAnimationLoop(null);
 R.frameAutoUpdate = false;
+/** {a, h, dist, who, fov}: the camera stands beside a rider (a: 0 in front, 1.57 left, 3.14 behind) to look at a posture in the middle of a race */
+let beside: Record<string, number> | null = null;
+const stand = (o: Record<string, number | string>) => {
+  beside = o.a === undefined ? null : (o as Record<string, number>);
+};
+const lookOn = (o: Record<string, number>) => {
+  const s = race.shown[o.who ?? 0];
+  const c = view.camera;
+  const a = s.yaw + o.a;
+  const far = o.dist ?? 3.4;
+  c.fov = o.fov ?? 42;
+  c.updateProjectionMatrix();
+  c.position.set(s.x + Math.sin(a) * far, s.y + (o.h ?? 1.3), s.z + Math.cos(a) * far);
+  c.position.y = Math.max(c.position.y, stage.ground.height(c.position.x, c.position.z, s.y + 3) + 0.4);
+  c.lookAt(s.x, s.y + (o.th ?? 0.85), s.z);
+  race.riders.forEach((r, i) => r.setLod(i === (o.who ?? 0) ? 0 : 1));
+  view.u.shutter.value = 0;
+};
 const frame = (dt: number) => {
   for (const e of race.update(dt)) {
     stage.particles.event(e, race.shown);
@@ -57,14 +75,15 @@ const frame = (dt: number) => {
   stage.weather(dt);
   stage.tracks.update(dt, race.shown);
   race.frame([view], dt);
+  if (beside) lookOn(beside);
   stage.foliage.tick(race.time);
   stage.props.update(race.time, race.sim.pickupT);
   stage.hazards.update(race.sim.hazards, race.sim.smashed, race.sim.time, [view.camera.position]);
   const own = race.cams[0].mode === 'helmet';
-  race.clearView(view.camera, own ? -1 : 0, own ? 0 : -1);
+  race.clearView(view.camera, own || beside ? -1 : 0, own ? 0 : -1);
   view.u.fade.value = Math.min(0.94, race.cams[0].blink * 1.3);
   const open = view.u.shutter.value;
-  if (race.cuts[0]) view.u.shutter.value = 0;
+  if (race.cuts[0] || beside) view.u.shutter.value = 0;
   stage.aim(view.camera);
   R.updateFrame(dt);
   view.render();
@@ -74,8 +93,9 @@ W.race = race;
 if (q.get('hide') === 'plants') stage.foliage.group.visible = false;
 if (q.get('hide') === 'ground') stage.terrain.group.visible = false;
 if (q.get('hide') === 'weather' && stage.storm) stage.storm.mesh.visible = false;
-/** {t: race seconds, n: frames to render, blur, cam, stats, slow} */
+/** {t: race seconds, n: frames to render, blur, cam, stats, slow; a, h, dist, who: see `beside`} */
 W.__shoot = async (o: Record<string, number | string>) => {
+  stand(o);
   if (o.cam) race.cams[0].mode = o.cam as CameraMode;
   view.u.shutter.value = Number(o.blur ?? 0.5);
   const until = Number(o.t ?? 10);
@@ -98,6 +118,7 @@ W.__shoot = async (o: Record<string, number | string>) => {
 };
 /** A film strip: from second t, one picture every `every` frames. */
 W.__strip = async (o: Record<string, number>) => {
+  stand(o);
   view.u.shutter.value = o.blur ?? 0.6;
   while (race.sim.time < o.t - 0.7) race.update(1 / 30);
   race.cams[0].cut();
@@ -149,6 +170,15 @@ W.__pose = async (o: Record<string, number>) => {
   const p = stage.ground.point(0, 60, 0, { x: 0, y: 0, z: 0, yaw: 0 });
   const air = o.air ?? (o.trick ? 1 : 0);
   Object.assign(s, { x: p.x, y: p.y + (air ? 2.2 : -0.05), z: p.z, yaw: p.yaw, pitch: o.pitch ?? 0, roll: o.roll ?? 0, vx: 0, vy: 0, vz: 12, mode: air ? 1 : 0, trick: o.trick ?? 0, trickT: o.t ?? 1, attackT: o.attack ?? -1, attackSide: o.side ?? 0, weapon: o.weapon ?? 0, crouch: o.crouch ?? 0.35, steer: o.steer ?? 0, crank: o.crank ?? 0, pedal: o.pedal ?? 0, compF: air ? 0 : 0.3, compR: air ? 0 : 0.3, speed: 12, balance: 1, bodyX: o.bodyX ?? 0, bodyZ: o.bodyZ ?? 0 });
+  // anything else the state knows, by its own name
+  for (const k in o) if (k !== 't' && k !== 'trick' && k in s) (s as unknown as Record<string, number | boolean>)[k] = typeof (s as unknown as Record<string, unknown>)[k] === 'boolean' ? !!o[k] : o[k];
+  if (o.slope) {
+    // on the ground as it is there
+    const { placeRider, newRider } = await import('../../shared/bike.ts');
+    const r = newRider(0, stage.ground);
+    placeRider(r, stage.ground, p.x, p.z, p.yaw);
+    Object.assign(s, { y: r.s.y, pitch: r.s.pitch });
+  }
   const { setQuat } = await import('../../shared/bike.ts');
   setQuat(s);
   race.riders.forEach((r, i) => (r.group.visible = i === 0));
