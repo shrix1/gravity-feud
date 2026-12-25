@@ -11,7 +11,7 @@ export interface JoinSlot {
   /** 0..1 how long "back" has been held */
   hold: number;
 }
-export type SetupMode = 'race' | 'split' | 'trial';
+export type SetupMode = 'race' | 'split' | 'trial' | 'cup';
 
 export interface Ctx {
   s: Shell;
@@ -22,6 +22,9 @@ export interface Ctx {
   save(): void;
   track(): TrackInfo;
   start(cfg: RaceConfig): void;
+  startCup(cfg: RaceConfig): void;
+  /** the cup is ridden by the split-screen players, not by one */
+  cupSplit: boolean;
   /** leave the race (if any) and show these screens */
   leaveRace(to: 'menu' | 'setup' | 'room'): void;
   mode: SetupMode;

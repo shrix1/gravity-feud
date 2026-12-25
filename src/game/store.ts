@@ -17,6 +17,8 @@ const fresh = (): Saved => ({
     controls: defaultControls(),
     assist: 0.7,
     reducedMotion: typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches,
+    ghost: 'mine',
+    shareTimes: true,
   },
   profile: { look: { ...DEFAULT_LOOKS[0] }, others: DEFAULT_LOOKS.slice(1).map((l) => ({ ...l })), difficulty: 1, bots: 7, fighting: true, track: 'blackpine', wins: 0, races: 0 },
   best: {},

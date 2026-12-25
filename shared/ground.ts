@@ -81,6 +81,7 @@ export class Ground {
 
   constructor(w: World) {
     this.w = w;
+    this.measure();
     const { hf } = w;
     this.bumps = w.bumps;
     this.bumpB = new Buckets(
@@ -177,6 +178,53 @@ export class Ground {
     return Surf.GRASS;
   }
 
+  /**
+   * For every shortcut: which distance on the main trail each of its samples counts as. As long as both run side by side the
+   * two must agree, otherwise a rider who weaves about at the fork would leap forty metres ahead and back again. The gain of the
+   * shortcut is spread over the part where it is on its own.
+   */
+  private readonly along: Float32Array[] = [];
+  private measure() {
+    const M = this.w.lines[0];
+    for (const L of this.w.lines) {
+      const P = new Float32Array(L.n);
+      this.along[L.id] = P;
+      if (L.id === 0) continue;
+      const lo = Math.max(0, Math.round((L.from - 6) / DS));
+      const hi = Math.min(M.n - 1, Math.round((L.to + 6) / DS));
+      const beside = (i: number, k0: number, k1: number) => {
+        let bd = 1e12;
+        let b = k0;
+        for (let k = k0; k <= k1; k++) {
+          const d = (M.x[k] - L.x[i]) ** 2 + (M.z[k] - L.z[i]) ** 2;
+          if (d < bd) {
+            bd = d;
+            b = k;
+          }
+        }
+        return Math.sqrt(bd) < (M.w[b] + L.w[i]) * 0.5 + 1.5 ? b : -1;
+      };
+      let a = 0;
+      let k = lo;
+      for (; a < L.n; a++) {
+        const q = beside(a, k, Math.min(hi, k + 40));
+        if (q < 0) break;
+        P[a] = (k = q) * DS;
+      }
+      let b = L.n - 1;
+      k = hi;
+      for (; b > a; b--) {
+        const q = beside(b, Math.max(lo, k - 40), k);
+        if (q < 0) break;
+        P[b] = (k = q) * DS;
+      }
+      const A = a > 0 ? P[a - 1] : L.from;
+      const B = b < L.n - 1 ? P[b + 1] : L.to;
+      for (let i = a; i <= b; i++) P[i] = lerp(A, B, (i - a + 1) / (b - a + 2));
+      for (let i = 1; i < L.n; i++) P[i] = Math.max(P[i], P[i - 1]);
+    }
+  }
+
   newTrailPos(): TrailPos {
     return { line: 0, i: 0, s: 0, d: 0, hw: 5, progress: 0 };
   }
@@ -188,7 +236,7 @@ export class Ground {
     t.s = clamp(this.o.s, 0, L.length);
     t.d = this.o.d;
     t.hw = L.w[i] * 0.5;
-    t.progress = L.id === 0 ? t.s : lerp(L.from, L.to, t.s / L.length);
+    t.progress = L.id === 0 ? t.s : sampleAt(L, this.along[L.id], t.s);
   }
 
   /** Follow the course from the last known place; cheap, called every physics step. */
@@ -206,7 +254,7 @@ export class Ground {
         if (L.id === 0 || curS < L.from - 4 || curS > L.to + 4) continue;
         guess = ((curS - L.from) / (L.to - L.from)) * (L.n - 1);
       } else if (L.id === 0) {
-        guess = lerp(cur.from, cur.to, clamp(curS / cur.length, 0, 1)) / DS;
+        guess = sampleAt(cur, this.along[cur.id], curS) / DS;
       } else continue;
       const g = clamp(Math.round(guess), 0, L.n - 1);
       const save = { s: this.o.s, d: this.o.d };

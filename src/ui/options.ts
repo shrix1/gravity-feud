@@ -1,4 +1,4 @@
-/** Options in four pages: picture, sound, controls, how to ride. And the page where buttons are changed. */
+/** Options in five pages: picture, sound, time trial, controls, how to ride. And the page where buttons are changed. */
 import { ACTIONS, KEY_PRESETS, type Action, type KeyMap, type PadKind } from '../input/input.ts';
 import type { GraphicsSettings } from './api.ts';
 import { button, choice, sign, slider, toggle, type Item, type Make, type Row, type Shell } from './core.ts';
@@ -7,8 +7,10 @@ import { ACTION_LABEL } from './data.ts';
 import { h, raw } from './dom.ts';
 import { actionGlyph, keyGlyph, padGlyph, stickGlyph, weaponIcon, WEAPON_NAMES } from './glyphs.ts';
 import { keyDrawing, padDrawing } from './padart.ts';
+import { ghostRow } from './screens.ts';
 
-const PAGES = ['Picture', 'Sound', 'Controls', 'How to ride'] as const;
+const PAGES = ['Picture', 'Sound', 'Time trial', 'Controls', 'How to ride'] as const;
+const RIDE = PAGES.length - 1;
 const pct = (v: number) => `${Math.round(v * 100)}%`;
 let lastPage = 0;
 
@@ -33,11 +35,12 @@ export const options = (c: Ctx, page?: number): Make => () => {
   const fill = () => {
     tabs.forEach((t, i) => t.classList.toggle('on', i === at));
     refresh = null;
-    const cls = ['picture', 'sound', 'controls', 'ride'][at];
+    const cls = ['picture', 'sound', 'trial', 'controls', 'ride'][at];
     body.className = `page ${cls}`;
     if (at === 0) items = picture();
     else if (at === 1) items = sound();
-    else if (at === 2) items = controls();
+    else if (at === 2) items = rowsIn([ghostRow(c), toggle(s, 'share', 'Share my best times', () => set.shareTimes, (v) => ((set.shareTimes = v), c.save()), 'Your best times and your rider name go on the public list.')]);
+    else if (at === 3) items = controls();
     else items = ride();
   };
   const rowsIn = (rows: Item[], ...rest: Node[]) => {
@@ -158,12 +161,12 @@ export const options = (c: Ctx, page?: number): Make => () => {
     name: 'options',
     el,
     items,
-    prompts: () => [...(at === 3 ? [] : [{ key: 'leftright' as const, label: 'Change' }]), { key: 'tabs', label: 'Pages' }, { key: 'back', label: 'Done' }],
+    prompts: () => [...(at === RIDE ? [] : [{ key: 'leftright' as const, label: 'Change' }]), { key: 'tabs', label: 'Pages' }, { key: 'back', label: 'Done' }],
     press: (p) => {
-      const side = at === 3 && (p.key === 'left' || p.key === 'right');
+      const side = at === RIDE && (p.key === 'left' || p.key === 'right');
       if (p.key === 'tabL' || (side && p.key === 'left')) turn(at - 1);
       else if (p.key === 'tabR' || side) turn(at + 1);
-      else if (at === 3 && p.key !== 'back') return true;
+      else if (at === RIDE && p.key !== 'back') return true;
       else return false;
       return true;
     },

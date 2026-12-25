@@ -1,11 +1,12 @@
 /**
  * Runs the whole interface without the game: a fake GameApi, a fake room server, fake riders and, when asked, fake gamepads.
- * Open /ui-dev.html. Options: ?bg=forest|snow|dark|white  ?room=ABCD  ?pads=xbox,ps4,...  ?go=<screen>
+ * Open /ui-dev.html. Options: ?bg=forest|snow|dark|white  ?room=ABCD  ?pads=xbox,ps4,...  
+ *   ?go=cup|cupresults|standings|cupover|podium|trial|trialresults  ?board=ok|slow|empty|none|long  ?players=1..4 (cup pages)  ?pics  ?tracks=1
  * Everything is on window.dev so that tests can drive it.
  */
 import { defaultControls, InputManager } from '../../input/input.ts';
 import type { GameEvent, LocalPlayer, RaceConfig, RaceResult, RiderLook, Weapon } from '../../../shared/types.ts';
-import type { GameApi, HudFrame, NetApi, NetPlayer, RoomView, TrackInfo } from '../api.ts';
+import type { BoardRow, CupState, GameApi, HudFrame, NetApi, NetPlayer, RoomView, TrackInfo } from '../api.ts';
 import { KITS } from '../data.ts';
 import { createUi } from '../ui.ts';
 import forest from './bg-forest.jpg';
@@ -129,6 +130,8 @@ const game: GameApi = {
     controls: input.controls,
     assist: 0.4,
     reducedMotion: false,
+    ghost: 'mine',
+    shareTimes: true,
   },
   profile: { look: look(0, 'Sorrel', 27), others: [], difficulty: 1, bots: 7, fighting: true, track: 'blackpine', wins: 4, races: 19 },
   input,
@@ -136,6 +139,7 @@ const game: GameApi = {
   save: () => void calls.push(['save']),
   async startRace(cfg) {
     calls.push(['startRace', structuredClone(cfg)]);
+    if (dev.failRace) throw new Error(dev.failRace);
     if (dev.holdLoading) return;
     for (let i = 1; i <= 4; i++) {
       ui.loading(i / 4, ['Raising the mountain', 'Planting trees', 'Waking up the rivals', 'Ready'][i - 1]);
@@ -150,8 +154,33 @@ const game: GameApi = {
   },
   quitToMenu: () => {
     calls.push(['quitToMenu']);
+    game.cup = null;
     running = null;
     if (dev.quitCallsMenu) ui.menu();
+  },
+  cup: null,
+  async startCup(cfg) {
+    calls.push(['startCup', structuredClone(cfg)]);
+    if (dev.failRace) throw new Error(dev.failRace);
+    if (dev.holdLoading) return;
+    await wait(40);
+    cupTable(cfg, 0);
+    startHud({ ...cfg, track: game.cup!.tracks[0] });
+  },
+  async nextCupRace() {
+    calls.push(['nextCupRace']);
+    if (dev.failRace) throw new Error(dev.failRace);
+    if (dev.holdLoading) return;
+    await wait(40);
+    game.cup!.round++;
+    startHud({ ...last!, track: game.cup!.tracks[game.cup!.round - 1] });
+  },
+  async board(track) {
+    calls.push(['board', track]);
+    await wait(dev.board === 'slow' ? 2500 : (dev.boardDelay[track] ?? 60));
+    if (dev.board === 'none') return null;
+    if (dev.board === 'empty') return [];
+    return times(track);
   },
   preview: (l) => void calls.push(['preview', l && { ...l }]),
   sound: (n) => void sounds.push(n),
@@ -180,7 +209,7 @@ function startHud(cfg: RaceConfig, side = false) {
   frames = cfg.players.map((_, v) => ({
     place: v + 1, total, speed: 0, boost: 0.4, boosting: false, weapon: 0 as Weapon, ammo: 0, balance: 1, time: 0, progress: 0,
     riders: Array.from({ length: total }, (_, i) => ({ p: 0, colour: i < n ? cfg.players[i].look.primary : KITS[(i + 2) % KITS.length].primary, me: i === v, name: i < n ? cfg.players[i].look.name : bots[i - n], human: i < n })),
-    airTime: 0, score: 0, down: false, downLeft: 0, target: null, wrongWay: false, finished: false,
+    airTime: 0, score: 0, down: false, downLeft: 0, target: null, wrongWay: false, finished: false, delta: null,
   }));
   ui.race(cfg.players, rects, cfg);
 }
@@ -208,6 +237,26 @@ const results = (n: number, online = false): RaceResult[] => {
   }));
 };
 
+// ------------------------------------------------------------------ fake cup and public times
+const PAYS = [15, 12, 10, 8, 6, 4, 2, 1];
+/** places of rider 0..7 in each race: enough shuffling to see rows move */
+const PLACES = [[3, 1, 2, 5, 4, 6, 8, 7], [1, 4, 6, 2, 3, 8, 5, 7], [2, 3, 5, 1, 7, 4, 6, 8]];
+function cupTable(cfg: RaceConfig, done: number, races = PLACES): CupState {
+  const n = cfg.players.length;
+  const cup: CupState = {
+    round: Math.max(1, done), rounds: 3, tracks: ['blackpine', 'redwall', 'highline'], over: done === 3,
+    table: Array.from({ length: Math.min(8, n + cfg.bots) }, (_, i) => ({
+      id: i, name: i < n ? cfg.players[i].look.name : bots[i - n], colour: i < n ? cfg.players[i].look.primary : KITS[(i + 2) % KITS.length].primary, me: i < n, human: i < n,
+      points: races.slice(0, done).reduce((a, r) => a + PAYS[r[i] - 1], 0), gained: done ? PAYS[races[done - 1][i] - 1] : 0,
+    })).sort((a, b) => b.points - a.points),
+  };
+  return (game.cup = cup);
+}
+const times = (track: string): BoardRow[] => {
+  const names = ['Isolde', 'gravelpit', 'Tundra', 'Mr Whippy', 'Kestrel', 'No Brakes', 'Hollis', 'Sorrel', 'Bram', 'Ferro', 'Juniper', 'Ottoline', 'Pim'];
+  return names.map((name, i) => ({ rank: i + 1, name: dev.board === 'long' ? 'WWWWWWWWWWWW' : name, time: 141.07 + track.length + i * 2.813 + (i % 3) * 0.41, me: i === (dev.board === 'long' ? 11 : 7) }));
+};
+
 const ui = createUi(document.getElementById('ui')!, game);
 let cost = 0;
 let costN = 0;
@@ -215,6 +264,28 @@ const dev = {
   ui, game, input, net, calls, sounds, rumbles, say, frames: () => frames, startHud, results, look, layouts, setBg,
   bg: q.get('bg') ?? 'forest',
   holdLoading: false,
+  /** message of the error the next start fails with */
+  failRace: '',
+  board: (q.get('board') ?? 'ok') as 'ok' | 'slow' | 'empty' | 'none' | 'long',
+  boardDelay: {} as Record<string, number>,
+  /** the result page of cup race 1..3 */
+  cupResults(round: number, players = 1, more: Partial<RaceConfig> = {}) {
+    const cfg = dev.cfg(players, more);
+    startHud(cfg);
+    const cup = cupTable(cfg, round);
+    const f = { ...cfg, track: cup.tracks[round - 1] };
+    running = null;
+    last = f;
+    ui.results(results(players).map((r) => ({ ...r, place: PLACES[round - 1][r.id], time: r.time ? 160 + PLACES[round - 1][r.id] * 1.9 : 0 })), f, null);
+  },
+  trialResults(isNew = true) {
+    const cfg = dev.cfg(1, { mode: 'trial', bots: 0, fighting: false });
+    startHud(cfg);
+    running = null;
+    ui.results(results(1).slice(0, 1).map((r) => ({ ...r, place: 1 })), cfg, { time: isNew ? 164.79 : 163.42, isNew });
+  },
+  /** press a thing on the open page, as a click would */
+  click: (id: string) => void document.querySelector(`.screen:last-child [data-i=${id}]`)?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 })),
   quitCallsMenu: true,
   over: null as Partial<HudFrame> | null,
   setPads: (kinds: string[]) => void (pads = kinds.map((k, i) => (k ? makePad(k, i) : (null as unknown as Gamepad)))),
@@ -270,3 +341,14 @@ const loop = (now: number) => {
 };
 requestAnimationFrame(loop);
 ui.title();
+const n = Number(q.get('players') ?? 1);
+const goTo: Record<string, () => void> = {
+  cup: () => (ui.menu(), dev.click('cup')),
+  trial: () => (ui.menu(), dev.click('trial')),
+  trialresults: () => dev.trialResults(),
+  cupresults: () => dev.cupResults(1, n),
+  standings: () => (dev.cupResults(2, n), dev.click('standings')),
+  cupover: () => dev.cupResults(3, n),
+  podium: () => (dev.cupResults(3, n), dev.click('standings')),
+};
+goTo[q.get('go') ?? '']?.();

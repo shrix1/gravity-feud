@@ -88,6 +88,20 @@ export class Dresser {
     this.base = base;
   }
 
+  /** The same materials for a rider who is not really there: half the pixels, cold light on the edges, no shadow. */
+  ghostly(set: Record<string, THREE.Material>): Record<string, THREE.Material> {
+    const out: Record<string, THREE.Material> = {};
+    for (const k in set) {
+      const m = set[k].clone() as THREE.MeshPhysicalNodeMaterial;
+      const noise = T.interleavedGradientNoise(T.screenCoordinate.xy.add(T.frameId.mod(32).mul(5.588)));
+      const edge = T.normalView.dot(T.positionViewDirection).abs().oneMinus().toVar();
+      m.maskNode = noise.lessThan(edge.mul(0.55).add(0.3));
+      m.emissiveNode = rgb(0x58c8ff).mul(edge.pow(2).mul(0.9).add(0.12));
+      out[k] = m;
+    }
+    return out;
+  }
+
   /** One material for a whole bike; the vertex attribute `part` says what each piece is made of. */
   async bikeMaterials(): Promise<Record<string, THREE.Material>> {
     if (this.bike) return this.bike;

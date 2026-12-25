@@ -1,8 +1,9 @@
 /** Menus, instruments and notices of Gravity Feud, laid over the 3D canvas. See docs/UI.md. */
 import './ui.css';
 import type { RaceConfig } from '../../shared/types.ts';
-import type { CreateUi, UiApi } from './api.ts';
+import type { CreateUi, CupState, UiApi } from './api.ts';
 import { Shell } from './core.ts';
+import { cupSetup, podium, standings } from './cup.ts';
 import type { Ctx } from './ctx.ts';
 import { Hud } from './hud.ts';
 import { home, hub, room, setHome } from './online.ts';
@@ -34,19 +35,9 @@ export const createUi: CreateUi = (root, game) => {
       saveT = window.setTimeout(() => game.save(), 90);
     },
     track: () => game.tracks.find((t) => t.id === game.profile.track) ?? game.tracks[0],
-    start(f) {
-      cfg = f;
-      loading.show(0, 'Getting ready', f.track);
-      s.clear();
-      game.startRace(f).catch((e: unknown) => {
-        loading.hide();
-        racing = false;
-        hud.show(false);
-        s.reset(menu(c), setup(c));
-        game.sound('error');
-        s.notice(e instanceof Error && e.message ? e.message : 'The race could not be started', 'warn');
-      });
-    },
+    cupSplit: false,
+    start: (f) => begin(f, 'Getting ready', () => game.startRace(f), () => s.reset(menu(c), page())),
+    startCup: (f) => begin(f, 'Getting ready', () => game.startCup(f), () => s.reset(menu(c), page())),
     leaveRace(to) {
       racing = paused = false;
       hud.show(false);
@@ -58,6 +49,40 @@ export const createUi: CreateUi = (root, game) => {
     },
   };
   const loading = new Loading(c);
+  /** the page a race is set up on */
+  const page = () => (c.mode === 'cup' ? cupSetup(c) : setup(c));
+  /** Loading screen first, then the job; when it fails, back to where the player came from and a word about why. */
+  const begin = (f: RaceConfig, label: string, job: () => Promise<void>, back: () => void) => {
+    cfg = f;
+    clearTimeout(saveT);
+    game.save();
+    s.clear();
+    loading.show(0, label, f.track);
+    job().catch((e: unknown) => {
+      loading.hide();
+      racing = false;
+      hud.show(false);
+      back();
+      game.sound('error');
+      s.notice(e instanceof Error && e.message ? e.message : 'The race could not be started', 'warn');
+    });
+  };
+  /** between two cup races, and after the last */
+  const table = (f: RaceConfig, cup: CupState) => {
+    if (cup.over)
+      return s.reset(
+        podium(c, cup, (what) => {
+          if (what === 'cup') c.mode = 'cup';
+          c.leaveRace(what === 'cup' ? 'setup' : 'menu');
+        }),
+      );
+    s.reset(
+      standings(c, cup, (what) => {
+        if (what === 'menu') return c.leaveRace('menu');
+        begin({ ...f, track: cup.tracks[cup.round] ?? f.track }, `Race ${cup.round + 1} of ${cup.rounds}`, () => game.nextCupRace(), () => table(f, cup));
+      }),
+    );
+  };
   root.prepend(hud.el);
   root.append(loading.el);
   // notices stay readable above the loading screen
@@ -68,7 +93,7 @@ export const createUi: CreateUi = (root, game) => {
     const to = performance.now() < nextUntil ? next : null;
     loading.hide();
     hud.show(false);
-    if (to === 'setup') s.reset(menu(c), setup(c));
+    if (to === 'setup') s.reset(menu(c), page());
     else if (to === 'room') game.net.room ? s.reset(...home(c), room(c)) : s.reset(menu(c), hub(c));
     else s.reset(menu(c));
   };
@@ -131,9 +156,12 @@ export const createUi: CreateUi = (root, game) => {
       if (best?.isNew) hud.keepSplits();
       hud.show(false);
       game.input.takeMenu();
+      // a copy: the game moves its own table on while ours is still on show
+      const cup = game.cup && !f.online ? structuredClone(game.cup) : null;
       s.reset(
-        results(c, r, f, best, (what) => {
-          if (what === 'again') {
+        results(c, r, f, best, cup, (what) => {
+          if (what === 'standings') table(f, cup!);
+          else if (what === 'again') {
             s.clear();
             loading.show(0, 'Back to the start', f.track);
             game.restart();

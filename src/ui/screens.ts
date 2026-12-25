@@ -1,10 +1,12 @@
 /** Title, main menu, race setup, split-screen joining, rider, credits. */
 import type { MenuPress } from '../input/input.ts';
-import type { DeviceId, Difficulty, RaceConfig, RiderLook } from '../../shared/types.ts';
+import type { DeviceId, Difficulty, LocalPlayer, RaceConfig, RiderLook } from '../../shared/types.ts';
 import { MAX_RIDERS, SUSPENSION, TYRES } from '../../shared/types.ts';
 import { button, choice, plate, sign, slam, slider, ties, toggle, type Item, type Make, type Row } from './core.ts';
 import { courseMap, coursePicture, courseProfile } from './course.ts';
-import type { Ctx, SetupMode } from './ctx.ts';
+import { bestTimes } from './board.ts';
+import { cupSetup } from './cup.ts';
+import type { Ctx, JoinSlot, SetupMode } from './ctx.ts';
 import { CREDITS, DIFFICULTY, DIFFICULTY_NOTE, KITS, PAINT, PARTS, type PaintKey } from './data.ts';
 import { clamp, clock, h, inkOn, listed, raw, thousands, wrap } from './dom.ts';
 import { letterEntry } from './entry.ts';
@@ -72,6 +74,7 @@ export const menu = (c: Ctx): Make => () => {
   const note = h('p.said');
   const say: Record<string, string> = {
     race: 'You against the hill, and seven people who want you off it',
+    cup: 'Three mountains, one table. Fifteen points for a win',
     split: 'Two to four on one screen. Pads, and both halves of the keyboard',
     online: 'Quick match, or a room with a four-letter code',
     trial: 'No rivals. The clock is enough',
@@ -89,6 +92,7 @@ export const menu = (c: Ctx): Make => () => {
   };
   const items: Item[] = [
     button('race', 'Race', setupAs('race')),
+    button('cup', 'Cup', () => ((c.mode = 'cup'), go(cupSetup(c))())),
     button('split', 'Split screen', () => ((c.mode = 'split'), go(split(c))())),
     button('online', 'Online', go(hub(c))),
     button('trial', 'Time trial', setupAs('trial')),
@@ -108,7 +112,27 @@ export const menu = (c: Ctx): Make => () => {
   return { name: 'menu', el, items, prompts: () => [{ key: 'ok', label: 'Choose' }, { key: 'back', label: 'Title' }], back: () => (game.sound('back'), s.reset(title(c))) };
 };
 
+// ------------------------------------------------------------------ who rides
+export const joinedSlots = (c: Ctx) => c.slots.filter(Boolean) as JoinSlot[];
+export const crewChips = (c: Ctx) => h('div.crew', null, ...joinedSlots(c).map((q) => h('span', { style: `background:${q.look.primary};color:${inkOn(q.look.primary)}` }, q.look.number)));
+/** The local players of a race; null (and a word about it) when one of them has no controller any more. */
+export function lineup(c: Ctx, many: boolean): LocalPlayer[] | null {
+  const { s, game } = c;
+  if (!many) return [{ device: game.input.lastDevice, look: game.profile.look }];
+  const gone = c.slots.findIndex((q) => q && !game.input.connected(q.device));
+  if (gone >= 0) {
+    game.sound('error');
+    s.notice(`Player ${gone + 1}'s controller is not connected`, 'warn');
+    return null;
+  }
+  return joinedSlots(c).map((q) => ({ device: q.device, look: q.look }));
+}
+
 // ------------------------------------------------------------------ course and race options
+/** Who rides ahead of you in a time trial. */
+export const ghostRow = (c: Ctx): Row =>
+  choice<'mine' | 'best' | 'off'>(c.s, 'ghost', 'Ride against', [['mine', 'My best'], ['best', 'Fastest online'], ['off', 'Nobody']], () => c.game.settings.ghost, (v) => ((c.game.settings.ghost = v), c.save()), { note: 'A ghost of the run, on the course with you' });
+
 export const setup = (c: Ctx): Make => () => {
   const { s, game } = c;
   const p = game.profile;
@@ -118,6 +142,8 @@ export const setup = (c: Ctx): Make => () => {
   if (humans + p.bots < 2) p.bots = 1;
   p.bots = Math.min(p.bots, maxBots);
 
+  const board = trial ? bestTimes(c) : null;
+  board?.load(c.track().id, c.track().name);
   const face = h('div.course');
   const many = game.tracks.length > 1;
   const draw = () => {
@@ -149,6 +175,7 @@ export const setup = (c: Ctx): Make => () => {
     slam(face, d);
     game.sound('tick');
     trackRow.sync();
+    board?.load(id, c.track().name);
   };
   const turn = (d: number) => {
     const n = game.tracks.length;
@@ -161,7 +188,8 @@ export const setup = (c: Ctx): Make => () => {
       game.sound('error');
       return s.notice('That course is still locked', 'warn');
     }
-    const players = c.mode === 'split' ? c.slots.flatMap((q) => (q ? [{ device: q.device, look: q.look }] : [])) : [{ device: game.input.lastDevice, look: p.look }];
+    const players = lineup(c, c.mode === 'split');
+    if (!players) return;
     const cfg: RaceConfig = { mode: trial ? 'trial' : 'race', track: p.track, players, bots: trial ? 0 : p.bots, difficulty: p.difficulty, fighting: trial ? false : p.fighting };
     game.sound('start');
     c.start(cfg);
@@ -173,7 +201,8 @@ export const setup = (c: Ctx): Make => () => {
   const dn = diff.el.querySelector('small')!;
   // a single course is no choice: the card already names it
   const rows: Item[] = many ? [trackRow] : [];
-  if (!trial)
+  if (trial) rows.push(ghostRow(c));
+  else
     rows.push(
       diff,
       choice<number>(s, 'bots', 'Rivals', Array.from({ length: maxBots + 1 - (humans < 2 ? 1 : 0) }, (_, i) => i + (humans < 2 ? 1 : 0)).map((n) => [n, n ? String(n) : 'None']), () => p.bots, saved((v) => (p.bots = v)), { ends: true }),
@@ -181,11 +210,13 @@ export const setup = (c: Ctx): Make => () => {
     );
   const start = button('start', trial ? 'Beat the clock' : 'Start race', go, 'big');
   const items = [...rows, start];
-  const crew = c.mode === 'split' ? h('div.crew', null, ...c.slots.flatMap((q) => (q ? [h('span', { style: `background:${q.look.primary};color:${inkOn(q.look.primary)}` }, q.look.number)] : []))) : null;
-  const el = h('section.setup', null, face, h('div.slab.right', null, sign(trial ? 'Time trial' : c.mode === 'split' ? 'Split screen' : 'Race'), crew, h('div.rows', null, ...rows.map((r) => r.el)), start.el));
+  const crew = c.mode === 'split' ? crewChips(c) : null;
+  const el = h('section.setup', null, face, h('div.slab.right', null, sign(trial ? 'Time trial' : c.mode === 'split' ? 'Split screen' : 'Race'), crew, h('div.rows', null, ...rows.map((r) => r.el)), start.el, board?.el));
+  el.classList.toggle('timed', trial);
   return {
     name: 'setup',
     el,
+    close: () => board?.close(),
     items,
     start: 'start',
     prompts: () => [{ key: 'ok', label: 'Choose' }, { key: 'leftright', label: 'Change' }, ...(many ? [{ key: 'tabs' as const, label: 'Course' }] : []), { key: 'start', label: 'Start', run: go, padOnly: true }, { key: 'back', label: 'Back' }],
@@ -208,7 +239,7 @@ export const split = (c: Ctx): Make => () => {
   const boxes = [0, 1, 2, 3].map(() => h('div.slot'));
   const foot = h('p.foot');
   const el = h('section.split', null, sign('Split screen'), h('div.slots', null, ...boxes), foot);
-  const joined = () => c.slots.filter(Boolean) as NonNullable<(typeof c.slots)[number]>[];
+  const joined = () => joinedSlots(c);
   const all = () => joined().length >= 2 && joined().every((q) => q.ready);
 
   const free = () => {
@@ -262,7 +293,10 @@ export const split = (c: Ctx): Make => () => {
     joined().forEach((q, k) => (k ? (game.profile.others[k - 1] = { ...q.look }) : null));
     c.save();
     game.sound('ok');
-    s.push(setup(c));
+    if (c.mode === 'cup') {
+      c.cupSplit = true;
+      s.pop();
+    } else s.push(setup(c));
   };
   const usedKit = (k: number, but: unknown) => joined().some((q) => q !== but && q.look.primary === KITS[k].primary);
   const join = (d: DeviceId) => {
@@ -332,7 +366,7 @@ export const split = (c: Ctx): Make => () => {
     name: 'split',
     el,
     items: [],
-    prompts: () => [...(all() ? [{ key: 'start' as const, label: 'Choose the course', run: onward }] : []), { key: 'back', label: joined().length ? 'Hold to leave' : 'Back', run: leave }],
+    prompts: () => [...(all() ? [{ key: 'start' as const, label: c.mode === 'cup' ? 'Back to the cup' : 'Choose the course', run: onward }] : []), { key: 'back', label: joined().length ? 'Hold to leave' : 'Back', run: leave }],
     press,
     back: leave,
     devices: () => {

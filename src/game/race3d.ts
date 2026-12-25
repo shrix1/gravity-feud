@@ -10,6 +10,7 @@ import { handProps, type Models } from '../render/models.ts';
 import { type Dresser, type Kit, kitOf } from '../render/dress.ts';
 import { RiderView, setLinkage } from '../render/riderview.ts';
 import type { View } from '../render/view.ts';
+import type { Ghost } from './ghost.ts';
 import { lerpState } from './lerpstate.ts';
 import type { Stage } from './stage.ts';
 
@@ -131,6 +132,7 @@ export class Race3D {
       const p = this.stage.foliage.uPush.array[i] as THREE.Vector4;
       if (i < 8) p.set(s.x, s.y, s.z, s.mode === RiderMode.AIR ? 0 : 1);
     });
+    this.haunt(d);
     this.flying.forEach((o, i) => {
       const b = this.sim.bottles[i];
       o.visible = !!b;
@@ -139,6 +141,38 @@ export class Race3D {
       o.rotation.set(b.t * 17, b.t * 5, i);
     });
     return out;
+  }
+
+  // ------------------------------------------------------------------ ghost
+  private ghost: { run: Ghost; view: RiderView } | null = null;
+  addGhost(run: Ghost, set: RiderSet, dresser: Dresser, mats: { bike: Record<string, THREE.Material>; body: Record<string, THREE.Material> }) {
+    const view = new RiderView(this.stage.ground, set.bikes, set.bodies);
+    set.bikes.forEach((b) => dresser.wear(b, dresser.ghostly(mats.bike), set.kit));
+    set.bodies.forEach((b) => dresser.wear(b, dresser.ghostly(mats.body), set.kit));
+    view.group.traverse((o) => (o.castShadow = false));
+    view.group.visible = false;
+    this.stage.scene.add(view.group);
+    this.ghost = { run, view };
+  }
+  /** seconds rider i is behind (+) or ahead of (-) the ghost */
+  behindGhost(i: number): number | null {
+    const t = this.ghost?.run.timeAt(this.sim.riders[i].s.progress);
+    return t === null || t === undefined || this.sim.phase !== 'race' ? null : this.sim.time - t;
+  }
+  private haunt(dt: number) {
+    const g = this.ghost;
+    if (!g) return;
+    const t = this.sim.time;
+    const on = this.sim.phase === 'race' && t > 0 && t < g.run.run.time + 3;
+    g.view.group.visible = on;
+    if (!on) return;
+    const s = g.run.at(t);
+    g.view.update(s, dt);
+    const me = this.shown[this.humans()[0]];
+    // riding inside your own ghost is no fun to look at
+    const d = Math.hypot(me.x - s.x, me.y - s.y, me.z - s.z);
+    g.view.group.visible = d > 1.1;
+    g.view.setLod(d < 14 ? 0 : d < 38 ? 1 : 2);
   }
 
   // ------------------------------------------------------------------ online
@@ -320,5 +354,6 @@ export class Race3D {
   dispose() {
     for (const r of this.riders) this.stage.scene.remove(r.group);
     for (const o of this.flying) this.stage.scene.remove(o);
+    if (this.ghost) this.stage.scene.remove(this.ghost.view.group);
   }
 }

@@ -1,7 +1,10 @@
 /** Everything around a race except the instruments: loading, pause, results. */
 import type { DeviceId, RaceConfig, RaceResult } from '../../shared/types.ts';
 import { button, plate, sign, type Item, type Make } from './core.ts';
+import type { CupState } from './api.ts';
+import { bestTimes } from './board.ts';
 import { courseMap } from './course.ts';
+import { askLeave } from './cup.ts';
 import type { Ctx } from './ctx.ts';
 import { TIPS } from './data.ts';
 import { clock, h, inkOn, listed, ordinal, raw, thousands } from './dom.ts';
@@ -50,6 +53,7 @@ export class Loading {
 // ------------------------------------------------------------------ pause
 export const pause = (c: Ctx, cfg: RaceConfig, by: DeviceId | undefined, done: (what: 'resume' | 'restart' | 'quit') => void): Make => () => {
   const { s, game } = c;
+  const cup = cfg.online ? null : game.cup;
   const who = h('div.by');
   const board = h('div.gone');
   /** players whose controller is missing; a lone rider may use anything */
@@ -80,11 +84,11 @@ export const pause = (c: Ctx, cfg: RaceConfig, by: DeviceId | undefined, done: (
   };
   const items: Item[] = [
     button('resume', 'Back to the race', resume),
-    ...(cfg.online ? [] : [button('restart', 'Restart', () => (game.sound('start'), done('restart')))]),
+    ...(cfg.online ? [] : [button('restart', cup ? 'Restart race' : 'Restart', () => (game.sound('start'), done('restart')))]),
     button('options', 'Options', () => (game.sound('ok'), s.push(options(c)))),
-    button('quit', cfg.online ? 'Leave the race' : 'Quit the race', () => (game.sound('back'), done('quit'))),
+    cup ? button('leave', 'Leave cup', () => (game.sound('ok'), s.push(askLeave(c, () => done('quit')), true))) : button('quit', cfg.online ? 'Leave the race' : 'Quit the race', () => (game.sound('back'), done('quit'))),
   ];
-  const el = h('section.pause', null, h('div.slab', null, sign('Paused'), who, h('nav', null, ...items.map((i) => i.el)), cfg.online ? h('p.said', null, 'The others are still riding') : null), board);
+  const el = h('section.pause', null, h('div.slab', null, sign('Paused'), who, h('nav', null, ...items.map((i) => i.el)), cfg.online ? h('p.said', null, 'The others are still riding') : cup ? h('p.said', null, `Cup, race ${cup.round} of ${cup.rounds}`) : null), board);
   return {
     name: 'pause',
     el,
@@ -101,8 +105,8 @@ export function mineOf(r: RaceResult[], cfg: RaceConfig): RaceResult[] {
   return r.filter((q) => q.human).sort((a, b) => a.id - b.id).slice(0, cfg.players.length);
 }
 
-export const results = (c: Ctx, r: RaceResult[], cfg: RaceConfig, best: { time: number; isNew: boolean } | null, done: (what: 'again' | 'course' | 'menu' | 'room') => void): Make => () => {
-  const { game } = c;
+export const results = (c: Ctx, r: RaceResult[], cfg: RaceConfig, best: { time: number; isNew: boolean } | null, cup: CupState | null, done: (what: 'again' | 'course' | 'menu' | 'room' | 'standings') => void): Make => () => {
+  const { s, game } = c;
   const mph = game.settings.graphics.units === 'mph';
   const spd = (v: number) => `${Math.round(v * (mph ? 2.23694 : 3.6))}`;
   const all = [...r].sort((a, b) => a.place - b.place);
@@ -141,13 +145,23 @@ export const results = (c: Ctx, r: RaceResult[], cfg: RaceConfig, best: { time: 
   });
   if (!all.length) table.append(h('p', null, 'Nobody finished'));
 
-  const act = (id: string, label: string, what: 'again' | 'course' | 'menu' | 'room', cls = 'line') => button(id, label, () => (game.sound(what === 'again' ? 'start' : 'ok'), done(what)), cls);
-  const items: Item[] = cfg.online ? [act('room', 'Back to the room', 'room', 'big'), act('menu', 'Leave', 'menu')] : [act('again', trial ? 'Go again' : 'Race again', 'again', 'big'), act('course', 'Change course', 'course'), act('menu', 'Main menu', 'menu')];
+  // a time trial has one rider: his figures in a column, and beside them everybody else's best
+  const public10 = trial ? bestTimes(c, { note: () => (game.settings.shareTimes ? '' : 'Sharing is off in the options, so your time is not sent.') }) : null;
+  public10?.load(cfg.track, track?.name ?? '');
+  const figures =
+    trial && me
+      ? h('div.slip.figures', null, h('div.cap', null, h('h2', null, 'This run')), h('dl', null, ...([['Points', thousands(me.score)], ['Best trick', me.bestTrick || 'None'], ['Biggest air', `${me.biggestAir.toFixed(1)} s`], ['Top speed', `${spd(me.topSpeed)} ${mph ? 'mph' : 'km/h'}`], ['Crashes', String(me.crashes)]] as [string, string][]).flatMap(([k, v]) => [h('dt', null, k), h('dd', null, v)])))
+      : null;
+
+  const act = (id: string, label: string, what: 'again' | 'course' | 'menu' | 'room' | 'standings', cls = 'line') => button(id, label, () => (game.sound(what === 'again' ? 'start' : 'ok'), done(what)), cls);
+  const leave = () => (game.sound('ok'), s.push(askLeave(c, () => done('menu')), true));
+  const items: Item[] = cup ? [act('standings', cup.over ? 'Final standings' : 'Cup standings', 'standings', 'big'), ...(cup.over ? [] : [button('leave', 'Leave cup', leave, 'line')])] : cfg.online ? [act('room', 'Back to the room', 'room', 'big'), act('menu', 'Leave', 'menu')] : [act('again', trial ? 'Go again' : 'Race again', 'again', 'big'), act('course', 'Change course', 'course'), act('menu', 'Main menu', 'menu')];
   return {
     name: 'results',
-    el: h('section.results', null, h('div.left', null, sign('Finish'), boards, line), table, h('div.acts', null, ...items.map((i) => i.el))),
+    el: h('section.results' + (trial ? '.timed' : ''), null, h('div.left', null, sign(cup ? `Race ${cup.round} of ${cup.rounds}` : 'Finish'), boards, line), ...(trial ? [figures, public10!.el] : [table]), h('div.acts', null, ...items.map((i) => i.el))),
     items,
     back: () => items.at(-1)!.ok!({ device: 'kb1', mouse: false }),
-    prompts: () => [{ key: 'ok', label: 'Choose' }, { key: 'back', label: cfg.online ? 'Leave' : 'Main menu' }],
+    close: () => public10?.close(),
+    prompts: () => [{ key: 'ok', label: 'Choose' }, { key: 'back', label: cup ? (cup.over ? 'Final standings' : 'Leave cup') : cfg.online ? 'Leave' : 'Main menu' }],
   };
 };

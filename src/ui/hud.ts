@@ -85,12 +85,14 @@ class View {
   private splitGap = document.createTextNode('');
   private pts = document.createTextNode('');
   private ptsEl = h('div.pts');
+  private dlt = h('div.dlt');
+  private dltText = document.createTextNode('');
   private fps = document.createTextNode('');
   private fpsEl = h('div.fps');
   private clockEl: HTMLElement;
 
   // last values written
-  private L = { place: -1, total: -1, tenth: -1, speed: -1, boost: -1, boosting: false, weapon: -1, ammo: -1, bal: -1, balOn: false, done: -1, score: -1, air: -1, airOn: false, down: false, downF: -1, tx: -1, ty: -1, tOn: false, tLock: false, wrong: false, fin: false, fps: -1, low: false, h3: false };
+  private L = { place: -1, total: -1, tenth: -1, speed: -1, boost: -1, boosting: false, weapon: -1, ammo: -1, bal: -1, balOn: false, done: -1, score: -1, air: -1, airOn: false, down: false, downF: -1, tx: -1, ty: -1, tOn: false, tLock: false, wrong: false, fin: false, fps: -1, low: false, h3: false, dOn: false, d: NaN, dAt: 0, dAhead: false };
   private downMax = 1;
   private callUntil = 0;
   private callText = '';
@@ -122,6 +124,7 @@ class View {
 
     this.place.append(raw('<span class="ties"><i></i><i></i></span>'), h('b', null, this.placeNum), h('sup', null, this.placeOrd), h('small', null, this.placeTot));
     this.clockEl = h('div.clk', null, this.time[0].el, this.time[1].el, h('u', null, ':'), this.time[2].el, this.time[3].el, h('u', null, '.'), this.time[4].el);
+    this.dlt.append(this.dltText);
     this.ptsEl.append(this.pts, h('small', null, 'pts'));
     this.split.append(h('b', null, this.splitTime), h('span', null, this.splitGap));
     this.spd.append(h('div.kph', null, ...this.speed.map((w) => w.el), h('small', null, mph ? 'mph' : 'km/h')), this.nrg);
@@ -148,7 +151,7 @@ class View {
     this.down.append(h('b', null, 'Down'), h('p', null, 'Mash ', this.downGlyph, ' to get up'), h('div', null, this.downFill));
     this.fpsEl.append(this.fps, h('small', null, 'fps'));
     const tag = many ? h('div.hname', null, h('b', null, player.look.number), h('span', null, player.look.name || `Player ${index + 1}`)) : null;
-    this.el.append(this.bar, h('div.c-tl', null, this.place, tag ?? ''), h('div.c-tr', null, this.clockEl, trial && best ? h('div.ref', null, h('small', null, 'Best'), clock(best)) : '', this.ptsEl, this.split, this.fpsEl), h('div.c-bl', null, this.toast, this.lad), h('div.c-br', null, this.feed, this.air, this.spd), this.bal, this.tgt, this.wrong, this.call, this.count, this.down, this.fin);
+    this.el.append(this.bar, h('div.c-tl', null, this.place, tag ?? ''), h('div.c-tr', null, this.clockEl, this.dlt, trial && best ? h('div.ref', null, h('small', null, 'Best'), clock(best)) : '', this.ptsEl, this.split, this.fpsEl), h('div.c-bl', null, this.toast, this.lad), h('div.c-br', null, this.feed, this.air, this.spd), this.bal, this.tgt, this.wrong, this.call, this.count, this.down, this.fin);
     for (let i = 0; i < 3; i++) this.speed[i].set(i === 2 ? 0 : BLANK);
     this.time[0].set(BLANK);
     for (let i = 1; i < 5; i++) this.time[i].set(0);
@@ -260,6 +263,22 @@ class View {
         L.air = a;
         this.airT[0].set(Math.floor(a / 10));
         this.airT[1].set(a % 10);
+      }
+    }
+    // ---- against the ghost: five times a second is as much as anybody can read
+    const dn = typeof f.delta === 'number' && Number.isFinite(f.delta);
+    if (dn !== L.dOn) {
+      this.dlt.classList.toggle('on', (L.dOn = dn));
+      L.dAt = 0;
+    }
+    if (dn && now - L.dAt >= 0.2) {
+      const d = Math.round(f.delta! * 100) / 100;
+      L.dAt = now;
+      if (d !== L.d) {
+        L.d = d;
+        this.dltText.data = signed(d);
+        const ahead = d <= 0;
+        if (ahead !== L.dAhead) this.dlt.classList.toggle('up', (L.dAhead = ahead));
       }
     }
     // ---- points
@@ -386,7 +405,7 @@ class View {
         this.splitTime.data = clock(e.time);
         const ref = this.bestSplits?.[e.index];
         const d = ref ? e.time - ref : 0;
-        this.splitGap.data = ref ? `${d < 0 ? '−' : '+'}${Math.abs(d).toFixed(2)}` : `Split ${e.index}`;
+        this.splitGap.data = ref ? signed(d) : `Split ${e.index}`;
         this.split.className = `spl on${ref ? (d < 0 ? ' up' : ' dn') : ''}`;
         this.splitUntil = this.now + 3.2;
         if (!calm()) this.split.animate(PRINT, 180);
@@ -399,6 +418,8 @@ class View {
     }
   }
 }
+/** -1.24, +0.80 */
+export const signed = (d: number) => `${d <= 0 ? (d > -0.005 ? '' : '−') : '+'}${Math.abs(d).toFixed(2)}`;
 const pct = (v: number) => (v <= 0 ? 0 : v >= 1 ? 100 : Math.round(v * 100));
 
 const UP: Keyframe[] = [{ transform: 'translateY(.5em) rotate(-5deg) scale(1.12)' }, { transform: 'rotate(3deg)' }, { transform: 'none' }];

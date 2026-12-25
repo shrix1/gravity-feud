@@ -1,6 +1,6 @@
 /** The whole game: menus on top, one mountain underneath, races on the mountain. Implements what the menus need (GameApi). */
 import * as THREE from 'three/webgpu';
-import { type BikeState, emptyInput, newBikeState, type DeviceId, type GameEvent, type LocalPlayer, MAX_RIDERS, type RaceConfig, RiderMode, type RiderLook, Weapon } from '../../shared/types.ts';
+import { type BikeState, emptyInput, newBikeState, type DeviceId, type GameEvent, type LocalPlayer, MAX_RIDERS, type RaceConfig, type RaceResult, RiderMode, type RiderLook, Weapon } from '../../shared/types.ts';
 import { clamp } from '../../shared/math.ts';
 import { GameAudio, type Ear } from '../audio/audio.ts';
 import { InputManager, type PlayerExtras } from '../input/input.ts';
@@ -14,7 +14,10 @@ import { Loaders } from '../render/loaders.ts';
 import { Models } from '../render/models.ts';
 import { RiderView } from '../render/riderview.ts';
 import { View } from '../render/view.ts';
-import type { CreateUi, GameApi, HudFrame, Profile, Settings, TrackInfo, UiApi } from '../ui/api.ts';
+import { type BoardEntry, type BoardSubmit, toBase64 } from '../../shared/protocol.ts';
+import { TRACKS } from '../../shared/tracks/index.ts';
+import type { BoardRow, CreateUi, CupState, GameApi, HudFrame, Profile, Settings, TrackInfo, UiApi } from '../ui/api.ts';
+import { Ghost, loadGhost, packRun, Recorder, type Run, saveGhost, unpackRun } from './ghost.ts';
 import { Race3D } from './race3d.ts';
 import { ROSTER } from './roster.ts';
 import { Stage } from './stage.ts';
@@ -22,6 +25,7 @@ import { loadSave, writeSave } from './store.ts';
 import { trackInfos } from './trackinfo.ts';
 
 const P = new THREE.Vector3();
+const CUP_POINTS = [15, 12, 10, 8, 6, 4, 2, 1];
 type Rect = { x: number; y: number; w: number; h: number };
 const LAYOUT: Rect[][] = [
   [{ x: 0, y: 0, w: 1, h: 1 }],
@@ -235,6 +239,90 @@ export class Game implements GameApi {
     await (this.gfx.renderer.backend as unknown as { device?: GPUDevice }).device?.queue.onSubmittedWorkDone();
   }
 
+  // ------------------------------------------------------------------ cup
+  cup: CupState | null = null;
+  private cupCfg: RaceConfig | null = null;
+  /** the same rivals in every round */
+  private cupRivals: RiderLook[] = [];
+  startCup(cfg: RaceConfig): Promise<void> {
+    const tracks = TRACKS.map((t) => t.id);
+    const bots = Math.min(cfg.bots, MAX_RIDERS - cfg.players.length);
+    this.cupRivals = [...ROSTER].sort(() => Math.random() - 0.5).slice(0, bots);
+    this.cupCfg = { ...cfg, mode: 'race', online: undefined };
+    this.cup = { round: 1, rounds: tracks.length, tracks, table: [], over: false };
+    return this.startRace({ ...this.cupCfg, track: tracks[0] });
+  }
+  nextCupRace(): Promise<void> {
+    const c = this.cup;
+    if (!c || c.over || !this.cupCfg || this.phase !== 'results') return Promise.resolve();
+    c.round++;
+    for (const r of c.table) r.gained = 0;
+    return this.startRace({ ...this.cupCfg, track: c.tracks[c.round - 1] });
+  }
+  private scoreCup(list: RaceResult[]) {
+    const c = this.cup;
+    const race = this.race;
+    if (!c || !race) return;
+    const people = race.humans();
+    for (const r of list) {
+      let row = c.table.find((q) => q.id === r.id);
+      if (!row) c.table.push((row = { id: r.id, name: r.name, colour: race.looks[r.id].primary, me: people.includes(r.id), human: r.human, points: 0, gained: 0 }));
+      row.gained = CUP_POINTS[r.place - 1] ?? 0;
+      row.points += row.gained;
+    }
+    const placed = (id: number) => list.find((r) => r.id === id)?.place ?? 99;
+    // equal points: whoever did better in the last race
+    c.table.sort((a, b) => b.points - a.points || placed(a.id) - placed(b.id));
+    c.over = c.round >= c.rounds;
+  }
+
+  // ------------------------------------------------------------------ best times
+  private recorder: Recorder | null = null;
+  private sending: Promise<unknown> = Promise.resolve();
+  async board(track: string): Promise<BoardRow[] | null> {
+    await this.sending;
+    try {
+      const r = await fetch(`/api/board/${encodeURIComponent(track)}?player=${encodeURIComponent(this.saved.id)}`, { signal: AbortSignal.timeout(6000) });
+      if (!r.ok) return null;
+      const j = (await r.json()) as { list?: BoardEntry[] };
+      return (j.list ?? []).map((e) => ({ rank: e.rank, name: e.name, time: e.time / 1000, me: e.me }));
+    } catch {
+      return null;
+    }
+  }
+  /** who to ride against in a trial */
+  private async findGhost(track: string): Promise<Run | null> {
+    const want = this.settings.ghost;
+    if (want === 'off') return null;
+    if (want === 'best')
+      try {
+        const r = await fetch(`/api/board/${encodeURIComponent(track)}`, { signal: AbortSignal.timeout(4000) });
+        const top = r.ok ? ((await r.json()) as { list?: BoardEntry[] }).list?.find((e) => e.ghost) : null;
+        if (top) {
+          const g = await fetch(`/api/ghost/${encodeURIComponent(top.ghost!)}`, { signal: AbortSignal.timeout(6000) });
+          const run = g.ok ? await unpackRun(new Uint8Array(await g.arrayBuffer())) : null;
+          if (run?.track === track) return { ...run, name: top.name };
+        }
+      } catch {
+        // no connection: my own ghost is better than none
+      }
+    return loadGhost(track);
+  }
+  private keepRun(cfg: RaceConfig, time: number, isNew: boolean) {
+    const rec = this.recorder;
+    this.recorder = null;
+    if (!rec || cfg.mode !== 'trial' || !(time > 0)) return;
+    const run = rec.take(cfg.track, cfg.players[0].look, time);
+    const world = this.stage!.world;
+    this.sending = (async () => {
+      const z = await packRun(run).catch(() => null);
+      if (z && isNew) await saveGhost(z, cfg.track);
+      if (!this.settings.shareTimes) return;
+      const b: BoardSubmit = { player: this.saved.id, name: run.name, time: Math.round(time * 1000), difficulty: cfg.difficulty, mode: 'trial', floor: Math.round((world.finishS / 38) * 1000), ghost: z ? toBase64(z) : undefined };
+      await fetch(`/api/board/${encodeURIComponent(cfg.track)}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b), signal: AbortSignal.timeout(8000) });
+    })().catch(() => {});
+  }
+
   startRace(cfg: RaceConfig): Promise<void> {
     const run = this.busy.then(() => this.begin(cfg, null));
     this.busy = run.catch(() => {});
@@ -265,7 +353,7 @@ export class Game implements GameApi {
     } else {
       const bots = cfg.mode === 'race' ? Math.min(cfg.bots, MAX_RIDERS - cfg.players.length) : 0;
       kinds = [...cfg.players.map(() => 'human' as const), ...Array<'bot'>(bots).fill('bot')];
-      const pool = [...ROSTER].sort(() => Math.random() - 0.5);
+      const pool = this.cup ? this.cupRivals : [...ROSTER].sort(() => Math.random() - 0.5);
       looks = [...cfg.players.map((p) => p.look), ...pool.slice(0, bots)];
       seed = Math.floor(Math.random() * 1e9);
       // humans start from the back row when there is somebody to chase
@@ -277,6 +365,14 @@ export class Game implements GameApi {
     const sets = await Race3D.sets(this.models, this.dresser, looks);
     const race = new Race3D(this.stage!, cfg, looks, kinds, seed, sets);
     this.race = race;
+    this.recorder = cfg.mode === 'trial' && !net ? new Recorder() : null;
+    if (cfg.mode === 'trial' && !net) {
+      const run = await this.findGhost(cfg.track);
+      if (run) {
+        const [set] = await Race3D.sets(this.models, this.dresser, [run.look]);
+        race.addGhost(new Ghost(run), set, this.dresser, { bike: await this.dresser.bikeMaterials(), body: await this.dresser.bodyMaterials({}) });
+      }
+    }
     if (net) {
       race.sim.serverPlaces = true;
       // riders may have changed hands while this machine was loading
@@ -322,6 +418,7 @@ export class Game implements GameApi {
     if (this.cfg) void this.startRace(this.cfg).catch(() => this.quitToMenu());
   }
   quitToMenu() {
+    this.cup = null;
     this.phase = 'loading';
     this.paused = false;
     this.audio.stopRace();
@@ -501,6 +598,8 @@ export class Game implements GameApi {
       if (t) t.bestTime = this.saved.best[cfg.track];
       writeSave(this.saved);
     }
+    if (this.cup) this.scoreCup(list);
+    if (mine) this.keepRun(cfg, mine.time, best?.isNew === true);
     this.audio.music('results');
     this.ui.results(list, cfg, best);
   }
@@ -561,6 +660,7 @@ export class Game implements GameApi {
       r.slow += ((this.slowT > 0 ? 0.32 : 1) - r.slow) * (1 - Math.exp(-dt * (this.slowT > 0 ? 22 : 7)));
       events = r.update(dt);
     }
+    if (this.recorder && r.sim.phase === 'race' && r.sim.time >= 0) this.recorder.push(r.sim.riders[humans[0]].s, r.sim.time);
     // online, the server announces finishes (ours too), so that everybody sees the same order
     for (const e of events) if (!(this.raceNet && e.t === 'finish')) this.happened(e);
     this.sounds(dt);
@@ -744,7 +844,7 @@ export class Game implements GameApi {
     }
   }
 
-  private readonly hud: HudFrame = { place: 1, total: 1, speed: 0, boost: 0, boosting: false, weapon: Weapon.FIST, ammo: 0, balance: 1, time: 0, progress: 0, riders: [], airTime: 0, score: 0, down: false, downLeft: 0, target: null, wrongWay: false, finished: false };
+  private readonly hud: HudFrame = { place: 1, total: 1, speed: 0, boost: 0, boosting: false, weapon: Weapon.FIST, ammo: 0, balance: 1, time: 0, progress: 0, riders: [], airTime: 0, score: 0, down: false, downLeft: 0, target: null, wrongWay: false, finished: false, delta: null };
   private wrongT: number[] = [];
   private instruments() {
     const r = this.race!;
@@ -776,6 +876,7 @@ export class Game implements GameApi {
       f.progress = clamp(s.progress / fin, 0, 1);
       f.airTime = s.mode === RiderMode.AIR ? s.airTime : 0;
       f.score = s.score;
+      f.delta = s.mode === RiderMode.FINISHED ? null : r.behindGhost(id);
       f.down = s.mode === RiderMode.CRASH;
       f.downLeft = f.down ? Math.max(0, rd.crashFor - s.crashT) : 0;
       f.finished = s.mode === RiderMode.FINISHED;

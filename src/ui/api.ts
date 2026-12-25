@@ -43,6 +43,10 @@ export interface Settings {
   /** 0..1 help with landing and steering */
   assist: number;
   reducedMotion: boolean;
+  /** time trials: ride against your own best run, the fastest one online, or alone */
+  ghost: 'mine' | 'best' | 'off';
+  /** put my best trial times, with my rider name, on the public board */
+  shareTimes: boolean;
 }
 export interface Profile {
   look: RiderLook;
@@ -93,7 +97,48 @@ export interface NetApi {
   shareUrl(): string;
 }
 
+/** Three mountains in a row, points for every place: 15 12 10 8 6 4 2 1. */
+export interface CupRow {
+  /** the rider's number in the race, the same in every round */
+  id: number;
+  name: string;
+  colour: string;
+  /** a player on this machine */
+  me: boolean;
+  human: boolean;
+  points: number;
+  /** points from the race just finished; 0 before the first */
+  gained: number;
+}
+export interface CupState {
+  /** 1-based number of the race being ridden, or just finished */
+  round: number;
+  rounds: number;
+  /** track ids in riding order */
+  tracks: string[];
+  /** best first; already includes the race just finished when results() is called */
+  table: CupRow[];
+  /** the last race is done and the table is final */
+  over: boolean;
+}
+/** One line of the public best times. */
+export interface BoardRow {
+  rank: number;
+  name: string;
+  /** seconds */
+  time: number;
+  me: boolean;
+}
+
 export interface GameApi {
+  /** set while a cup is running, from startCup() until the menu is shown again */
+  cup: CupState | null;
+  /** cfg.track is ignored, everything else counts for all races */
+  startCup(cfg: RaceConfig): Promise<void>;
+  /** from the results page of a cup race that was not the last */
+  nextCupRace(): Promise<void>;
+  /** public best times, fastest first, 20 at most; null when the server cannot be reached. Waits for a time just ridden to be sent. */
+  board(track: string): Promise<BoardRow[] | null>;
   tracks: TrackInfo[];
   settings: Settings;
   profile: Profile;
@@ -135,6 +180,8 @@ export interface HudFrame {
   target: { x: number; y: number; locked: boolean } | null;
   wrongWay: boolean;
   finished: boolean;
+  /** seconds against the ghost at this point of the course, negative = ahead; null = no ghost */
+  delta: number | null;
   fps?: number;
 }
 
