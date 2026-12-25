@@ -3,7 +3,7 @@ import type { DeviceId, RaceConfig, RaceResult } from '../../shared/types.ts';
 import { button, plate, sign, type Item, type Make } from './core.ts';
 import type { CupState } from './api.ts';
 import { bestTimes } from './board.ts';
-import { courseMap } from './course.ts';
+import { coursePicture, courseMap } from './course.ts';
 import { askLeave } from './cup.ts';
 import type { Ctx } from './ctx.ts';
 import { TIPS } from './data.ts';
@@ -40,7 +40,10 @@ export class Loading {
     const head = t ? h('div.where', null, h('p', null, t.place), h('h1', null, t.name), h('p', null, `${thousands(t.lengthM)} m long, ${thousands(t.dropM)} m down`)) : h('div.where', null, raw(logoSvg()));
     const map = t ? h('div.sheet', null, raw(courseMap(t, 330, 440, 0))) : null;
     this.route = (map?.querySelector('.rt') as SVGElement | null) ?? null;
-    this.el.replaceChildren(h('div.lbody', null, map, h('div.lside', null, head, h('div.tips', null, h('p.tip', null, TIPS[this.tip])), h('div.meter', null, h('div.band', null, this.fill), h('div.cap', null, this.label, h('span', null, this.pc, '%'))))));
+    // the course itself behind it all, drifting slowly; it comes in once it is there
+    const photo = t ? coursePicture(t, () => photo?.remove()) : null;
+    photo?.addEventListener('load', () => photo.classList.add('in'));
+    this.el.replaceChildren(h('div.lphoto', null, photo), h('div.lbody', null, map, h('div.lside', null, head, h('div.tips', null, h('p.tip', null, TIPS[this.tip])), h('div.meter', null, h('div.band', null, this.fill), h('div.cap', null, this.label, h('span', null, this.pc, '%'))))));
     this.el.classList.add('up');
   }
   hide() {

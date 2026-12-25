@@ -79,7 +79,7 @@ class View {
   private down = h('div.down');
   private downFill = h('i');
   private downGlyph = h('span.g');
-  private tip = h('div.tip');
+  private tip = h('div.hint');
   private tipText: string | null = null;
   private tipDev = '';
   private fin = h('div.fin');
