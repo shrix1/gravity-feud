@@ -138,7 +138,7 @@ const STORM: Record<string, Pick<BiomeLook, 'grade' | 'shafts' | 'ranges' | 'ran
     weather: { kind: 'rain', wind: [3.2, 1.4], wet: 1, cover: 0, lightning: true },
   },
   canyon: {
-    sky: { image: 'assets/sky/storm_sand.webp', sunU: 0.60339, sunV: 0.23804, azimuth: -42 * DEG, elevation: 36, skySat: 0.6, skyTint: 0xf0c08c, sunColour: 0xffcfa0, sunPower: 4.6, ground: 0x7a4a30, hazeDensity: 0.0021, hazeTint: 0xf4e8dc, mistHeight: -40, mistDensity: 0.0009, clouds: 0, glow: 0.2 },
+    sky: { image: 'assets/sky/storm_sand.webp', sunU: 0.60339, sunV: 0.23804, azimuth: -42 * DEG, elevation: 36, skySat: 0.6, skyTint: 0xf0c08c, sunColour: 0xffcfa0, sunPower: 4.6, ground: 0x7a4a30, hazeDensity: 0.0021, hazeTint: 0xf5f5f7, mistHeight: -40, mistDensity: 0.0009, clouds: 0, glow: 0.2 },
     grade: { exposure: 1.45, contrast: 1.2, saturation: 0.93, cool: 0x100c0e, warm: 0xfff3e4, vignette: 0.3, grain: 0.034 },
     shafts: 0.0018,
     ranges: 0xe0b088,
