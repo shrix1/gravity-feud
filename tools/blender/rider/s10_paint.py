@@ -419,6 +419,13 @@ def hands_feet():
     p = Paint("skin")
     p.C[:] = np.array([0.34, 0.195, 0.135]) * (1 + 0.12 * (p.n2 - 0.5) + 0.10 * (p.n3 - 0.5))[:, None]
     p.R[:] = 0.52
+    # cropped hair running down the nape, so that the strip under the helmet is not a flat patch
+    hl = 1.577 + 0.030 * np.clip(np.abs(p.x) / 0.05, 0, 1) ** 2 + 0.010 * (p.n2 - 0.5)
+    hair = smoothstep(hl - 0.012, hl + 0.014, p.y) * smoothstep(0.045, 0.015, p.z)
+    strand = 0.5 + 0.5 * np.sin(uu[p.i] / p.k * 2 * np.pi / 0.0046 + 6 * p.n2)
+    p.C += (np.array([0.030, 0.021, 0.015]) * (0.7 + 0.6 * strand)[:, None] - p.C) * (0.88 * hair)[:, None]
+    p.R += 0.15 * hair
+    p.H += 0.0004 * hair * strand
     p.done()
 
 

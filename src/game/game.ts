@@ -1,15 +1,17 @@
 /** The whole game: menus on top, one mountain underneath, races on the mountain. Implements what the menus need (GameApi). */
 import * as THREE from 'three/webgpu';
-import { emptyInput, type DeviceId, type GameEvent, type LocalPlayer, MAX_RIDERS, type RaceConfig, RiderMode, type RiderLook, Weapon } from '../../shared/types.ts';
+import { type BikeState, emptyInput, newBikeState, type DeviceId, type GameEvent, type LocalPlayer, MAX_RIDERS, type RaceConfig, RiderMode, type RiderLook, Weapon } from '../../shared/types.ts';
 import { clamp } from '../../shared/math.ts';
 import { GameAudio, type Ear } from '../audio/audio.ts';
 import { InputManager, type PlayerExtras } from '../input/input.ts';
 import { NetClient, type RaceStart } from '../net/client.ts';
 import { attract, CAMERAS } from '../render/camera.ts';
 import { createGfx, type Gfx, type Level, LEVELS, type Quality } from '../render/gfx.ts';
-import { Dresser } from '../render/dress.ts';
+import { setQuat } from '../../shared/bike.ts';
+import { Dresser, type Kit, kitOf } from '../render/dress.ts';
 import { Loaders } from '../render/loaders.ts';
 import { Models } from '../render/models.ts';
+import { RiderView } from '../render/riderview.ts';
 import { View } from '../render/view.ts';
 import type { CreateUi, GameApi, HudFrame, Profile, Settings, TrackInfo, UiApi } from '../ui/api.ts';
 import { Race3D } from './race3d.ts';
@@ -133,7 +135,9 @@ export class Game implements GameApi {
       this.quality = weak ? 'medium' : 'high';
     }
     this.level = LEVELS[this.quality];
-    this.scale = this.level.scale * this.settings.graphics.scale;
+    // a dense screen gets a sharper picture from the start; measure() corrects it either way
+    const dense = q === 'auto' && this.quality === 'high' && devicePixelRatio > 1.4 ? 1.2 : 1;
+    this.scale = this.level.scale * this.settings.graphics.scale * dense;
   }
 
   // ------------------------------------------------------------------ views
@@ -186,6 +190,7 @@ export class Game implements GameApi {
   private async useStage(id: string, progress: (p: number, l: string) => void) {
     if (this.stageId === id && this.stage) return;
     this.dropRace();
+    this.dropModel();
     const old = this.stage;
     this.stage = await Stage.load(this.gfx, this.load, this.models, this.base, id, this.level, (p, l) => progress(p * 0.9, l));
     this.stageId = id;
@@ -238,6 +243,7 @@ export class Game implements GameApi {
     this.phase = 'loading';
     this.cfg = cfg;
     this.raceNet = net;
+    if (this.model) this.model.view.group.visible = false;
     this.paused = false;
     this.resultsShown = false;
     this.lateResults = null;
@@ -373,8 +379,38 @@ export class Game implements GameApi {
   sound(name: 'move' | 'ok' | 'back' | 'error' | 'start' | 'tick') {
     this.audio.ui(name);
   }
+  /** the rider on the kit page; repainted in place whenever something changes */
+  private model: { view: RiderView; kit: Kit; state: BikeState } | null = null;
+  private modelWait = false;
   preview(look: RiderLook | null) {
     this.showing = look;
+    if (this.model) {
+      this.model.view.group.visible = !!look;
+      if (look) Object.assign(this.model.kit, kitOf(look), { dirt: 0.06 });
+    } else if (look && !this.modelWait && this.stage) {
+      this.modelWait = true;
+      const stage = this.stage;
+      Race3D.sets(this.models, this.dresser, [look])
+        .then(([set]) => {
+          if (stage !== this.stage) return;
+          const view = new RiderView(stage.ground, set.bikes, set.bodies);
+          stage.scene.add(view.group);
+          const state = newBikeState(0);
+          // on the start platform, under the arch
+          const p = stage.ground.point(0, 22, 0, { x: 0, y: 0, z: 0, yaw: 0 });
+          Object.assign(state, { x: p.x, y: p.y - 0.05, z: p.z, yaw: p.yaw, mode: RiderMode.WAIT, crouch: 0.12, compF: 0.22, compR: 0.22 });
+          setQuat(state);
+          Object.assign(set.kit, kitOf(this.showing ?? look), { dirt: 0.06 });
+          this.model = { view, kit: set.kit, state };
+          view.group.visible = !!this.showing;
+        })
+        .catch(() => {})
+        .finally(() => (this.modelWait = false));
+    }
+  }
+  private dropModel() {
+    if (this.model) this.stage?.scene.remove(this.model.view.group);
+    this.model = null;
   }
 
   // ------------------------------------------------------------------ online
@@ -650,7 +686,14 @@ export class Game implements GameApi {
     st.foliage.tick(this.time);
     if (this.phase === 'race' || this.phase === 'results' || this.phase === 'loading') r.frame(views, dt);
     if (this.phase === 'menu' || this.phase === 'boot') {
-      if (this.showing) r.portrait(this.views[0], this.time, dt);
+      if (this.showing && this.model) {
+        const m = this.model;
+        m.state.bodyX = Math.sin(this.time * 0.7) * 0.12;
+        m.state.steer = Math.sin(this.time * 0.43) * 0.09;
+        m.state.crouch = 0.14 + 0.05 * Math.sin(this.time * 1.6);
+        m.view.update(m.state, dt);
+        r.portrait(this.views[0], this.time, m.state);
+      }
       else r.television(this.views[0], this.time, dt, () => attract(this.views[0].camera, st.ground, this.time));
     }
     const g = this.settings.graphics;
@@ -746,7 +789,7 @@ export class Game implements GameApi {
     const mid = s[Math.floor(s.length * 0.5)];
     this.fps = 1 / mid;
     if (this.settings.graphics.quality !== 'auto' || this.phase === 'loading' || document.hidden) return;
-    const max = this.level.scale * this.settings.graphics.scale * (this.splitN > 1 ? 1 : 1.25);
+    const max = this.level.scale * this.settings.graphics.scale * (this.splitN > 1 ? 1.1 : 1.5);
     const min = 0.55;
     let want = this.scale;
     if (mid > 1 / 52) want = this.scale * (mid > 1 / 40 ? 0.82 : 0.91);

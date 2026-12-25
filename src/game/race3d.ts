@@ -276,10 +276,9 @@ export class Race3D {
   }
 
   /** Slow turn around one rider, for the kit screen. */
-  portrait(view: View, time: number, dt: number) {
+  portrait(view: View, time: number, s: BikeState) {
     const cam = view.camera;
-    const s = this.shown[0];
-    const a = time * 0.28;
+    const a = s.yaw + 2.4 + Math.sin(time * 0.21) * 1.25;
     D.set(s.x, s.y + 0.95, s.z);
     this.tvAt.set(s.x + Math.sin(a) * 3.1, s.y + 1.35, s.z + Math.cos(a) * 3.1);
     this.tvAt.y = Math.max(this.tvAt.y, this.stage.ground.height(this.tvAt.x, this.tvAt.z, s.y + 2) + 0.5);
@@ -291,8 +290,7 @@ export class Race3D {
       cam.fov = 42;
       cam.updateProjectionMatrix();
     }
-    this.riders[0].setLod(0);
-    void dt;
+    this.riders.forEach((r) => r.setLod(2));
     this.shot.until = 0;
   }
 
