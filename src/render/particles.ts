@@ -135,7 +135,7 @@ export class Particles {
         const tumble = T.select(tone.w.greaterThan(1.5), T.cos(age.mul(seed.mul(9).add(6)).add(seed.mul(50))), 1);
         const p = T.positionGeometry.xy.mul(T.vec2(tumble, T.select(tone.w.greaterThan(1.5), 0.62, 1)));
         // a crumb right at the lens would be a boulder for one picture
-        const near = flat ? T.float(1) : T.smoothstep(0.9, 2.6, T.cameraPosition.sub(at).length());
+        const near = flat ? T.float(1) : T.smoothstep(1.6, 4.6, T.cameraPosition.sub(at).length());
         const size = T.mix(kind.x, kind.y, k.clamp(0, 1).sqrt()).mul(T.select(alive, 1, 0)).mul(near);
         const quad = r.mul(p.x.mul(c).sub(p.y.mul(s))).mul(size).add(u.mul(p.x.mul(s).add(p.y.mul(c))).mul(size)).toVar();
         // without this the temporal filter fetches pixels from the wrong end of the screen
