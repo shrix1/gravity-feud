@@ -153,7 +153,7 @@ export class View {
     } else out = T.vec4(open(out), 1);
     const hdr = own(T.convertToTexture(out));
     hdr.name = 'smear';
-    const glow = own(bloom(hdr, 0.16 as never, 0.62 as never, 1.6 as never) as N);
+    const glow = own(bloom(hdr, 0.16 as never, 0.62 as never, 2.6 as never) as N);
 
     const grade = T.Fn(() => {
       const uv = T.screenUV;

@@ -394,7 +394,7 @@ export class Props {
     const uv = T.uv();
     const q = upright ? T.vec2(uv.y, uv.x.oneMinus()) : uv;
     const row = T.float(i);
-    m.colorNode = T.texture(t, T.vec2(q.x, q.y.oneMinus().mul(0.98).add(0.01).add(row).div(8))).rgb.mul(0.82);
+    m.colorNode = T.texture(t, T.vec2(q.x, q.y.oneMinus().mul(0.98).add(0.01).add(row).div(8))).rgb.mul(0.64);
     return m;
   }
 
@@ -453,7 +453,7 @@ export class Props {
     matte(mat, T.float(0.25));
     const uv = T.uv();
     const row = T.varying(T.attribute('row', 'float'));
-    mat.colorNode = T.texture(t, T.vec2(uv.x, uv.y.oneMinus().mul(0.98).add(0.01).add(row.add(0.5).floor()).div(8))).rgb.mul(0.8);
+    mat.colorNode = T.texture(t, T.vec2(uv.x, uv.y.oneMinus().mul(0.98).add(0.01).add(row.add(0.5).floor()).div(8))).rgb.mul(0.62);
     const m = new THREE.InstancedMesh(geo, mat, list.length);
     list.forEach((q, i) => m.setMatrixAt(i, q.m));
     m.castShadow = m.receiveShadow = true;
