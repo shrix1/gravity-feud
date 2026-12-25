@@ -27,8 +27,11 @@ const up = async (url, proc, ms = 20000 * PATIENCE) => {
   }
   throw new Error(`no answer from ${url}: ${proc.log.slice(-600)}`);
 };
+/** GF_URL=https://downhill.shrix1.com: the tests visit that address and start nothing themselves */
+const REAL = process.env.GF_URL ? new URL('/', process.env.GF_URL).href : null;
 /** The built game served by the real Worker code, as on Cloudflare. Run `npx vite build` first. */
 export async function servers() {
+  if (REAL) return { url: REAL, stop: () => {} };
   const port = await free();
   // an empty database for every run
   const state = mkdtempSync(path.join(tmpdir(), 'gfs-'));
@@ -58,16 +61,24 @@ export async function chrome(size = { width: 960, height: 600 }) {
   ctx.setDefaultTimeout(30000 * PATIENCE);
   return { ctx, close: async () => { await ctx.close().catch(() => {}); rmSync(dir, { recursive: true, force: true }); } };
 }
-/** open the game and wait for its menu; collects everything that looks like an error */
-export async function open(ctx, url, { quality = 'low', init, film = false } = {}) {
+/**
+ * Open the game and wait for its menu. `p.errors` collects everything a player should never cause: script errors, console errors and
+ * warnings, answers of 400 and above. `allow`: what this test provokes on purpose.
+ */
+export async function open(ctx, url, { quality = 'low', init, film = false, allow } = {}) {
   const p = await ctx.newPage();
   const wait = p.waitForFunction.bind(p);
   p.waitForFunction = (f, a, o) => wait(f, a, { ...o, timeout: (o?.timeout ?? 30000) * PATIENCE });
   p.errors = [];
+  const note = (e) => allow?.test(e) || p.errors.push(e.slice(0, 300));
   p.on('console', (m) => {
-    if (m.type() === 'error' && !/favicon|404/.test(m.text())) p.errors.push(m.text().slice(0, 300));
+    // a refused file is noted below, with its name
+    if (['error', 'warning'].includes(m.type()) && !/the server responded with a status of/.test(m.text())) note(`${m.type() === 'warning' ? 'warning: ' : ''}${m.text()}`);
   });
-  p.on('pageerror', (e) => p.errors.push(`page: ${String(e).slice(0, 300)}`));
+  p.on('response', (r) => r.status() >= 400 && note(`${r.status()} ${r.request().method()} ${r.url()}`));
+  p.on('pageerror', (e) => note(`page: ${e}`));
+  // the public list of best times is for people
+  if (REAL) await p.route('**/api/board/**', (r) => (r.request().method() === 'POST' ? r.fulfill({ json: { rank: null, best: 0, improved: false } }) : r.continue()));
   await p.addInitScript((q) => {
     try {
       const k = 'gravity-feud:1';

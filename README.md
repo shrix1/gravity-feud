@@ -76,6 +76,8 @@ Small helpers, all in `tools/`:
 ```bash
 npx wrangler auth create personal   # once: sign in to the personal Cloudflare account
 tools/deploy.sh                     # builds, checks the account, deploys to https://downhill.shrix1.com
+tools/after-deploy.sh               # does everything work there? about two minutes
+node tools/board.mjs list           # the public best times; "remove" and "rename" tidy them up
 ```
 
 ## Where things are

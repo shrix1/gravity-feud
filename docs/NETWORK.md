@@ -131,7 +131,20 @@ Per socket: 40 messages/s (burst 90), 80 events/s (burst 200), 2048 bytes; then 
 
 `GET /api/board/:track[?player=secret]` top 20; `POST /api/board/:track` with `BoardSubmit`; `GET /api/ghost/:id` returns the bytes.
 `player` is a random secret the browser keeps (16-64 of `A-Za-z0-9_-`), never shown to others. Nothing below 45 s or the submitted `floor`
-is accepted. A time cannot be verified beyond that: whoever writes their own client can enter a false one.
+is accepted. A time cannot be verified beyond that: whoever writes their own client can enter a false one. Names with one of the crudest
+English insults in them (`server/names.ts`, whole words) appear as "Rider" and the number on the plate.
+
+The owner tidies up: `DELETE /api/board/:track` with `{ at, time }` of an entry takes it and its ghost off, `PATCH` with a `name` as well
+renames it. Both want `Authorization: Bearer <key>`, compared in constant time with the secret `ADMIN_KEY`; on a server without one they do
+not exist (404). A new name stays when the same player gets faster and sends the old one again.
+
+    node tools/board.mjs list blackpine
+    node tools/board.mjs remove blackpine 3              # by rank or by name; asks first
+    node tools/board.mjs rename blackpine 3 "Rider 12"
+    node tools/board.mjs check                           # does the server know my key?
+
+They go to the real address; `--local [port]` means a server on this machine (start it with `--var "ADMIN_KEY:$(cat server/.admin-key)"`).
+The tool finds out about the mark of the layout in the course's name by itself, from the code beside it: use the copy that is online.
 
 ## Free plan
 
@@ -156,6 +169,13 @@ because wrangler shows the Worker its real host name.
 Wrangler gives up on the sign-in after two minutes; run it again if it says "Timed out". The script refuses to go on when the sign-in does
 not reach the right account, or when the address already belongs to something else: without a terminal Wrangler would take it over silently,
 so the script gives it one and answers every question with no. `GET /api/health` names the build that is running.
+
+The first deploy also makes the owner's key for the list of best times: `server/.admin-key`, readable only by you, not in git, never shown.
+Without that file the next deploy makes a new key, for both sides. If you change computers, take it along or let it make a new one.
+
+    tools/after-deploy.sh                 # afterwards, about two minutes: answers, compression, caching, WebSocket, lobby, online, one race
+
+It leaves nothing in the public list. Single browser tests visit the real address with `GF_URL=https://downhill.shrix1.com node tests/e2e/lobby.mjs`.
 
 `public/_headers` holds the caching rules. Nothing is marked "keep for ever": the mark would also stick to the "not found" answer somebody gets
 while a new version is rolled out. A page left open during an update notices it at the next race, reloads and says so (`src/game/fresh.ts`).
