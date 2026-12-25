@@ -18,13 +18,15 @@ interface Saved {
   version: number;
 }
 const VERSION = 2;
+/** the computer has been told to keep still */
+const CALM = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 const fresh = (): Saved => ({
   settings: {
-    graphics: { quality: 'auto', scale: 1, motionBlur: 0.2, shake: 1, fov: 63, units: 'kmh', showFps: false },
+    graphics: { quality: 'auto', scale: 1, motionBlur: CALM ? 0 : 0.2, shake: CALM ? 0.2 : 1, fov: 63, units: 'kmh', showFps: false },
     audio: { master: 0.85, sfx: 1, music: 0.6, ambience: 0.8 },
     controls: defaultControls(),
     assist: 0.7,
-    reducedMotion: typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches,
+    reducedMotion: CALM,
     ghost: 'mine',
     shareTimes: true,
   },
@@ -60,6 +62,8 @@ export function loadSave(): Saved {
         const p = m.settings.graphics;
         if (p.motionBlur === 0.6) p.motionBlur = d.settings.graphics.motionBlur;
         if (p.fov === 68) p.fov = d.settings.graphics.fov;
+        // less motion used to overrule the sliders; now it turns them
+        if (m.settings.reducedMotion) Object.assign(p, { motionBlur: 0, shake: Math.min(p.shake, 0.2) });
         m.version = VERSION;
       }
       m.learned = typeof g.learned === 'object' && g.learned ? g.learned : {};

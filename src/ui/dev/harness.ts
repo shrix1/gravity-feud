@@ -137,6 +137,7 @@ const game: GameApi = {
   input,
   net,
   save: () => void calls.push(['save']),
+  blurs: true,
   async startRace(cfg) {
     calls.push(['startRace', structuredClone(cfg)]);
     if (dev.failRace) throw new Error(dev.failRace);

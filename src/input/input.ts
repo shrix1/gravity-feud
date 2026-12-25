@@ -418,7 +418,8 @@ export class InputManager {
     m.held = air ? m.held & ud : ud;
     const v = (ud & ~m.held & 1) - ((ud & ~m.held) >> 1);
     // keys are on or off; ease them so that a tap is a nudge and a hold is full lock
-    m.kSteer += (dir - m.kSteer) * (1 - Math.exp(-this.dt * (dir === 0 ? 26 : 10.5)));
+    // (the steering setting: how fast that goes)
+    m.kSteer += (dir - m.kSteer) * (1 - Math.exp(-this.dt * (dir === 0 ? 26 : 10.5 * Math.pow(clampS(this.controls.sensitivity), 1.6))));
     if (Math.abs(m.kSteer) < 0.02) m.kSteer = 0;
     add(out, 'steer', m.kSteer);
     if (air) add(out, 'lean', v);

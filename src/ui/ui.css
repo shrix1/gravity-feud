@@ -79,6 +79,8 @@
 .trk i { position: absolute; inset: 0; background: var(--plate2); transform-origin: 0 50%; }
 .trk b { position: absolute; top: -.3rem; bottom: -.3rem; width: .5rem; margin-left: -.25rem; background: var(--hi); }
 .slide .val { width: 5.4rem; text-align: right; }
+.slide.idle .val { width: auto; min-width: 5.4rem; font-size: 1.1rem; opacity: .75; }
+.slide.idle .trk { opacity: .3; }
 .row.on { color: var(--ink); background: var(--wash), var(--scuff) 60% 30% / 46rem, var(--plate); transform: translateX(.7rem); box-shadow: -.55rem 0 0 var(--hi), 0 .5rem 1rem #0008; z-index: 1; animation: knock 130ms var(--snap); }
 .row.one .arr, .row.one .dots { visibility: hidden; }
 .row.on .lb small, .row.on .does { color: #55534a; }

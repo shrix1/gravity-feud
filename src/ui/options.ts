@@ -50,17 +50,28 @@ export const options = (c: Ctx, page?: number): Make => () => {
 
   const picture = (): Item[] => {
     const g = set.graphics;
-    const put = <K extends keyof GraphicsSettings>(k: K) => (v: GraphicsSettings[K]) => ((g[k] = v), c.save());
-    return rowsIn([
+    // one row can change what another one is able to do: all of them look again
+    const put = <K extends keyof GraphicsSettings>(k: K) => (v: GraphicsSettings[K]) => ((g[k] = v), c.save(), rows.forEach((r) => r.sync()));
+    const off = (v: number) => (v === 0 ? 'Off' : pct(v));
+    const rows: Row[] = [
       choice(s, 'quality', 'Quality', [['auto', 'Automatic'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra']], () => g.quality, put('quality'), { note: 'Automatic measures this computer' }),
-      slider(s, 'scale', 'Resolution', { min: 0.5, max: 1.5, step: 0.05, show: pct }, () => g.scale, put('scale')),
+      slider(s, 'scale', 'Resolution', { min: 0.5, max: 1.5, step: 0.05, show: pct }, () => g.scale, put('scale'), 'Lower is faster, higher is sharper'),
       slider(s, 'fov', 'Field of view', { min: 60, max: 100, step: 1, show: (v) => `${v}°` }, () => g.fov, put('fov')),
-      slider(s, 'blur', 'Motion blur', { min: 0, max: 1, step: 0.1, show: (v) => (v === 0 ? 'Off' : pct(v)) }, () => g.motionBlur, put('motionBlur'), 'Only what rushes past gets soft, you stay sharp'),
-      slider(s, 'shake', 'Camera shake', { min: 0, max: 1, step: 0.1, show: (v) => (v === 0 ? 'Off' : pct(v)) }, () => g.shake, put('shake')),
+      slider(s, 'blur', 'Motion blur', { min: 0, max: 1, step: 0.1, show: off }, () => g.motionBlur, put('motionBlur'), 'Only what rushes past gets soft, you stay sharp', () => (game.blurs ? null : 'Not at Low')),
+      slider(s, 'shake', 'Camera shake', { min: 0, max: 1, step: 0.1, show: off }, () => g.shake, put('shake')),
       choice(s, 'units', 'Speed in', [['kmh', 'km/h'], ['mph', 'mph']], () => g.units, put('units')),
       toggle(s, 'fps', 'Frame counter', () => g.showFps, put('showFps')),
-      toggle(s, 'calm', 'Less motion', () => set.reducedMotion, (v) => ((set.reducedMotion = v), document.documentElement.classList.toggle('calm', v), c.save()), 'Menus and instruments stop slamming about'),
-    ]);
+      toggle(s, 'calm', 'Less motion', () => set.reducedMotion, (v) => {
+        set.reducedMotion = v;
+        // it turns the two sliders above, so that they always tell the truth and can still be moved
+        if (v) Object.assign(g, { motionBlur: 0, shake: Math.min(g.shake, 0.2) });
+        else Object.assign(g, { motionBlur: g.motionBlur || 0.2, shake: Math.max(g.shake, 1) });
+        document.documentElement.classList.toggle('calm', v);
+        c.save();
+        rows.forEach((r) => r.sync());
+      }, 'No blur, hardly any shake, calm menus'),
+    ];
+    return rowsIn(rows);
   };
   const sound = (): Item[] => {
     const a = set.audio;
@@ -98,7 +109,7 @@ export const options = (c: Ctx, page?: number): Make => () => {
       preset,
       button('binds', 'Change buttons and keys', () => (game.sound('ok'), s.push(binds(c))), 'line'),
       slider(s, 'dead', 'Stick dead zone', { min: 0, max: 0.4, step: 0.02, show: pct }, () => k.deadzone, (v) => ((k.deadzone = v), c.save())),
-      slider(s, 'sens', 'Steering', { min: 0.6, max: 1.6, step: 0.1, show: (v) => (v < 0.95 ? 'Gentle' : v > 1.05 ? 'Twitchy' : 'Normal') }, () => k.sensitivity, (v) => ((k.sensitivity = v), c.save())),
+      slider(s, 'sens', 'Steering', { min: 0.6, max: 1.6, step: 0.1, show: (v) => (Math.abs(v - 1) < 0.05 ? 'Normal' : `${v < 1 ? 'Gentle' : 'Quick'} ${pct(v)}`) }, () => k.sensitivity, (v) => ((k.sensitivity = v), c.save()), 'How fast keys and stick turn the bar'),
       toggle(s, 'invert', 'Invert lean', () => k.invertLean, (v) => ((k.invertLean = v), c.save()), 'Stick down leans forward'),
       slider(s, 'assist', 'Landing help', { min: 0, max: 1, step: 0.1, show: (v) => (v === 0 ? 'Off' : pct(v)) }, () => set.assist, (v) => ((set.assist = v), c.save()), 'Levels the bike, carries you over the gaps'),
       slider(s, 'rumble', 'Vibration', { min: 0, max: 1, step: 0.1, show: (v) => (v === 0 ? 'Off' : pct(v)) }, () => k.rumble, (v) => ((k.rumble = v), c.save())),

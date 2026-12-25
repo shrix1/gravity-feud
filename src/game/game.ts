@@ -175,6 +175,10 @@ export class Game implements GameApi {
     if (open) this.net.join(open).catch(() => {});
   }
 
+  /** can the picture be blurred at all at this quality? */
+  get blurs() {
+    return this.level.blurTaps > 0;
+  }
   private pickLevel() {
     const q = this.settings.graphics.quality;
     if (q !== 'auto') this.quality = q;
@@ -493,7 +497,7 @@ export class Game implements GameApi {
       r.suspension = looks[i].suspension ?? 1;
     });
     race.cams.forEach((c, i) => {
-      c.shakeAmount = this.settings.reducedMotion ? 0.25 : this.settings.graphics.shake;
+      c.shakeAmount = this.settings.graphics.shake;
       c.baseFov = this.settings.graphics.fov;
       c.mode = this.camMode[i] ?? 'chase';
     });
@@ -599,7 +603,7 @@ export class Game implements GameApi {
     this.applyAudio();
     const g = this.settings.graphics;
     if (this.race) this.race.cams.forEach((c) => {
-      c.shakeAmount = this.settings.reducedMotion ? 0.25 : g.shake;
+      c.shakeAmount = g.shake;
       c.baseFov = g.fov;
     });
     this.race?.humans().forEach((i) => (this.race!.sim.riders[i].assist = this.settings.assist));
@@ -1058,7 +1062,7 @@ export class Game implements GameApi {
       const c = r.cams[Math.min(k, r.cams.length - 1)];
       // nothing moves from one side of a cut to the other
       const riding = this.phase === 'race' && !this.opening;
-      v.u.shutter.value = this.settings.reducedMotion || r.cuts[k] ? 0 : g.motionBlur * (this.phase === 'race' ? 0.85 : 0.35) * stretch(dt);
+      v.u.shutter.value = r.cuts[k] ? 0 : g.motionBlur * (this.phase === 'race' ? 0.85 : 0.35) * stretch(dt);
       v.u.fade.value = riding ? Math.min(0.94, c.blink * 1.3) : 0;
       const own = c.mode === 'helmet' && s.mode !== RiderMode.CRASH;
       r.clearView(v.camera, riding && !own ? id : -1, riding && own ? id : -1);
@@ -1157,7 +1161,9 @@ export class Game implements GameApi {
     const mid = s.reduce((a, b) => a + Math.min(b, two), 0) / s.length;
     this.fps = 1 / mid;
     if (this.settings.graphics.quality !== 'auto' || this.phase === 'loading' || document.hidden) return;
-    const max = Math.min(this.level.scale * this.settings.graphics.scale * (this.splitN > 1 ? 1.1 : 1.5), devicePixelRatio * 1.0);
+    // whoever turns the resolution down means it: then there is no going above
+    const room = this.settings.graphics.scale < 0.999 ? 1 : this.splitN > 1 ? 1.1 : 1.5;
+    const max = Math.min(this.level.scale * this.settings.graphics.scale * room, devicePixelRatio * 1.0);
     const min = 0.55;
     const late = mid > 1 / 57;
     // A television with 50 pictures a second or a battery saver with 30 is not a slow computer. Who is to blame: the graphics card,

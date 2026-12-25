@@ -154,6 +154,8 @@ export interface GameApi {
   net: NetApi;
   /** persist after changing the live objects above; also applies graphics and audio changes at once */
   save(): void;
+  /** does this quality have motion blur at all? */
+  readonly blurs: boolean;
   startRace(cfg: RaceConfig): Promise<void>;
   /** after a race: is there a recording, show it full screen (or back behind the results), next camera or rider */
   readonly canWatch: boolean;

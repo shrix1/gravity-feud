@@ -442,7 +442,7 @@ export function choice<T>(s: Shell, id: string, label: string, opts: [T, string]
 export const toggle = (s: Shell, id: string, label: string, get: () => boolean, set: (v: boolean) => void, note?: string) =>
   choice<boolean>(s, id, label, [[false, 'Off'], [true, 'On']], get, set, { note });
 
-export function slider(s: Shell, id: string, label: string, r: { min: number; max: number; step: number; show: (v: number) => string }, get: () => number, set: (v: number) => void, note?: string): Row {
+export function slider(s: Shell, id: string, label: string, r: { min: number; max: number; step: number; show: (v: number) => string }, get: () => number, set: (v: number) => void, note?: string, idle?: () => string | null): Row {
   const val = h('span.val');
   const fill = h('i');
   const knob = h('b');
@@ -451,7 +451,10 @@ export function slider(s: Shell, id: string, label: string, r: { min: number; ma
     const f = clamp((get() - r.min) / (r.max - r.min), 0, 1);
     fill.style.transform = `scaleX(${f})`;
     knob.style.left = `${f * 100}%`;
-    val.textContent = r.show(get());
+    // a slider that cannot do anything right now says why instead of pretending
+    const why = idle?.() ?? null;
+    el.classList.toggle('idle', why !== null);
+    val.textContent = why ?? r.show(get());
   };
   const put = (v: number) => {
     const n = clamp(Math.round(v / r.step) * r.step, r.min, r.max);
