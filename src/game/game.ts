@@ -275,7 +275,8 @@ export class Game implements GameApi {
 
   /** Draw a few real frames behind the loading screen: shaders for shadows and effects are only built when first used. */
   private async warm() {
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 4; i++) {
+      if (this.race) this.race.warming = i < 2;
       this.draw(1 / 60);
       await new Promise((r) => setTimeout(r, 0));
     }
@@ -432,8 +433,8 @@ export class Game implements GameApi {
     if (cfg.mode === 'trial' && !net) {
       const run = await this.findGhost(cfg.track);
       if (run) {
-        const [set] = await Race3D.sets(this.models, this.dresser, [run.look]);
-        race.addGhost(new Ghost(run), set, this.dresser, { bike: await this.dresser.bikeMaterials(), body: await this.dresser.bodyMaterials({}) });
+        const [set] = await Race3D.sets(this.models, this.dresser, [run.look], true);
+        race.addGhost(new Ghost(run), set);
       }
     }
     if (net) {

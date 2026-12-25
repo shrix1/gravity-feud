@@ -79,11 +79,11 @@ export function numberMask(uv: N, num: N): N {
   return T.select(inside, T.smoothstep(0.35, 0.6, s), 0);
 }
 
-/** See-through by leaving out pixels, a different pattern in every picture: the temporal filter turns that into glass. */
-const solid = () => {
-  const c = value('clear', 0);
-  return c.lessThan(0.01).or(T.interleavedGradientNoise(T.screenCoordinate.xy.add(T.frameId.mod(32).mul(5.588))).greaterThan(c));
-};
+/** What a see-through rider is drawn with: first only how far away it is, then its nearest surface, blended over the picture. */
+export interface Panes {
+  depth: THREE.Material;
+  glass: THREE.Material;
+}
 
 export class Dresser {
   private bike: Record<string, THREE.Material> | null = null;
@@ -98,18 +98,67 @@ export class Dresser {
     this.base = base;
   }
 
-  /** The same materials for a rider who is not really there: half the pixels, cold light on the edges, no shadow. */
-  ghostly(set: Record<string, THREE.Material>): Record<string, THREE.Material> {
-    const out: Record<string, THREE.Material> = {};
-    for (const k in set) {
-      const m = set[k].clone() as THREE.MeshPhysicalNodeMaterial;
-      const noise = T.interleavedGradientNoise(T.screenCoordinate.xy.add(T.frameId.mod(32).mul(5.588)));
+  private readonly glazed = new Map<THREE.Material, Panes>();
+  private readonly haunted = new Map<THREE.Material, Panes>();
+  /** `ghost`: a rider who is not really there, with cold light on the edges, instead of one who is only in the way */
+  panes(of: THREE.Material, ghost = false): Panes {
+    const cache = ghost ? this.haunted : this.glazed;
+    const known = cache.get(of);
+    if (known) return known;
+    const src = of as THREE.MeshPhysicalNodeMaterial;
+    const depth = new THREE.MeshBasicNodeMaterial({ color: 0, side: src.side, fog: false });
+    depth.maskNode = src.maskNode;
+    depth.transparent = true;
+    depth.colorWrite = false;
+    // a hair further away, or the surface would fight with itself
+    depth.polygonOffset = true;
+    depth.polygonOffsetFactor = 1;
+    depth.polygonOffsetUnits = 2;
+    const glass = src.clone() as THREE.MeshPhysicalNodeMaterial;
+    glass.transparent = true;
+    glass.depthWrite = false;
+    if (ghost) {
       const edge = T.normalView.dot(T.positionViewDirection).abs().oneMinus().toVar();
-      m.maskNode = noise.lessThan(edge.mul(0.55).add(0.3));
-      m.emissiveNode = rgb(0x58c8ff).mul(edge.pow(2).mul(0.9).add(0.12));
-      out[k] = m;
-    }
+      glass.opacityNode = edge.mul(0.55).add(0.28).clamp(0, 0.85);
+      glass.emissiveNode = rgb(0x58c8ff).mul(edge.pow(2).mul(0.9).add(0.12));
+    } else glass.opacityNode = value('clear', 0).oneMinus().clamp(0, 1);
+    const out = { depth, glass };
+    cache.set(of, out);
     return out;
+  }
+  /** Give the close-up version of a dressed rider its panes; they stay hidden until RiderView.glass() asks for them. */
+  glaze(obj: THREE.Object3D, ghost = false) {
+    const todo: THREE.SkinnedMesh[] = [];
+    obj.traverse((o) => {
+      const m = o as THREE.SkinnedMesh;
+      if (m.isSkinnedMesh && m.userData.lod === 0) todo.push(m);
+    });
+    for (const m of todo) {
+      const p = this.panes(m.material as THREE.Material, ghost);
+      for (const [mat, order] of [[p.depth, 2], [p.glass, 3]] as const) {
+        const c = new THREE.SkinnedMesh(m.geometry, mat);
+        c.name = order === 2 ? 'pane_depth' : 'pane';
+        // the bones place it in the world, exactly like the solid one
+        c.bindMode = m.bindMode;
+        c.bind(m.skeleton, m.bindMatrix);
+        c.bindMatrixInverse.copy(m.bindMatrixInverse);
+        c.position.copy(m.position);
+        c.quaternion.copy(m.quaternion);
+        c.scale.copy(m.scale);
+        c.matrixAutoUpdate = m.matrixAutoUpdate;
+        c.matrixWorldAutoUpdate = m.matrixWorldAutoUpdate;
+        c.matrix.copy(m.matrix);
+        c.matrixWorld.copy(m.matrixWorld);
+        c.boundingSphere = m.boundingSphere;
+        c.frustumCulled = m.frustumCulled;
+        c.userData = { kit: m.userData.kit, pane: true };
+        c.renderOrder = order;
+        c.castShadow = false;
+        c.receiveShadow = true;
+        c.visible = false;
+        m.parent!.add(c);
+      }
+    }
   }
 
   /** One material for a whole bike; the vertex attribute `part` says what each piece is made of. */
@@ -180,9 +229,7 @@ export class Dresser {
       return T.mix(c, this.uDirt, d);
     })();
     const links = is('chain').not().or(link.a.greaterThan(0.5));
-    m.maskNode = links.and(solid());
-    (m as unknown as { maskShadowNode: N }).maskShadowNode = links;
-    (m as unknown as { maskShadowNode: N }).maskShadowNode = T.bool(true);
+    m.maskNode = links;
     // rain runs over paint, cloth and mud alike
     const damp = uWet.mul(0.48).oneMinus();
     m.roughnessNode = T.mix(a1.w, T.float(0.94), d).mul(damp).max(0.05);
@@ -259,8 +306,6 @@ export class Dresser {
     m.roughnessNode = T.mix(T.select(lens, T.float(0.07), o.g), T.float(0.95), d).mul(uWet.mul(0.48).oneMinus()).clamp(0.04, 1);
     m.metalnessNode = T.select(lens, T.float(0.85), o.b).mul(d.oneMinus());
     m.aoNode = o.r;
-    m.maskNode = solid();
-    (m as unknown as { maskShadowNode: N }).maskShadowNode = T.bool(true);
     m.normalNode = T.normalMap(T.texture(normal), T.vec2(1, -1));
     m.clearcoatNode = L.y.mul(d.oneMinus());
     m.clearcoatRoughnessNode = T.float(0.1);

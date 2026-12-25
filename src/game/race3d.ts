@@ -80,7 +80,7 @@ export class Race3D {
   }
 
   /** One bike and one body per rider, painted in their colours. */
-  static async sets(models: Models, dresser: Dresser, looks: RiderLook[]): Promise<RiderSet[]> {
+  static async sets(models: Models, dresser: Dresser, looks: RiderLook[], ghost = false): Promise<RiderSet[]> {
     const s = await models.riderSet();
     const { clone } = await import('three/addons/utils/SkeletonUtils.js');
     const bikeMats = s.real.bike ? await dresser.bikeMaterials() : null;
@@ -92,6 +92,7 @@ export class Race3D {
       const bodies = s.bodies.map((b) => clone(b));
       if (bikeMats) bikes.forEach((b) => dresser.wear(b, bikeMats, kit));
       if (bodyMats) bodies.forEach((b) => dresser.wear(b, bodyMats, kit));
+      if (bikeMats && bodyMats) for (const b of [...bikes, ...bodies]) dresser.glaze(b, ghost);
       return { bikes, bodies, kit };
     });
   }
@@ -166,10 +167,10 @@ export class Race3D {
 
   // ------------------------------------------------------------------ ghost
   private ghost: { run: Ghost; view: RiderView } | null = null;
-  addGhost(run: Ghost, set: RiderSet, dresser: Dresser, mats: { bike: Record<string, THREE.Material>; body: Record<string, THREE.Material> }) {
+  /** `set`: made with sets(…, true) */
+  addGhost(run: Ghost, set: RiderSet) {
     const view = new RiderView(this.stage.ground, set.bikes, set.bodies);
-    set.bikes.forEach((b) => dresser.wear(b, dresser.ghostly(mats.bike), set.kit));
-    set.bodies.forEach((b) => dresser.wear(b, dresser.ghostly(mats.body), set.kit));
+    view.glass(0.5);
     view.group.traverse((o) => (o.castShadow = false));
     view.group.visible = false;
     this.stage.scene.add(view.group);
@@ -193,7 +194,6 @@ export class Race3D {
     // riding inside your own ghost is no fun to look at
     const d = Math.hypot(me.x - s.x, me.y - s.y, me.z - s.z);
     g.view.group.visible = d > 1.1;
-    g.view.setLod(d < 14 ? 0 : d < 38 ? 1 : 2);
   }
 
   // ------------------------------------------------------------------ online
@@ -447,6 +447,8 @@ export class Race3D {
     });
     return t < OPENING;
   }
+  /** everybody see-through, for the pictures behind the loading screen that get the shaders built */
+  warming = false;
   /** true while the picture of view k is the first after a cut */
   readonly cuts: boolean[] = [];
   /**
@@ -465,24 +467,27 @@ export class Race3D {
       az = me.z - cam.position.z;
       far = Math.hypot(ax, ay, az) || 1;
     }
-    this.kits.forEach((kit, i) => {
-      if (!kit) return;
-      kit.clear = 0;
-      if (!me || i === who) return;
-      const s = this.shown[i];
-      const x = s.x - cam.position.x;
-      const y = s.y + 0.95 - cam.position.y;
-      const z = s.z - cam.position.z;
-      const d = Math.hypot(x, y, z);
-      if (d > far + 1) return;
-      const along = (x * ax + y * ay + z * az) / far;
-      const off = Math.sqrt(Math.max(0, d * d - along * along));
-      const between = along > 0.1 && along < far - 0.6 ? 0.72 * smoothstep(1.2, 0.5, off) : 0;
-      // right at the lens: gone altogether, a few stray dots would look like dirt on the glass
-      const close = along > -0.8 ? smoothstep(2.35, 1.5, d) : 0;
-      const c = Math.max(between, close);
-      // the last quarter would only be loose dots: then rather nothing
-      kit.clear = c > 0.76 ? 1 : c;
+    this.riders.forEach((v, i) => {
+      const kit = this.kits[i];
+      let c = 0;
+      if (this.warming) c = 0.5;
+      else if (me && i !== who) {
+        const s = this.shown[i];
+        const x = s.x - cam.position.x;
+        const y = s.y + 0.95 - cam.position.y;
+        const z = s.z - cam.position.z;
+        const d = Math.hypot(x, y, z);
+        if (d < far + 1) {
+          const along = (x * ax + y * ay + z * az) / far;
+          const off = Math.sqrt(Math.max(0, d * d - along * along));
+          const between = along > 0.1 && along < far - 0.6 ? 0.72 * smoothstep(1.2, 0.5, off) : 0;
+          // right at the lens: gone altogether
+          const close = along > -0.8 ? smoothstep(2.35, 1.3, d) : 0;
+          c = Math.max(between, close);
+        }
+      }
+      if (kit) kit.clear = c;
+      v.glass(kit ? c : 0);
     });
   }
   frame(views: View[], dt: number) {

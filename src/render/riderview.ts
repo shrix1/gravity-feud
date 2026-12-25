@@ -159,7 +159,8 @@ export class RiderView {
           const m = o as THREE.SkinnedMesh;
           if (!m.isSkinnedMesh || !m.boundingSphere) return;
           out.push((m.boundingSphere = m.boundingSphere.clone()));
-          if (m.userData.lod !== undefined) this.versions.push({ mesh: m, lod: m.userData.lod, layers: (m.layers = new LodLayers()) });
+          if (m.userData.pane) this.panes.push(m);
+          else if (m.userData.lod !== undefined) this.versions.push({ mesh: m, lod: m.userData.lod, layers: (m.layers = new LodLayers()) });
         });
       return out;
     };
@@ -168,6 +169,15 @@ export class RiderView {
     this.setLod(0);
   }
   private readonly versions: { mesh: THREE.Mesh; lod: number; layers: LodLayers }[] = [];
+  private readonly panes: THREE.Mesh[] = [];
+  /** How the picture drawn next shows this rider: 0 solid … 1 not at all. The shadow stays either way. */
+  glass(k: number) {
+    if (!this.panes.length) return;
+    const solid = k < 0.01;
+    for (const v of this.versions) v.layers.main = solid && v.lod === this.lod;
+    for (const p of this.panes) p.visible = !solid && k < 0.99;
+    for (const o of [this.stick, this.bottle]) o?.traverse((q) => (q.layers.mask = solid ? 1 : 0));
+  }
   /** what decides whether bike and body are in a picture or a shadow */
   private readonly bikeHull: THREE.Sphere[];
   private readonly bodyHull: THREE.Sphere[];
