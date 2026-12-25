@@ -1,10 +1,12 @@
 # Gravity Feud
 
-Downhill mountain-bike racing with fists, in the browser. Three mountains, eight riders, tricks that pay for speed, shortcuts, and
-rivals who hit back. Made in the spirit of the PS2 downhill games; own name, riders, trails, pictures and music.
+Downhill mountain-bike racing with fists, in the browser. Six courses on three mountains, eight riders, tricks that pay for speed,
+shortcuts, and rivals who hit back. Made in the spirit of the PS2 downhill games; own name, riders, trails, pictures and music.
 
-- **Play:** single race, cup (three mountains, points), time trial with ghosts and a public board, split screen for 2 to 4, online
-  rooms for up to 8.
+- **Play:** single race, three cups, time trial with ghosts and a public board, split screen for 2 to 4, online rooms for up to 8.
+- **Courses:** Blackpine and Millrace (forest), Rustback and Bonespur (desert), Highline and Whiteout (high alps). Each one can be
+  raced at midday, in the evening, or in the storm its mountain is known for: rain, sand, snow. Three medals per course.
+- **Watch:** a short film before the start, and a replay with television cameras after the finish.
 - **Controllers:** Xbox and PlayStation, with rumble; every button can be changed. Two people also fit on one keyboard.
 - **Needs:** a browser with WebGPU (current Chrome, Edge, Firefox, or Safari 26 and newer).
 
@@ -38,11 +40,12 @@ npx wrangler dev --local -c server/wrangler.jsonc --port 48800
 ## Test it
 
 ```bash
-npm test           # rules, physics, every mountain, network, sound, menus: about a minute
-npm run e2e        # real browsers: controllers, split screen, online, all races, memory: about four minutes
+npm test           # rules, physics, every course, network, sound, menus: about a minute
+npm run e2e        # real browsers: controllers, split screen, online, all courses, all skies, memory: about seven minutes
 ```
 
-`node tools/profile.mjs blackpine 4` measures frames and shows where the time goes. `node tools/shot.mjs` takes pictures.
+`node tools/profile.mjs blackpine 4` measures frames and shows where the time goes, `node tools/gpu.mjs` what each step of a frame costs
+on the graphics card, `node tools/shot.mjs` takes pictures, `node tools/casual.ts blackpine` sends made-up beginners down the hill.
 
 ## Put it online
 
@@ -57,11 +60,11 @@ tools/deploy.sh                     # builds, checks the account, deploys to htt
 |---|---|
 | `shared/` | the race itself, without pictures: courses (`tracks/`), terrain, physics, rivals, obstacles, rules, network format |
 | `src/render/` | terrain, forest, sky, riders, cameras, effects (three.js, WebGPU) |
-| `src/game/` | ties it together: loading, race flow, split screen, cup, ghosts |
+| `src/game/` | ties it together: loading, race flow, split screen, cups, ghosts, replay, hints for beginners |
 | `src/ui/`, `src/input/`, `src/audio/`, `src/net/` | menus and instruments, controllers, sound, online play |
 | `server/` | Cloudflare Worker: rooms, quick match, best times |
 | `tools/` | asset pipeline, pictures, measurements, deploy |
 | `docs/` | notes on models, sound, network, menus, licences (`ASSETS.md`) |
 
-A new mountain is one file in `shared/tracks/`; then `node tools/bake-speeds.ts <id> 3` measures how fast it is ridden so that the
-landings fit, and `npm test` checks it.
+A new course is one file in `shared/tracks/` plus a picture in `public/ui/tracks/`; then `node tools/bake-speeds.ts <id> 3` measures how fast it is ridden so that the
+landings fit, a three-line test file in `tests/shared/` checks the rules, and `node tools/plan.ts <id> map.png` draws it from above.
