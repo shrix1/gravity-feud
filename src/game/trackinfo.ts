@@ -3,14 +3,14 @@ import { TRACKS } from '../../shared/tracks/index.ts';
 import { buildLines } from '../../shared/world.ts';
 import type { TrackInfo } from '../ui/api.ts';
 
-/** Gold is what the fastest rivals need on average, silver a good club rider, bronze anybody who stays on the bike. tools/casual.ts */
+/** Gold wants a clean run and the shortcuts, silver a week of practice, bronze a rider who stays on the bike. Measured with tools/trials.ts */
 const MEDALS: Record<string, [number, number, number]> = {
-  blackpine: [149, 160, 174],
-  rustback: [126.5, 139, 151],
-  highline: [114, 120.5, 131],
-  millrace: [108, 121, 132],
-  bonespur: [109, 120, 131],
-  whiteout: [108.5, 113.5, 124],
+  blackpine: [142, 156, 172],
+  rustback: [123, 136, 150],
+  highline: [114, 124, 135],
+  millrace: [106, 115, 130],
+  bonespur: [104.5, 111, 122],
+  whiteout: [99, 108, 118],
 };
 
 /** What the menus show about each course, worked out from the course itself. */
