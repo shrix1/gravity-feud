@@ -65,6 +65,10 @@ try {
         return Number(m.toFixed(2));
       }),
     shake: () => g(() => window.__game.race.cams[0].shakeAmount),
+    camera: () => g(() => { const q = window.__game; const r = q.race.sim.riders[q.race.humans()[0]].s; const c = q.views[0].camera.position; return `${q.race.cams[0].reach}: ${Math.hypot(c.x - r.x, c.y - r.y, c.z - r.z).toFixed(1)} m behind`; }),
+    drops: () => g(async () => { const l = window.__game.views[0].lens; l.hit(1, 0); for (let i = 0; i < 4; i++) await new Promise((r) => requestAnimationFrame(r)); return l.drops.length > 0; }),
+    hud: () => g(() => [...document.querySelectorAll('.hud .vp > *')].filter((e) => getComputedStyle(e).display !== 'none').length),
+    hudsize: () => g(() => Math.round(document.querySelector('.hud .kph').getBoundingClientRect().height)),
     units: () => g(() => (document.querySelector('.kph').innerText.includes('mph') ? 'mph' : 'km/h')),
     fps: () => g(() => /fps/i.test(document.querySelector('.hud').innerText)),
     calm: () => g(() => document.documentElement.classList.contains('calm')),
@@ -75,7 +79,7 @@ try {
     assist: () => g(() => window.__game.race.sim.riders[window.__game.race.humans()[0]].assist),
   };
   const pages = {
-    Picture: ['quality', 'scale', 'fov', 'blur', 'shake', 'units', 'fps', 'calm'],
+    Picture: ['quality', 'scale', 'fov', 'camera', 'blur', 'shake', 'drops', 'hud', 'hudsize', 'units', 'fps', 'calm'],
     Sound: ['master', 'sfx', 'music', 'ambience'],
     'Time trial': ['ghost', 'share'],
     Controls: ['preset', 'dead', 'sens', 'invert', 'assist', 'rumble'],
@@ -108,8 +112,8 @@ try {
         await pad(14);
         const e = await settings();
         const now = await text(id);
-        // (less motion turns two sliders with it, another pad layout moves every button)
-      const many = id === 'calm' ? 3 : id === 'preset' ? 99 : 1;
+        // (less motion turns three rows with it, another pad layout moves every button)
+      const many = id === 'calm' ? 4 : id === 'preset' ? 99 : 1;
         const ok = byMouse.length >= 1 && byMouse.length <= many && diff(m, k).length >= 1 && diff(k, d).length >= 1 && diff(d, e).length >= 1;
         checks.push([
           `${name}, ${id}: mouse, keys and pad change it`,
@@ -123,6 +127,7 @@ try {
   const setRow = async (name, id, value) => {
     await page(name);
     await row(id).hover();
+    let way = 'ArrowRight';
     for (let i = 0; i < 60; i++) {
       const v = await text(id);
       if (typeof value === 'function' ? value(v) : v === value) return true;
@@ -132,7 +137,9 @@ try {
         await sleep(200);
         return true;
       }
-      await press('ArrowRight', 220);
+      await press(way, 220);
+      // some rows end at the last value instead of starting over
+      if ((await text(id)) === v) way = way === 'ArrowRight' ? 'ArrowLeft' : 'ArrowRight';
     }
     return false;
   };
@@ -146,7 +153,7 @@ try {
       ['Picture', 'blur', 'low', 'high'],
       ['Picture', 'shake', 'low', 'high'],
       ['Picture', 'scale', 'low', 'high'],
-      ['Picture', 'units', 'mph', 'km/h'],
+      ['Picture', 'camera', 'Close', 'Far'], ['Picture', 'drops', 'Off', 'On'], ['Picture', 'hud', 'None', 'All'], ['Picture', 'hudsize', 'low', 'high'], ['Picture', 'units', 'mph', 'km/h'],
       ['Picture', 'fps', 'Off', 'On'],
       ['Sound', 'master', 'low', 'high'],
       ['Sound', 'sfx', 'low', 'high'],
