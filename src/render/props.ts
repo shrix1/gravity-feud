@@ -7,7 +7,7 @@ import { HUT_LEN, type World } from '../../shared/world.ts';
 import type { Ground } from '../../shared/ground.ts';
 import type { Models } from './models.ts';
 import type { Sky } from './sky.ts';
-import { falloff, type N, rgb, T } from './tsl.ts';
+import { falloff, matte, type N, rgb, T } from './tsl.ts';
 
 const M = new THREE.Matrix4();
 const Qa = new THREE.Quaternion();
@@ -41,6 +41,7 @@ export class Props {
     p.decks();
     p.arches(banners);
     p.fences(banners);
+    p.arena(banners);
     p.fans(crowd);
     p.tape();
     p.tokens();
@@ -72,7 +73,9 @@ export class Props {
     for (let i = 0; i < n; i++) {
       const t = tex[i % 2];
       const img = t.image as { width: number; height: number };
-      const w = 2 * R * Math.tan(Math.PI / n) * 1.42;
+      // neighbours stand at different distances: planes that cut through each other show the cut
+      const far = R * (1 + (i % 3) * 0.1);
+      const w = 2 * far * Math.tan(Math.PI / n) * 1.42;
       const h = (w * img.height) / img.width;
       const a = (i / n) * Math.PI * 2 + 0.3;
       const m = new THREE.MeshBasicNodeMaterial({ transparent: false, side: THREE.DoubleSide, fog: false });
@@ -87,12 +90,12 @@ export class Props {
       // sink into the same haze as everything else, more so near the valley and at the seams
       const haze = sky.fogNode.rgb;
       const depth = T.mix(T.float(0.92), T.float(0.34), T.smoothstep(0.05, 0.75, uv.y));
-      const seam = T.smoothstep(0, 0.02, uv.x).mul(falloff(0.98, 1, uv.x)).mul(falloff(-0.004, 0.004, uv.y.sub(top)));
+      // the ends melt into the range behind
+      const seam = T.smoothstep(0, 0.15, uv.x).mul(falloff(0.85, 1, uv.x)).mul(falloff(-0.004, 0.004, uv.y.sub(top)));
       m.colorNode = T.vec4(T.mix(q.rgb.mul(1.25).mul(rgb(light)), haze, depth), q.a.mul(seam));
-      m.alphaTest = 0.5;
       m.maskNode = q.a.mul(seam).greaterThan(T.interleavedGradientNoise(T.screenCoordinate.xy.add(T.frameId.mod(32).mul(5.588))).mul(0.9).add(0.05));
       const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), m);
-      mesh.position.set(c.x + Math.sin(a) * R, lowest + h * 0.5 - 420 - (i % 3) * 90, c.z + Math.cos(a) * R);
+      mesh.position.set(c.x + Math.sin(a) * far, lowest + h * 0.5 - 420 - (i % 3) * 90, c.z + Math.cos(a) * far);
       mesh.lookAt(c.x, mesh.position.y, c.z);
       mesh.renderOrder = -5;
       mesh.frustumCulled = true;
@@ -285,31 +288,43 @@ export class Props {
     const L = this.w.lines[0];
     const list: { m: THREE.Matrix4; i: number }[] = [];
     const posts: THREE.Matrix4[] = [];
+    type V = { x: number; y: number; z: number };
+    // the panel is a plane facing the trail, sheared to follow the slope
+    const panel = (a: V, b: V, side: number, row: number) => {
+      const yaw = Math.atan2(b.x - a.x, b.z - a.z);
+      const l = Math.hypot(b.x - a.x, b.z - a.z);
+      const f = side > 0 ? -1 : 1;
+      const cx = Math.sin(yaw) * -f;
+      const cz = Math.cos(yaw) * -f;
+      const m = new THREE.Matrix4().set(cx * l, 0, Math.cos(yaw) * -side, (a.x + b.x) / 2, (b.y - a.y) * -f, 0.82, 0, (a.y + b.y) / 2 + 0.52, cz * l, 0, Math.sin(yaw) * side, (a.z + b.z) / 2, 0, 0, 0, 1);
+      list.push({ m, i: row });
+      posts.push(new THREE.Matrix4().compose(P.set(a.x, a.y + 0.45, a.z), Qa.identity(), S.set(0.05, 1.15, 0.05)).clone());
+    };
     const put = (from: number, to: number, side: number, gap: number) => {
       for (let s = from; s < to; s += 3.05) {
         const i = Math.round(s / DS);
         if (i >= L.n - 8) break;
-        const hw = L.w[i] / 2 + gap;
-        const a = this.along(s, side * hw);
-        const b = this.along(s + 3, side * (L.w[Math.min(L.n - 1, i + 6)] / 2 + gap));
-        const yaw = Math.atan2(b.x - a.x, b.z - a.z);
-        const l = Math.hypot(b.x - a.x, b.z - a.z);
-        const dy = b.y - a.y;
-        // the panel is a plane facing the trail, sheared to follow the slope
-        const f = side > 0 ? -1 : 1;
-        const cx = Math.sin(yaw) * -f;
-        const cz = Math.cos(yaw) * -f;
-        const m = new THREE.Matrix4().set(cx * l, 0, Math.cos(yaw) * -side, (a.x + b.x) / 2, dy * -f, 0.82, 0, (a.y + b.y) / 2 + 0.52, cz * l, 0, Math.sin(yaw) * side, (a.z + b.z) / 2, 0, 0, 0, 1);
-        list.push({ m, i: Math.floor(hash2(Math.floor(s / 12), side + 5, 3) * 8) });
-        posts.push(new THREE.Matrix4().compose(P.set(a.x, a.y + 0.45, a.z), Qa.identity(), S.set(0.05, 1.15, 0.05)).clone());
+        panel(this.along(s, side * (L.w[i] / 2 + gap)), this.along(s + 3, side * (L.w[Math.min(L.n - 1, i + 6)] / 2 + gap)), side, Math.floor(hash2(Math.floor(s / 12), side + 5, 3) * 8));
       }
     };
     const arena = this.w.lines[0].length;
     const end = this.w.finishS;
     put(2, 58, 1, 1.4);
     put(2, 58, -1, 1.4);
-    put(end - 170, Math.min(arena - 12, end + 66), 1, 1.8);
-    put(end - 170, Math.min(arena - 12, end + 66), -1, 1.8);
+    put(end - 170, arena - 4, 1, 1.8);
+    put(end - 170, arena - 4, -1, 1.8);
+    // the run-out ends in a half circle of fence
+    const last = L.n - 9;
+    const r = L.w[last] / 2 + 1.8;
+    const yaw = L.yaw[last];
+    const turn = Math.max(4, Math.round((Math.PI * r) / 3.05));
+    const arc = (k: number): V => {
+      const a = (k / turn) * Math.PI;
+      const x = L.x[last] + Math.cos(yaw) * Math.cos(a) * r + Math.sin(yaw) * Math.sin(a) * r;
+      const z = L.z[last] - Math.sin(yaw) * Math.cos(a) * r + Math.cos(yaw) * Math.sin(a) * r;
+      return { x, y: this.w.hf.h(x, z), z };
+    };
+    for (let k = 0; k < turn; k++) panel(arc(k), arc(k + 1), 1, Math.floor(k / 4) % 8);
     const geo = new THREE.PlaneGeometry(1, 1, 6, 1);
     geo.setAttribute('row', new THREE.InstancedBufferAttribute(new Float32Array(list.map((q) => q.i)), 1));
     const mat = new THREE.MeshStandardNodeMaterial({ roughness: 0.6, side: THREE.DoubleSide });
@@ -327,6 +342,148 @@ export class Props {
   }
 
   // ------------------------------------------------------------ people
+  /** Tall flags in the wind and the tents of the sponsors: what makes a piece of trail an event. */
+  private arena(t: THREE.Texture) {
+    const L = this.w.lines[0];
+    const { hf } = this.w;
+    const end = this.w.finishS;
+    const flags: { x: number; y: number; z: number; h: number; row: number; yaw: number }[] = [];
+    const free = (x: number, z: number, r: number) => {
+      let ok = true;
+      this.g.eachSolid(x, z, (o) => {
+        if ((o.x - x) ** 2 + (o.z - z) ** 2 < (o.r + r) ** 2) ok = false;
+      });
+      return ok;
+    };
+    const flag = (s: number, side: number, off: number, h: number, row: number) => {
+      const i = Math.round(s / DS);
+      if (i < 0 || i >= L.n) return;
+      const a = this.along(s, side * (L.w[i] / 2 + off));
+      if (free(a.x, a.z, 0.4)) flags.push({ x: a.x, y: a.y, z: a.z, h, row, yaw: L.yaw[i] });
+    };
+    let k = 0;
+    for (let s = 6; s < 58; s += 10.5) for (const sd of [1, -1]) flag(s, sd, 1.95, 3.5, k++ % 8);
+    for (let s = end - 160; s < L.length - 6; s += 13) for (const sd of [1, -1]) flag(s, sd, 2.35, 3.9, k++ % 8);
+    // a pair at the lip of everything really big, so that you see from far away where it goes over the edge
+    for (const q of L.shapes) if (q.k === 'gap' || ((q.k === 'table' || q.k === 'kick') && q.h > 1.7)) for (const sd of [1, -1]) flag(q.s0 + q.up - 1, sd, 0.95, 3.1, 2 * (Math.floor(q.s0) % 4));
+
+    const cloth = new THREE.PlaneGeometry(1, 1, 4, 12).translate(0.5, 0.5, 0);
+    const pos = cloth.attributes.position;
+    // a blade: full width below, drawn in along a bow at the top
+    for (let i = 0; i < pos.count; i++) {
+      const y = pos.getY(i);
+      const bow = Math.pow(Math.max(0, (y - 0.7) / 0.3), 2);
+      pos.setX(i, pos.getX(i) * (1 - bow * 0.62) + bow * 0.1);
+    }
+    cloth.setAttribute('row', new THREE.InstancedBufferAttribute(new Float32Array(flags.flatMap((q) => [q.row, q.yaw])), 2));
+    cloth.setAttribute('at', new THREE.InstancedBufferAttribute(new Float32Array(flags.flatMap((q) => [q.x, q.y, q.z, q.h])), 4));
+    const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.7, side: THREE.DoubleSide });
+    matte(m, T.float(0.5));
+    const at = T.attribute('at', 'vec4');
+    const about = T.attribute('row', 'vec2');
+    const row = T.varying(about.x);
+    const vN = T.varyingProperty('vec3', 'flagN');
+    const place = (time: N) => {
+      const p = T.positionGeometry;
+      const id = at.x.add(at.z).mul(1.7);
+      // it blows across the course, or nobody could read them; it turns a little, and the cloth streams away from the pole and flutters more the further out
+      const dir = T.sin(time.mul(0.5).add(id.mul(0.02))).mul(0.35).add(T.sin(time.mul(1.7).add(id)).mul(0.12)).add(about.y).add(1.35);
+      const beat = time.mul(8.5).sub(p.x.mul(5.5)).add(p.y.mul(3.2)).add(id);
+      const wave = T.sin(beat).mul(0.085).add(T.sin(beat.mul(0.53).add(1.3)).mul(0.07)).mul(p.x);
+      const f = T.vec3(T.sin(dir), 0, T.cos(dir));
+      const n = T.vec3(f.z, 0, f.x.negate());
+      vN.assign(n.sub(f.mul(T.cos(beat).mul(0.42).mul(p.x))).normalize());
+      const w = at.w.mul(0.235);
+      return at.xyz.add(f.mul(p.x.mul(w))).add(n.mul(wave.mul(w).mul(1.5))).add(T.vec3(0, p.y.mul(at.w.mul(0.84)).add(at.w.mul(0.17)).sub(p.x.mul(0.05)), 0));
+    };
+    m.positionNode = T.Fn((b: N) => {
+      if (b.needsPreviousData?.()) T.positionPrevious.assign(place(this.uTime.sub(0.0166)));
+      return place(this.uTime);
+    })();
+    const uv = T.uv();
+    // the lettering climbs up the blade and can be read from both sides
+    const across = T.select(T.frontFacing, uv.x, uv.x.oneMinus());
+    m.colorNode = T.texture(t, T.vec2(uv.y.mul(0.96).add(0.02), across.mul(0.96).add(0.02).add(row.add(0.5).floor()).div(8))).rgb.mul(0.82);
+    m.normalNode = T.cameraViewMatrix.transformDirection(vN.normalize().mul(T.select(T.frontFacing, 1, -1)));
+    const inst = new THREE.InstancedBufferGeometry();
+    inst.setIndex(cloth.index);
+    for (const q of Object.keys(cloth.attributes)) inst.setAttribute(q, cloth.attributes[q]);
+    inst.instanceCount = flags.length;
+    const mesh = new THREE.Mesh(inst, m);
+    mesh.frustumCulled = false;
+    mesh.castShadow = true;
+    mesh.name = 'flags';
+    // the pole: straight, then bent over by the cloth
+    const poles = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.3, 0.5, 1, 6).translate(0, 0.5, 0), new THREE.MeshStandardNodeMaterial({ color: 0x2a2a2c, roughness: 0.5, metalness: 0.4 }), flags.length);
+    flags.forEach((q, i) => poles.setMatrixAt(i, M.compose(P.set(q.x, q.y - 0.2, q.z), Qa.identity(), S.set(0.045, q.h * 1.0 + 0.2, 0.045))));
+    poles.castShadow = true;
+    poles.computeBoundingSphere();
+    this.group.add(mesh, poles);
+
+    // ---- tents
+    const roofs: { m: THREE.Matrix4; c: number }[] = [];
+    const legs: THREE.Matrix4[] = [];
+    const COLOURS = [0xe8431a, 0x0d5a2c, 0xd9d4c6, 0x10204a, 0xd8e01a, 0x161616];
+    const tent = (s: number, side: number, off: number, c: number) => {
+      const i = Math.round(s / DS);
+      if (i < 0 || i >= L.n) return;
+      const a = this.along(s, side * (L.w[i] / 2 + off));
+      if (!free(a.x, a.z, 2.6)) return;
+      const yaw = L.yaw[i] + (hash2(i, side, 7) - 0.5) * 0.3;
+      const corner = [[-1.5, -1.5], [1.5, -1.5], [1.5, 1.5], [-1.5, 1.5]].map(([u, v]) => {
+        const x = a.x + Math.cos(yaw) * u + Math.sin(yaw) * v;
+        const z = a.z - Math.sin(yaw) * u + Math.cos(yaw) * v;
+        return { x, z, y: hf.h(x, z) };
+      });
+      const lo = Math.min(...corner.map((q) => q.y));
+      const hi = Math.max(...corner.map((q) => q.y));
+      if (hi - lo > 1.5) return;
+      const top = hi + 2.05;
+      roofs.push({ m: new THREE.Matrix4().compose(P.set(a.x, top, a.z), Qa.setFromEuler(E.set(0, yaw, 0)), S.set(1, 1, 1)).clone(), c });
+      for (const q of corner) legs.push(new THREE.Matrix4().compose(P.set(q.x, (q.y - 0.1 + top) / 2, q.z), Qa.identity(), S.set(0.055, top - q.y + 0.1, 0.055)).clone());
+    };
+    let c = 0;
+    for (let s = end - 120; s < end + 80; s += 11 + hash2(Math.floor(s), 1, 9) * 9) for (const sd of [1, -1]) if (hash2(Math.floor(s), sd, 4) < 0.72) tent(s, sd, 9.5 + hash2(Math.floor(s), sd, 5) * 4, c++ % COLOURS.length);
+    for (const s of [14, 34]) for (const sd of [1, -1]) tent(s, sd, 8.5, c++ % COLOURS.length);
+    if (roofs.length) {
+      const e = 1.56;
+      const g = new THREE.BufferGeometry();
+      const P0: number[] = [];
+      const tri = (...v: number[][]) => v.forEach((q) => P0.push(...q));
+      const cs = [[-e, 0, -e], [e, 0, -e], [e, 0, e], [-e, 0, e]];
+      cs.forEach((a, i) => {
+        const b = cs[(i + 1) % 4];
+        // the roof sags a little between apex and corner
+        const am = [a[0] * 0.5, 0.42, a[2] * 0.5];
+        const bm = [b[0] * 0.5, 0.42, b[2] * 0.5];
+        const ap = [0, 1.05, 0];
+        tri(b, a, am, b, am, bm, bm, am, ap);
+        const al = [a[0], -0.3, a[2]];
+        const bl = [b[0], -0.3, b[2]];
+        tri(a, b, bl, a, bl, al);
+      });
+      g.setAttribute('position', new THREE.Float32BufferAttribute(P0, 3));
+      g.computeVertexNormals();
+      const tm = new THREE.MeshStandardNodeMaterial({ roughness: 0.75, side: THREE.DoubleSide });
+      matte(tm, T.float(0.6));
+      // light comes through the cloth
+      tm.emissiveNode = T.select(T.frontFacing, T.float(0), T.float(0.22)).mul(T.materialColor ?? T.vec3(1));
+      const im = new THREE.InstancedMesh(g, tm, roofs.length);
+      roofs.forEach((q, i) => {
+        im.setMatrixAt(i, q.m);
+        im.setColorAt(i, new THREE.Color(COLOURS[q.c]));
+      });
+      im.castShadow = im.receiveShadow = true;
+      im.computeBoundingSphere();
+      im.name = 'tents';
+      const lm = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardNodeMaterial({ color: 0xb9babd, roughness: 0.4, metalness: 0.7 }), legs.length);
+      legs.forEach((q, i) => lm.setMatrixAt(i, q));
+      lm.castShadow = true;
+      lm.computeBoundingSphere();
+      this.group.add(im, lm);
+    }
+  }
+
   private fans(t: THREE.Texture) {
     const L = this.w.lines[0];
     const spots: { x: number; y: number; z: number; who: number; r: number; h: number }[] = [];

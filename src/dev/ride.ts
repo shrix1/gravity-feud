@@ -114,6 +114,8 @@ W.__view = async (o: Record<string, number>) => {
   };
   const c = view.camera;
   view.u.shutter.value = 0;
+  // somebody has just come in third
+  if (o.confetti) stage.particles.event({ t: 'finish', id: 0, place: 3, time: 100 } as never, race.shown);
   for (let i = 0; i < (o.n ?? 26); i++) {
     race.update(1 / 60);
     c.fov = o.fov ?? 55;

@@ -18,6 +18,8 @@ const DUST_COLOUR: Record<string, number[]> = {
   highline: [0xa39684, 0x7d6b58, 0x8f8c70, 0xb3b1ab, 0xb8b2a6, 0x64574a, 0xa09484, 0xa8a6a0, 0xc4d6dc, 0xc9b48e, 0xf6f9ff],
 };
 
+const PAPER = [0xff4a1c, 0xe8ff2a, 0xf4f1e8, 0x39b6ff, 0xff3f8e, 0x35c46a].map((c) => new THREE.Color(c));
+
 class Pool {
   readonly mesh: THREE.Mesh;
   private readonly a: THREE.InstancedBufferAttribute;
@@ -114,7 +116,9 @@ export class Particles {
         const spin = seed.mul(6.28).add(age.mul(seed.sub(0.5)).mul(flat ? 1.1 : 16)).toVar();
         const c = T.cos(spin);
         const s = T.sin(spin);
-        const p = T.positionGeometry.xy;
+        // confetti (marked by an alpha of 2) tumbles as it falls
+        const tumble = T.select(tone.w.greaterThan(1.5), T.cos(age.mul(seed.mul(9).add(6)).add(seed.mul(50))), 1);
+        const p = T.positionGeometry.xy.mul(T.vec2(tumble, T.select(tone.w.greaterThan(1.5), 0.62, 1)));
         const size = T.mix(kind.x, kind.y, k.clamp(0, 1).sqrt()).mul(T.select(alive, 1, 0));
         const quad = r.mul(p.x.mul(c).sub(p.y.mul(s))).mul(size).add(u.mul(p.x.mul(s).add(p.y.mul(c))).mul(size)).toVar();
         // without this the temporal filter fetches pixels from the wrong end of the screen
@@ -143,8 +147,9 @@ export class Particles {
     const hard = new THREE.MeshStandardNodeMaterial({ roughness: 0.95, side: THREE.DoubleSide });
     hard.positionNode = place(false);
     const lump = T.mx_noise_float(T.vec3(uv.mul(1.6), vSeed.mul(60))).mul(0.35);
-    hard.maskNode = rr.add(lump).lessThan(0.72);
-    hard.colorNode = vTone.rgb.mul(T.mx_noise_float(T.vec3(uv.mul(2.6), vSeed.mul(33))).mul(0.35).add(0.85));
+    const paper = vTone.a.greaterThan(1.5);
+    hard.maskNode = rr.add(lump).lessThan(0.72).or(paper);
+    hard.colorNode = vTone.rgb.mul(T.select(paper, T.sin(vK.mul(60).add(vSeed.mul(40))).mul(0.35).add(0.75), T.mx_noise_float(T.vec3(uv.mul(2.6), vSeed.mul(33))).mul(0.35).add(0.85)));
     hard.normalNode = T.cameraViewMatrix.transformDirection(T.vec3(0, 1, 0));
     this.hard = new Pool(HARD, hard, 0);
 
@@ -257,6 +262,20 @@ export class Particles {
     }
   }
 
+  /** a cannon full of paper, fired up and across the finish line */
+  confetti(x: number, y: number, z: number, dx: number, dz: number) {
+    const R = Math.random;
+    for (let i = 0; i < 340; i++) {
+      const c = PAPER[i % PAPER.length];
+      const v = 6 + R() * 13;
+      const a = (R() - 0.5) * 1.3;
+      const c1 = Math.cos(a);
+      const s1 = Math.sin(a);
+      this.hard.add(x, y, z, this.time + R() * 0.12, (dx * c1 - dz * s1) * v * 1.1 + (R() - 0.5) * 3, 6 + R() * 14, (dz * c1 + dx * s1) * v * 1.1 + (R() - 0.5) * 3, 4.5 + R() * 3, 0.13, 0.13, 0.55, 1.7 + R() * 0.7, c.r, c.g, c.b, 2);
+    }
+    for (let i = 0; i < 6; i++) this.puff(x, y, z, dx * 3 + R() - 0.5, 3 + R() * 3, dz * 3 + R() - 0.5, 1.4, 0.8, Surf.SNOW, 0.35);
+  }
+
   /** something heavy hits the ground */
   thump(x: number, y: number, z: number, r: number) {
     const surf = this.home;
@@ -272,6 +291,16 @@ export class Particles {
     if (!('id' in e)) return;
     const s = riders[e.id];
     if (!s) return;
+    if (e.t === 'finish' && e.place <= 3) {
+      const a = this.g.w.props.find((q) => q.id === 'arch_finish');
+      if (a) for (const sd of [1, -1]) {
+        const w = (a.scale / 2 + 1) * sd;
+        const x = a.x + Math.cos(a.yaw) * w;
+        const z = a.z - Math.sin(a.yaw) * w;
+        // across the line and a little down the hill, over the head of whoever just came in
+        this.confetti(x, this.g.w.hf.h(x, z) + 1, z, Math.sin(a.yaw) * 0.8 - Math.cos(a.yaw) * sd * 0.6, Math.cos(a.yaw) * 0.8 + Math.sin(a.yaw) * sd * 0.6);
+      }
+    }
     if (e.t === 'land') this.burst(s, e.impact);
     else if (e.t === 'crash') this.burst(s, 12, 1.8);
     else if (e.t === 'splash') for (let i = 0; i < 26; i++) this.puff(s.x, s.y + 0.1, s.z, s.vx * 0.3 + (Math.random() - 0.5) * 5, 2 + Math.random() * 3, s.vz * 0.3 + (Math.random() - 0.5) * 5, 0.9, 0.7, Surf.WATER, 0.5);

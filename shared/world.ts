@@ -392,7 +392,8 @@ function carve(
           st += w2 * y;
           keep *= 1 - wt;
           const wob = 0.55 * noise2(x / 3.1, z / 3.1, seed + 31) + 0.3 * noise2(x / 1.2, z / 1.2, seed + 32);
-          eMax = Math.max(eMax, hw - ad + wob * Math.min(1, hw * 0.3));
+          // the run-out closes in a half circle
+          eMax = Math.max(eMax, hw - (past > 0 ? Math.hypot(ad, past) : ad) + wob * Math.min(1, hw * 0.3));
           cMax = Math.max(cMax, 1 - ad / 2.6);
           for (const q of L.shapes)
             if (q.k === 'creek') {

@@ -322,7 +322,7 @@ export class Terrain {
       const off2 = (o: N) => T.texture(this.trailTex, this.uvTrail(xz.add(o))).g;
       const side = T.vec2(off2(T.vec2(0.7, 0)).sub(off2(T.vec2(-0.7, 0))), off2(T.vec2(0, 0.7)).sub(off2(T.vec2(0, -0.7)))).toVar();
       const sl = side.length().max(0.02);
-      const lat = tr.g.oneMinus().mul(2.6).add(n1.mul(0.3)).add(n2.mul(0.05)).toVar();
+      const lat = tr.g.oneMinus().mul(2.6).add(n0.mul(0.55)).add(n1.mul(0.07)).add(n2.mul(0.02)).toVar();
       const rut = T.float(0).toVar();
       const rutD = T.float(0).toVar();
       for (const [c, wd, a] of [[0.34, 0.085, 1], [0.86, 0.075, 0.8], [1.42, 0.09, 0.6], [2.02, 0.08, 0.4]] as const) {
