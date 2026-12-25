@@ -4,6 +4,7 @@ import { Dresser } from '../render/dress.ts';
 import { ROSTER } from '../game/roster.ts';
 import { Loaders } from '../render/loaders.ts';
 import { Models } from '../render/models.ts';
+import { stretch } from '../render/motion.ts';
 import { View } from '../render/view.ts';
 import { Race3D } from '../game/race3d.ts';
 import { Stage } from '../game/stage.ts';
@@ -83,7 +84,7 @@ const frame = (dt: number) => {
   race.clearView(view.camera, own || beside ? -1 : 0, own ? 0 : -1);
   view.u.fade.value = Math.min(0.94, race.cams[0].blink * 1.3);
   const open = view.u.shutter.value;
-  if (race.cuts[0] || beside) view.u.shutter.value = 0;
+  view.u.shutter.value = race.cuts[0] || beside ? 0 : open * stretch(dt);
   stage.aim(view.camera);
   R.updateFrame(dt);
   view.render();
@@ -93,7 +94,7 @@ W.race = race;
 if (q.get('hide') === 'plants') stage.foliage.group.visible = false;
 if (q.get('hide') === 'ground') stage.terrain.group.visible = false;
 if (q.get('hide') === 'weather' && stage.storm) stage.storm.mesh.visible = false;
-/** {t: race seconds, n: frames to render, blur, cam, stats, slow; a, h, dist, who: see `beside`} */
+/** {t: race seconds, n: frames to render, blur, cam, stats, slow, hz: pictures a second; a, h, dist, who: see `beside`} */
 W.__shoot = async (o: Record<string, number | string>) => {
   stand(o);
   if (o.cam) race.cams[0].mode = o.cam as CameraMode;
@@ -105,14 +106,14 @@ W.__shoot = async (o: Record<string, number | string>) => {
   const n = Number(o.n ?? 42);
   const t = performance.now();
   for (let i = 0; i < n; i++) {
-    frame(1 / 60);
+    frame(1 / Number(o.hz ?? 60));
     if (i % 3 === 2) await R.backend.device?.queue.onSubmittedWorkDone();
   }
   await R.backend.device?.queue.onSubmittedWorkDone();
   const ms = (performance.now() - t) / n;
   const info = { drawCalls: R.info.render.drawCalls, triangles: R.info.render.triangles };
   const stats = o.stats ? await stage.foliage.stats() : undefined;
-  frame(1 / 60);
+  frame(1 / Number(o.hz ?? 60));
   const s = race.shown[0];
   return { ms: +ms.toFixed(2), ...info, kmh: Math.round(s.speed * 3.6), at: Math.round(s.progress), mode: s.mode, place: race.sim.place(0), stats, png: canvas.toDataURL('image/png') };
 };

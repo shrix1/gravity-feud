@@ -186,7 +186,7 @@ export class HazardView {
     // u.y runs at 0.55 of real time
     const clock = u.y.div(0.55);
     cloth.positionNode = T.Fn((b: N) => {
-      if (b.needsPreviousData?.()) T.positionPrevious.assign(fly(clock.sub(0.0166)));
+      if (b.needsPreviousData?.()) T.positionPrevious.assign(fly(clock.sub(T.deltaTime)));
       return fly(clock);
     })();
     cloth.colorNode = T.select(T.positionGeometry.x.div(len).mul(5).floor().mod(2).lessThan(0.5), rgb(0xff4a14), rgb(0xf4f1ea));

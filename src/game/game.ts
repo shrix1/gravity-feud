@@ -13,6 +13,7 @@ import { LAST_CALL } from '../../shared/race.ts';
 import { Dresser, type Kit, kitOf } from '../render/dress.ts';
 import { Loaders } from '../render/loaders.ts';
 import { Models } from '../render/models.ts';
+import { stretch } from '../render/motion.ts';
 import { RiderView } from '../render/riderview.ts';
 import { View } from '../render/view.ts';
 import { type BoardEntry, type BoardSubmit, toBase64 } from '../../shared/protocol.ts';
@@ -1057,7 +1058,7 @@ export class Game implements GameApi {
       const c = r.cams[Math.min(k, r.cams.length - 1)];
       // nothing moves from one side of a cut to the other
       const riding = this.phase === 'race' && !this.opening;
-      v.u.shutter.value = this.settings.reducedMotion || r.cuts[k] ? 0 : g.motionBlur * (this.phase === 'race' ? 0.85 : 0.35);
+      v.u.shutter.value = this.settings.reducedMotion || r.cuts[k] ? 0 : g.motionBlur * (this.phase === 'race' ? 0.85 : 0.35) * stretch(dt);
       v.u.fade.value = riding ? Math.min(0.94, c.blink * 1.3) : 0;
       const own = c.mode === 'helmet' && s.mode !== RiderMode.CRASH;
       r.clearView(v.camera, riding && !own ? id : -1, riding && own ? id : -1);

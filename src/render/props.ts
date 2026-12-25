@@ -395,7 +395,7 @@ export class Props {
       return a.xyz.add(drift).add(T.vec3(T.sin(at).mul(a.w), 0, T.cos(at).mul(a.w))).add(rt.mul(q.x)).add(fw.mul(q.z)).add(T.vec3(0, q.y, 0));
     };
     m.positionNode = T.Fn((b: N) => {
-      if (b.needsPreviousData?.()) T.positionPrevious.assign(fly(this.uTime.sub(0.0166)));
+      if (b.needsPreviousData?.()) T.positionPrevious.assign(fly(this.uTime.sub(T.deltaTime)));
       return fly(this.uTime);
     })();
     m.normalNode = T.cameraViewMatrix.transformDirection(T.vec3(0, 1, 0));
@@ -460,7 +460,7 @@ export class Props {
       return at.xyz.add(f.mul(p.x.mul(w))).add(n.mul(wave.mul(w).mul(1.5))).add(T.vec3(0, p.y.mul(at.w.mul(0.84)).add(at.w.mul(0.17)).sub(p.x.mul(0.05)), 0));
     };
     m.positionNode = T.Fn((b: N) => {
-      if (b.needsPreviousData?.()) T.positionPrevious.assign(place(this.uTime.sub(0.0166)));
+      if (b.needsPreviousData?.()) T.positionPrevious.assign(place(this.uTime.sub(T.deltaTime)));
       return place(this.uTime);
     })();
     const uv = T.uv();
@@ -604,7 +604,7 @@ export class Props {
         const sway = T.sin(t2.mul(who.y.mul(2).add(2)).add(who.y.mul(17))).mul(0.045).mul(p.y);
         return spot.xyz.add(r.mul(p.x.mul(spot.w.mul(1.08)).mul(0.667).add(sway))).add(T.vec3(0, p.y.mul(spot.w).mul(1.08).add(hop), 0));
       };
-      if (builder.needsPreviousData?.()) T.positionPrevious.assign(at(this.uTime.sub(0.0166)));
+      if (builder.needsPreviousData?.()) T.positionPrevious.assign(at(this.uTime.sub(T.deltaTime)));
       return at(this.uTime);
     })();
     const uv = T.uv();
@@ -680,7 +680,7 @@ export class Props {
     m.colorNode = T.mix(rgb(0xf1eee6), rgb(0xe03a14), T.step(0.5, T.uv().x.mul(2.2).add(T.uv().y.mul(0.22)).fract()));
     const wave = (t: N) => T.vec3(0, T.sin(t.mul(9).add(T.positionGeometry.x.mul(3)).add(T.positionGeometry.z.mul(2.3))).mul(0.014), T.sin(t.mul(7).add(T.positionGeometry.x.mul(2.1))).mul(0.012));
     m.positionNode = T.Fn((b: N) => {
-      if (b.needsPreviousData?.()) T.positionPrevious.assign(T.positionGeometry.add(wave(this.uTime.sub(0.0166))));
+      if (b.needsPreviousData?.()) T.positionPrevious.assign(T.positionGeometry.add(wave(this.uTime.sub(T.deltaTime))));
       return T.positionGeometry.add(wave(this.uTime));
     })();
     const mesh = new THREE.Mesh(g, m);

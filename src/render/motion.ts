@@ -8,6 +8,12 @@
 import * as THREE from 'three/webgpu';
 import { falloff, type N, T } from './tsl.ts';
 
+/**
+ * What passes by leaves a streak as long as a stretch of time, not as long as a picture: with more pictures a second each one shows more
+ * of its own way. By this much, compared with 60 a second.
+ */
+export const stretch = (dt: number): number => (dt > 0 ? Math.min(2.5, 1 / 60 / dt) : 0);
+
 /** movement on the screen (y up, -1 to 1) in pixels (y down) */
 const paths = (vel: N, shutter: N): N => T.vec2(vel.size()).mul(T.vec2(0.5, -0.5)).mul(shutter);
 const short = (v: N, most: N): N => v.mul(T.min(1, most.div(v.length().max(0.001))));
