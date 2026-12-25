@@ -21,6 +21,9 @@ export interface RiderSet {
   kit: Kit;
 }
 
+/** seconds */
+export const OPENING = 7.1;
+
 export class Race3D {
   readonly stage: Stage;
   readonly sim: Sim;
@@ -331,6 +334,78 @@ export class Race3D {
   }
 
   /** Move the cameras and pick levels of detail. */
+  /**
+   * Before the start: first out over the valley, then along the riders on the grid, then close up on the one who is about to be played.
+   * Returns false when the film is over.
+   */
+  opening(views: View[], t: number): boolean {
+    const g = this.stage.ground;
+    const ease = (x: number) => x * x * (3 - 2 * x);
+    const humans = this.humans();
+    const at = (s: number, d: number, h: number, o: THREE.Vector3) => {
+      const p = g.point(0, s, d, { x: 0, y: 0, z: 0, yaw: 0 });
+      return o.set(p.x, p.y + h, p.z);
+    };
+    views.forEach((view, k) => {
+      const cam = view.camera;
+      cam.up.set(0, 1, 0);
+      const me = this.shown[humans[k] ?? 0];
+      const f = { x: Math.sin(me.yaw), z: Math.cos(me.yaw) };
+      /** a place seen from the player: metres ahead and to the left */
+      const near = (ahead: number, left: number, up: number) => {
+        const x = me.x + f.x * ahead + f.z * left;
+        const z = me.z + f.z * ahead - f.x * left;
+        return cam.position.set(x, Math.max(me.y + up, g.height(x, z, me.y + 3) + 0.5), z);
+      };
+      if (t < 2.9) {
+        const u = t / 2.9;
+        at(20 + 15 * u, -3.4 + 5.2 * u, 4.4 - 1.2 * u, cam.position);
+        cam.lookAt(at(135, 0, 4, D));
+        cam.fov = 60 - 4 * u;
+      } else if (t < 5.4) {
+        // along the front of the grid, starting at the end that is further from the player
+        const u = ease((t - 2.9) / 2.5);
+        let cx = 0;
+        let cz = 0;
+        for (const q of this.shown) {
+          cx += q.x / this.shown.length;
+          cz += q.z / this.shown.length;
+        }
+        const lane = (me.x - cx) * f.z - (me.z - cz) * f.x;
+        const sd = lane > 0 ? -1 : 1;
+        const side = sd * (5.2 - 7.4 * u);
+        const x = cx + f.x * 6.1 + f.z * side;
+        const z = cz + f.z * 6.1 - f.x * side;
+        cam.position.set(x, g.height(x, z, me.y + 3) + 0.95, z);
+        cam.lookAt(D.set(cx + f.z * side * 0.35, me.y + 0.95, cz - f.x * side * 0.35));
+        cam.fov = 46;
+      } else {
+        // and close up on the one who counts, from the side where nobody stands in the way
+        const u = (t - 5.4) / (OPENING - 5.4);
+        let best = 1;
+        let room = -1;
+        for (const sd of [1, -1]) {
+          near(2.1, sd * 1.05, 1.3);
+          const d = Math.min(9, ...this.shown.filter((q) => q !== me).map((q) => Math.hypot(q.x - cam.position.x, q.z - cam.position.z)));
+          if (d > room) {
+            room = d;
+            best = sd;
+          }
+        }
+        near(2.35 - 0.45 * u, best * (1.15 - 0.2 * u), 1.28);
+        cam.lookAt(D.set(me.x + f.x * 0.25, me.y + 1.2, me.z + f.z * 0.25));
+        cam.fov = 44;
+      }
+      cam.updateProjectionMatrix();
+      cam.updateMatrixWorld();
+    });
+    this.riders.forEach((r, i) => {
+      let d = 1e9;
+      for (const v of views) d = Math.min(d, v.camera.position.distanceTo(D.set(this.shown[i].x, this.shown[i].y, this.shown[i].z)));
+      r.setLod(d < 14 ? 0 : d < 40 ? 1 : 2);
+    });
+    return t < OPENING;
+  }
   frame(views: View[], dt: number) {
     const humans = this.humans();
     views.forEach((view, k) => {

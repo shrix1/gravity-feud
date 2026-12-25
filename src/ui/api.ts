@@ -197,6 +197,8 @@ export interface UiApi {
   hud(viewport: number, f: HudFrame): void;
   /** race events; viewport = -1 for everybody, otherwise the player it concerns; byMe = this player caused it */
   event(viewport: number, e: GameEvent, byMe: boolean, otherName?: string): void;
+  /** the title over the film before a race; null takes it away and brings the instruments */
+  opening(o: { name: string; place: string; light: Daylight; lengthM: number; dropM: number; biome: string } | null): void;
   /** a short hint for a new rider, or null; {hop}, {steer}, {trick} and the like stand for this player's buttons */
   hint(viewport: number, text: string | null): void;
   pause(on: boolean, by?: DeviceId): void;

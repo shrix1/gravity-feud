@@ -132,8 +132,8 @@ const STORM: Record<string, Pick<BiomeLook, 'grade' | 'shafts' | 'ranges' | 'ran
     weather: { kind: 'rain', wind: [3.2, 1.4], wet: 1, cover: 0, lightning: true },
   },
   canyon: {
-    sky: { image: 'assets/sky/storm_sand.webp', sunU: 0.60339, sunV: 0.23804, azimuth: -42 * DEG, elevation: 36, skySat: 0.6, skyTint: 0xe8b078, sunColour: 0xffc490, sunPower: 4.4, ground: 0x7a4a30, hazeDensity: 0.0021, hazeTint: 0xf4e8dc, mistHeight: -40, mistDensity: 0.0009, clouds: 0, glow: 0.2 },
-    grade: { exposure: 1.12, contrast: 1.24, saturation: 0.98, cool: 0x100b0c, warm: 0xfff0dc, vignette: 0.32, grain: 0.034 },
+    sky: { image: 'assets/sky/storm_sand.webp', sunU: 0.60339, sunV: 0.23804, azimuth: -42 * DEG, elevation: 36, skySat: 0.6, skyTint: 0xf0c08c, sunColour: 0xffcfa0, sunPower: 4.6, ground: 0x7a4a30, hazeDensity: 0.0021, hazeTint: 0xf4e8dc, mistHeight: -40, mistDensity: 0.0009, clouds: 0, glow: 0.2 },
+    grade: { exposure: 1.45, contrast: 1.2, saturation: 0.93, cool: 0x100c0e, warm: 0xfff3e4, vignette: 0.3, grain: 0.034 },
     shafts: 0.0018,
     ranges: 0xe0b088,
     rangeFade: 1,
@@ -145,7 +145,7 @@ const STORM: Record<string, Pick<BiomeLook, 'grade' | 'shafts' | 'ranges' | 'ran
     shafts: 0,
     ranges: 0xb4c0d0,
     rangeFade: 0.9,
-    far: { low: 0x9aa6b4, mid: 0xb3bdca, rock: 0x7a828e, snow: 0xdfe7f0, snowLine: -200 },
+    far: { low: 0xbcc5d0, mid: 0xc6ced9, rock: 0xa2abb7, snow: 0xd2dae4, snowLine: -200, relief: 0.35 },
     weather: { kind: 'snow', wind: [5.5, 2.2], wet: 0, cover: 0.85 },
   },
 };

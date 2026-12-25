@@ -459,7 +459,25 @@ export class Game implements GameApi {
       // the race may even be over by the time a slow machine has loaded it
       if (this.lateResults) this.finish(this.lateResults);
     }
-    else race.sim.startCountdown(4.2);
+    else if (this.again || this.settings.reducedMotion || (window as { __noOpening?: boolean }).__noOpening) race.sim.startCountdown(4.2);
+    else {
+      const t = this.tracks.find((q) => q.id === cfg.track)!;
+      this.opening = 1e-6;
+      this.ui.opening({ name: t.name, place: t.place, light: cfg.light ?? 'day', lengthM: t.lengthM, dropM: t.dropM, biome: this.stage!.world.def.biome });
+    }
+    this.again = false;
+  }
+  /** seconds into the film before the start; 0 = none running */
+  private opening = 0;
+  /** a restart goes straight back to the gate */
+  private again = false;
+  private endOpening() {
+    if (!this.opening) return;
+    this.opening = 0;
+    this.ui.opening(null);
+    this.race!.cams.forEach((c) => c.cut());
+    this.race!.sim.startCountdown(4.2);
+    this.last = performance.now();
   }
   private camMode: ('chase' | 'far' | 'helmet')[] = [];
 
@@ -467,10 +485,13 @@ export class Game implements GameApi {
     this.setPaused(false);
   }
   restart() {
+    this.again = true;
     if (this.cfg) void this.startRace(this.cfg).catch(() => this.quitToMenu());
   }
   quitToMenu() {
     writeSave(this.saved);
+    this.opening = 0;
+    this.ui.opening(null);
     this.cup = null;
     this.phase = 'loading';
     this.paused = false;
@@ -671,6 +692,8 @@ export class Game implements GameApi {
     this.last = now;
     this.lastDt = dt;
     this.input.poll(now / 1000);
+    // any button cuts the film short
+    if (this.opening && this.phase === 'race' && this.input.takeMenu().some((p) => !p.repeat)) this.endOpening();
     const inMenu = this.ui.update(dt);
     this.measure(dt);
     if (this.phase === 'loading' || this.phase === 'boot' || !this.race || !this.stage) return;
@@ -678,13 +701,19 @@ export class Game implements GameApi {
     if (this.phase === 'race') this.play(dt, inMenu);
     else this.idle(dt);
     this.draw(dt);
-    if (this.phase === 'race') this.instruments();
+    if (this.phase === 'race' && !this.opening) this.instruments();
   }
 
   private play(dt: number, inMenu: boolean) {
     const r = this.race!;
     const cfg = this.cfg!;
     const humans = r.humans();
+    if (this.opening) {
+      this.opening += dt;
+      r.update(dt);
+      this.sounds(dt);
+      return;
+    }
     const alone = humans.length === 1;
     let pause = false;
     humans.forEach((id, k) => {
@@ -870,7 +899,12 @@ export class Game implements GameApi {
     st.tracks.update(this.paused ? 0 : dt, r.shown);
     st.props.update(this.time, r.sim.pickupT);
     st.foliage.tick(this.time);
-    if (this.phase === 'race' || this.phase === 'results' || this.phase === 'loading') r.frame(views, dt);
+    if (this.opening && this.phase === 'race') {
+      if (!r.opening(views, this.opening)) {
+        this.endOpening();
+        r.frame(views, dt);
+      }
+    } else if (this.phase === 'race' || this.phase === 'results' || this.phase === 'loading') r.frame(views, dt);
     if (this.phase === 'menu' || this.phase === 'boot') {
       if (this.showing && this.model) {
         const m = this.model;

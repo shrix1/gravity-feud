@@ -55,7 +55,7 @@ export async function chrome(size = { width: 960, height: 600 }) {
   return { ctx, close: async () => { await ctx.close().catch(() => {}); rmSync(dir, { recursive: true, force: true }); } };
 }
 /** open the game and wait for its menu; collects everything that looks like an error */
-export async function open(ctx, url, { quality = 'low', init } = {}) {
+export async function open(ctx, url, { quality = 'low', init, film = false } = {}) {
   const p = await ctx.newPage();
   p.errors = [];
   p.on('console', (m) => {
@@ -68,6 +68,8 @@ export async function open(ctx, url, { quality = 'low', init } = {}) {
       if (!localStorage.getItem(k)) localStorage.setItem(k, JSON.stringify({ settings: { graphics: { quality: q } } }));
     } catch {}
   }, quality);
+  // the film before each race has its own test
+  if (!film) await p.addInitScript('window.__noOpening = true');
   if (init) await p.addInitScript(init);
   await p.goto(url, { waitUntil: 'domcontentloaded' });
   await p.waitForFunction('(window.__game && window.__game.phase === "menu") || !document.getElementById("sorry").hidden', null, { timeout: 40000 });

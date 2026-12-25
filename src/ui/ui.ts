@@ -5,6 +5,8 @@ import type { CreateUi, CupState, UiApi } from './api.ts';
 import { Shell } from './core.ts';
 import { cupSetup, podium, standings } from './cup.ts';
 import type { Ctx } from './ctx.ts';
+import { h, raw } from './dom.ts';
+import { menuGlyph } from './glyphs.ts';
 import { Hud } from './hud.ts';
 import { home, hub, room, setHome } from './online.ts';
 import { Loading, pause, results } from './raceui.ts';
@@ -90,7 +92,11 @@ export const createUi: CreateUi = (root, game) => {
       }),
     );
   };
+  // ---- the title over the film before a race
+  const card = h('div.opening', { 'aria-live': 'polite' });
+  const skies: Record<string, string> = { day: 'Midday', evening: 'Last light', evergreen: 'Rain', canyon: 'Sandstorm', highline: 'Snowstorm' };
   root.prepend(hud.el);
+  root.append(card);
   root.append(loading.el);
   // notices stay readable above the loading screen
   root.append(root.querySelector('.notes')!);
@@ -136,6 +142,18 @@ export const createUi: CreateUi = (root, game) => {
       hud.race(players, rects, f);
       // presses made while loading must not open anything
       game.input.takeMenu();
+    },
+    opening(o) {
+      card.classList.toggle('on', !!o);
+      if (!racing) return;
+      hud.show(!o);
+      if (!o) return;
+      const d = game.input.lastDevice;
+      const legs = game.cup && !cfg?.online ? `Race ${game.cup.round} of ${game.cup.rounds}` : cfg?.mode === 'trial' ? 'Time trial' : null;
+      card.replaceChildren(
+        h('div.where', null, legs ? h('small', null, legs) : '', h('b', null, o.name), h('p', null, h('span', null, o.place), h('span', null, skies[o.light === 'storm' ? o.biome : o.light] ?? ''), h('span', null, `${o.lengthM.toLocaleString('en').replace(',', ' ')} m`), h('span', null, `${o.dropM} m down`))),
+        h('div.skip', null, raw(menuGlyph(game.input.kindOf(d), 'ok', d)), 'Skip'),
+      );
     },
     hud: (i, f) => hud.frame(i, f),
     hint: (i, t) => hud.hint(i, t),

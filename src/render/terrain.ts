@@ -288,7 +288,7 @@ export class Terrain {
         const hollow = n0.mul(0.45).add(n1.mul(0.5)).add(shape.a.sub(0.5).mul(2.2)).add(tr.g.mul(0.1)).add(best.oneMinus().mul(0.25));
         pud.assign(pud.max(T.smoothstep(0.16, 0.42, hollow).mul(trail.max(wet)).mul(falloff(0.03, 0.085, slope)).mul(wx.wet)));
       }
-      rough.assign(T.mix(rough, 0.06, pud));
+      rough.assign(T.mix(rough, wx?.wet ? 0.15 : 0.06, pud));
       col.mulAssign(pud.mul(0.45).oneMinus());
 
       // dust and packed earth take turns every few metres
@@ -369,7 +369,7 @@ export class Terrain {
           }
         });
       }
-      gShine.assign(T.mix(T.mix(T.float(0.12), T.float(0.3), trail.max(rock)), T.float(1), T.smoothstep(0.45, 0.85, damp.max(wet)).mul(0.6).max(pud)));
+      gShine.assign(T.mix(T.mix(T.float(0.12), T.float(0.3), trail.max(rock)), T.float(1), T.smoothstep(0.45, 0.85, damp.max(wet)).mul(0.6).max(pud.mul(wx?.wet ? 0.7 : 1))));
       const cover = wx?.cover ?? 0;
       if (this.snow || cover) {
         // lies on flat ground, thins out on steep faces, trodden and dirty where people ride
@@ -405,7 +405,7 @@ export class Terrain {
         const run = T.time.mul(l * 0.55);
         const snake = T.smoothstep(0.08, 0.5, T.mx_noise_float(T.vec2(q.x.sub(run).mul(0.21), q.y.add(bend).mul(2.1)))).mul(T.mx_noise_float(T.vec2(q.x.sub(run.mul(0.8)).mul(0.045), q.y.mul(0.06))).mul(0.9).add(0.55).clamp(0, 1)).mul(falloff(25, 150, dist)).toVar();
         const dust = wx.kind === 'sand' ? rgb(0xc98a58) : rgb(0xb9c2cf);
-        col.assign(T.mix(col, dust, snake.mul(wx.kind === 'sand' ? 0.42 : 0.45)));
+        col.assign(T.mix(col, dust, snake.mul(wx.kind === 'sand' ? 0.3 : 0.42)));
         bump.mulAssign(snake.mul(0.5).oneMinus());
       }
       if (this.farLook) {

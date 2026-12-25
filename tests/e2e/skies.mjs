@@ -27,7 +27,26 @@ try {
   await p.evaluate(() => window.__game.quitToMenu());
   await sleep(1500);
   checks.push(['back in the menu', await p.evaluate(() => window.__game.phase === 'menu')]);
-  bad = report('skies', checks, p.errors);
+  // ---- the film before the start: runs, any button cuts it short, a restart does without
+  const f = await open(ctx, srv.url, { film: true });
+  await f.keyboard.press('Enter');
+  const race = (n) => f.evaluate((k) => window.__game.startRace({ mode: 'race', track: 'blackpine', players: [{ device: 'kb1', look: window.__game.profile.look }, { device: 'kb2', look: window.__game.profile.others[0] }].slice(0, k), bots: 4, difficulty: 1, fighting: true }), n);
+  const now = () => f.evaluate(() => ({ film: window.__game.opening > 0, sim: window.__game.race.sim.phase, title: getComputedStyle(document.querySelector('.opening')).visibility === 'visible' && document.querySelector('.opening').innerText.toLowerCase().includes('blackpine'), hud: document.querySelector('.hud').classList.contains('up') }));
+  await race(2);
+  await sleep(900);
+  const a = await now();
+  checks.push(['the film runs for two players, without instruments', a.film && a.title && !a.hud && a.sim === 'grid', JSON.stringify(a)]);
+  await f.keyboard.press('Space', { delay: 60 });
+  await sleep(500);
+  const b = await now();
+  checks.push(['a button cuts to the countdown', !b.film && !b.title && b.hud && b.sim === 'count', JSON.stringify(b)]);
+  await f.evaluate(() => window.__game.restart());
+  await f.waitForFunction('window.__game.phase === "race" && window.__game.race.sim.phase === "count"', null, { timeout: 20000 });
+  checks.push(['a restart goes straight to the countdown', !(await now()).film]);
+  await race(1);
+  await f.waitForFunction('window.__game.race.sim.phase === "count"', null, { timeout: 25000 });
+  checks.push(['left alone, it ends by itself', !(await now()).film]);
+  bad = report('skies', checks, [...p.errors, ...f.errors]);
 } catch (e) {
   console.log('FAIL skies:', String(e).slice(0, 400));
 } finally {
