@@ -38,6 +38,7 @@ if ! CLOUDFLARE_ACCOUNT_ID=$ACCOUNT $W whoami 2>/dev/null | grep -q "$ACCOUNT"; 
 fi
 
 node_modules/.bin/tsc --noEmit -p .
+node_modules/.bin/tsc --noEmit -p server
 node_modules/.bin/vite build
 # every build carries its own mark, so that the check below cannot mistake the old version for the new one
 MARK=$(date -u +%Y%m%d%H%M%S)

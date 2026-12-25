@@ -6,8 +6,8 @@
   "description": "Downhill mountain-bike racing with fists. Split-screen, online rooms, gamepads.",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
-    "typecheck": "tsc --noEmit",
+    "build": "npm run typecheck && vite build",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p server",
     "test": "vitest run",
     "e2e": "node tests/e2e/run.mjs"
   },
