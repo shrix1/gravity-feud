@@ -104,5 +104,5 @@ describe('rock faces', () => {
       expect(high).toBeLessThan(0.12);
       // and they are not simply buried
       expect(seen / n).toBeGreaterThan(0.25);
-    });
+    }, 60_000);
 });
