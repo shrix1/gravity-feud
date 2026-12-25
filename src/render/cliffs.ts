@@ -78,7 +78,7 @@ function netOf(g: THREE.BufferGeometry): Net {
 
 /** Close a shell into a block: its rim is drawn `deep` metres back into the wall. */
 export function closed(g: THREE.BufferGeometry, deep = 2.6): THREE.BufferGeometry {
-  const { id, tri, sides, n } = netOf(g);
+  const { tri, sides, n } = netOf(g);
   const p = g.attributes.position;
   const uv = g.attributes.uv;
   const no = g.attributes.normal;
@@ -128,7 +128,6 @@ export function closed(g: THREE.BufferGeometry, deep = 2.6): THREE.BufferGeometr
     }
     I.push(at, at + 2, at + 1, at + 1, at + 2, at + 3);
   }
-  void id;
   const c = g.clone();
   const join = (name: string, more: number[], size: number) => {
     const old = g.attributes[name];
