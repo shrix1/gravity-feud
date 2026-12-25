@@ -14,9 +14,11 @@ import { LAST_CALL } from '../../shared/race.ts';
 import { Dresser, type Kit, kitOf } from '../render/dress.ts';
 import { Loaders } from '../render/loaders.ts';
 import { Models } from '../render/models.ts';
+import { splashes } from '../render/lens.ts';
 import { stretch } from '../render/motion.ts';
 import { RiderView } from '../render/riderview.ts';
 import { View } from '../render/view.ts';
+import { uWet } from '../render/weather.ts';
 import { type BoardEntry, type BoardSubmit, toBase64 } from '../../shared/protocol.ts';
 import { TRACKS } from '../../shared/tracks/index.ts';
 import type { BoardRow, CreateUi, CupState, GameApi, HudFrame, Profile, Settings, TrackInfo, UiApi } from '../ui/api.ts';
@@ -491,6 +493,15 @@ export class Game implements GameApi {
       // riders may have changed hands while this machine was loading
       net.slots.forEach((_, i) => (race.sim.remote[i] = !this.net.owns(i)));
     }
+    this.stage!.particles.sparks.onStrike = (x, y, z, power, rider) => {
+      // one scratch after the other, not a dozen at once
+      if (this.time - this.scratched < 0.055) return;
+      this.scratched = this.time;
+      this.audio.thing('spark', x, y, z, power, this.ears());
+      const k = this.phase === 'race' ? race.humans().indexOf(rider) : -1;
+      if (k >= 0) this.shake(k, 0.14 * power, 0.5 * power, 45);
+    };
+    race.onSteam = (x, y, z, power) => this.audio.thing('steam', x, y, z, power, this.ears());
     race.sim.riders.forEach((r, i) => {
       if (kinds[i] !== 'human') return;
       r.assist = this.settings.assist;
@@ -545,6 +556,7 @@ export class Game implements GameApi {
     this.race!.sim.startCountdown(4.2);
     this.last = performance.now();
   }
+  private scratched = 0;
   private camMode: ('chase' | 'far' | 'helmet')[] = [];
 
   resume() {
@@ -1069,6 +1081,10 @@ export class Game implements GameApi {
       v.u.fade.value = riding ? Math.min(0.94, c.blink * 1.3) : 0;
       const own = c.mode === 'helmet' && s.mode !== RiderMode.CRASH;
       r.clearView(v.camera, riding && !own ? id : -1, riding && own ? id : -1);
+      // whoever watches the replay looks through a lens, too, and every cut is another one
+      const wet = g.drops && (riding || this.canWatch);
+      if (!wet || (this.canWatch && r.cuts[k])) v.lens.clear();
+      if (wet) v.lens.update(step, splashes(this.canWatch ? r.shown[r.shot.who] ?? s : s, r.shown, uWet.value, st.canopyAt(v.camera.position.x, v.camera.position.z)), v.camera.aspect);
       v.u.rush.value += ((this.phase === 'race' && s.boosting ? 1 : 0) - v.u.rush.value) * 0.12;
       v.u.hurt.value += ((this.phase === 'race' ? clamp(0.75 - s.balance, 0, 0.7) * 0.8 : 0) - v.u.hurt.value) * 0.15;
       st.aim(v.camera);

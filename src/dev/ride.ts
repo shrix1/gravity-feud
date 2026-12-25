@@ -4,10 +4,12 @@ import { Dresser } from '../render/dress.ts';
 import { ROSTER } from '../game/roster.ts';
 import { Loaders } from '../render/loaders.ts';
 import { Models } from '../render/models.ts';
+import { splashes } from '../render/lens.ts';
 import { stretch } from '../render/motion.ts';
 import { View } from '../render/view.ts';
 import { Race3D } from '../game/race3d.ts';
 import { Stage } from '../game/stage.ts';
+import { uWet } from '../render/weather.ts';
 import type { CameraMode } from '../render/camera.ts';
 import { RiderMode, type RiderLook } from '../../shared/types.ts';
 
@@ -92,6 +94,7 @@ const frame = (dt: number) => {
   const own = race.cams[0].mode === 'helmet';
   race.clearView(view.camera, own || beside ? -1 : 0, own ? 0 : -1);
   view.u.fade.value = Math.min(0.94, race.cams[0].blink * 1.3);
+  view.lens.update(dt, splashes(race.shown[0], race.shown, uWet.value, stage.canopyAt(view.camera.position.x, view.camera.position.z)), view.camera.aspect);
   const open = view.u.shutter.value;
   view.u.shutter.value = race.cuts[0] || beside ? 0 : open * stretch(dt);
   stage.aim(view.camera);
@@ -100,6 +103,7 @@ const frame = (dt: number) => {
   view.u.shutter.value = open;
 };
 W.race = race;
+W.view = view;
 if (q.get('hide') === 'plants') stage.foliage.group.visible = false;
 if (q.get('hide') === 'ground') stage.terrain.group.visible = false;
 if (q.get('hide') === 'weather' && stage.storm) stage.storm.mesh.visible = false;

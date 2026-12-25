@@ -307,11 +307,18 @@ export class Scene {
   }
 
   /** A thing on the course that makes a noise by itself: a stone bouncing past, a log swinging on its ropes. */
-  thing(what: 'stone' | 'barrel' | 'log' | 'swing', x: number, y: number, z: number, size: number, ears: Ear[]) {
+  thing(what: 'stone' | 'barrel' | 'log' | 'swing' | 'spark' | 'steam', x: number, y: number, z: number, size: number, ears: Ear[]) {
     if (!ears.length) return;
     this.place(x, y, z, ears);
     if (this.pGain < 0.01) return;
     const big = clamp(size, 0.3, 1.3);
+    if (what === 'spark') {
+      // steel scratching over stone: short and thin, never as loud as the fall itself
+      this.play('metal', 0.1 + 0.12 * big, 1.75, 0, 9000);
+      this.play('stone', 0.16 * big, 1.5);
+      return;
+    }
+    if (what === 'steam') return this.play('puff', 0.07 + 0.09 * big, 2.1, 0, 8000);
     if (what === 'stone') {
       this.play('thud', 1.25 * big, 0.95 - 0.3 * big);
       this.play('rock', 0.6 * big, 0.72);

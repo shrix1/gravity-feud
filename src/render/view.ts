@@ -4,6 +4,8 @@ import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { cascadedShafts, cascadesOfSun } from './lib/shafts.js';
 import type { Gfx, Level } from './gfx.ts';
+import { uMud } from './dress.ts';
+import { Lens } from './lens.ts';
 import type { Sky } from './sky.ts';
 import { Rush, smear } from './motion.ts';
 import { crisp, squeeze, steady, unsqueeze } from './steady.ts';
@@ -57,6 +59,8 @@ export class View {
     vignette: T.uniform(0.28),
     grain: T.uniform(0.028),
   };
+  /** drops on the glass in front of this picture */
+  readonly lens = new Lens();
   shafts: { density: { value: number }; anisotropy: { value: number }; falloff: { value: number } } | null = null;
 
   constructor(gfx: Gfx, canvas: HTMLCanvasElement) {
@@ -159,7 +163,8 @@ export class View {
     const grade = T.Fn(() => {
       const uv = T.screenUV;
       const q = uv.sub(0.5).toVar();
-      const v = hdr.rgb.add(glow.rgb).mul(u.exposure).toVar();
+      const glass = this.lens.bend(uv).toVar();
+      const v = hdr.sample(glass.xy).level(0).rgb.add(glow.rgb).mul(u.exposure).mul(glass.z).toVar();
       // (named here: while this is being built the pipeline has set the renderer's own curve to none)
       const shown = T.renderOutput(T.vec4(v, 1), THREE.AgXToneMapping, THREE.SRGBColorSpace).rgb.toVar();
       // film-like S curve around middle grey, then colour in shadows and highlights
@@ -171,6 +176,8 @@ export class View {
       shown.addAssign(u.cool.mul(l0.oneMinus().pow(3)));
       // warmth belongs in the upper mid-tones; white stays white
       shown.mulAssign(T.mix(T.vec3(1), u.warm, l0.mul(l0.oneMinus()).mul(2.4)));
+      // mud on the glass has the light behind it
+      shown.assign(T.mix(shown, uMud.mul(0.42).pow(T.vec3(1 / 2.2)).mul(l0.mul(0.45).add(0.4)), glass.w));
       const r = q.mul(T.vec2(1, 0.86)).length();
       shown.mulAssign(T.float(1).sub(T.smoothstep(0.32, 0.78, r).mul(u.vignette.add(u.rush.mul(0.22)))));
       // knocked about: edges flush red

@@ -31,6 +31,8 @@ export interface GraphicsSettings {
   fov: number;
   units: 'kmh' | 'mph';
   showFps: boolean;
+  /** water and mud on the glass after a creek, in the rain, behind somebody in the wet */
+  drops: boolean;
 }
 export interface AudioSettings {
   master: number;

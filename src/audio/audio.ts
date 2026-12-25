@@ -342,7 +342,7 @@ export class GameAudio {
   }
 
   /** rolling stones and swinging logs near somebody's ears */
-  thing(what: 'stone' | 'barrel' | 'log' | 'swing', x: number, y: number, z: number, size: number, ears: Ear[]): void {
+  thing(what: 'stone' | 'barrel' | 'log' | 'swing' | 'spark' | 'steam', x: number, y: number, z: number, size: number, ears: Ear[]): void {
     if (this.graph) this.scene.thing(what, x, y, z, size, ears);
   }
 

@@ -125,7 +125,7 @@ let t0 = 0;
 const game: GameApi = {
   tracks,
   settings: {
-    graphics: { quality: 'auto', scale: 1, motionBlur: 0.5, shake: 0.6, fov: 78, units: 'kmh', showFps: false },
+    graphics: { quality: 'auto', scale: 1, motionBlur: 0.5, shake: 0.6, fov: 78, units: 'kmh', showFps: false, drops: true },
     audio: { master: 0.8, sfx: 1, music: 0.6, ambience: 0.7 },
     controls: input.controls,
     assist: 0.4,

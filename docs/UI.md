@@ -96,6 +96,7 @@ Race-day objects: number plates with zip ties, orange-white course tape, stencil
 Near-black `#0d0e0c`, plate `#eceae1`, orange `#ff4a1c`. Acid yellow `#dcf52a` means energy, sprint, "perfect", "ready" or a new best,
 nothing else. The chosen thing is always the one bright object: menu rows turn into a plate, main actions into an orange board.
 Navigation moves take 110-190 ms. "Less motion" (`settings.reducedMotion`) puts class `calm` on `<html>` and stops all of it.
+It also keeps the lens clean, whatever "Drops on the lens" (`settings.graphics.drops`) says.
 
 ## Good riding on the instruments
 

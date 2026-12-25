@@ -59,13 +59,14 @@ export const options = (c: Ctx, page?: number): Make => () => {
       slider(s, 'fov', 'Field of view', { min: 60, max: 100, step: 1, show: (v) => `${v}°` }, () => g.fov, put('fov')),
       slider(s, 'blur', 'Motion blur', { min: 0, max: 1, step: 0.1, show: off }, () => g.motionBlur, put('motionBlur'), 'Only what rushes past gets soft, you stay sharp', () => (g.quality === 'low' || (g.quality === 'auto' && !game.blurs) ? 'Not at Low' : null)),
       slider(s, 'shake', 'Camera shake', { min: 0, max: 1, step: 0.1, show: off }, () => g.shake, put('shake')),
+      toggle(s, 'drops', 'Drops on the lens', () => g.drops, put('drops'), 'Water and mud, gone after a moment'),
       choice(s, 'units', 'Speed in', [['kmh', 'km/h'], ['mph', 'mph']], () => g.units, put('units')),
       toggle(s, 'fps', 'Frame counter', () => g.showFps, put('showFps')),
       toggle(s, 'calm', 'Less motion', () => set.reducedMotion, (v) => {
         set.reducedMotion = v;
-        // it turns the two sliders above, so that they always tell the truth and can still be moved
-        if (v) Object.assign(g, { motionBlur: 0, shake: Math.min(g.shake, 0.2) });
-        else Object.assign(g, { motionBlur: g.motionBlur || 0.2, shake: Math.max(g.shake, 1) });
+        // it turns the rows above, so that they always tell the truth and can still be changed
+        if (v) Object.assign(g, { motionBlur: 0, shake: Math.min(g.shake, 0.2), drops: false });
+        else Object.assign(g, { motionBlur: g.motionBlur || 0.2, shake: Math.max(g.shake, 1), drops: true });
         document.documentElement.classList.toggle('calm', v);
         c.save();
         rows.forEach((r) => r.sync());
