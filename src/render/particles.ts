@@ -284,6 +284,12 @@ export class Particles {
     const s = 0.62 * this.shade(x, z);
     this.soft.add(x, y, z, this.time, vx, vy, vz, life, size * 0.4, size, 6.5, 0.9, 0.72 * s, 0.7 * s, 0.67 * s, 0.3);
   }
+  /** a thread of smoke or steam off a hot brake disc, left behind and rising */
+  wisp(x: number, y: number, z: number, vx: number, vz: number, power: number, steam: boolean) {
+    const R = Math.random;
+    const s = this.shade(x, z, y) * (steam ? 0.8 : 0.5);
+    this.soft.add(x + (R() - 0.5) * 0.05, y + 0.06 * R(), z + (R() - 0.5) * 0.05, this.time, vx * 0.55 + (R() - 0.5) * 0.4, 0.5 + 0.5 * R(), vz * 0.55 + (R() - 0.5) * 0.4, 0.6 + 0.5 * R(), 0.09, 0.42 + 0.3 * R(), -0.7, 2.4, s, s, s * 1.02, (steam ? 0.085 : 0.05) * power);
+  }
   clod(x: number, y: number, z: number, vx: number, vy: number, vz: number, size: number, life: number, surf: number) {
     const c = this.colours[surf];
     // (they catch no shadows of their own)

@@ -46,6 +46,8 @@ export interface Kit {
   beatWas: number;
   chain: number;
   chainWas: number;
+  /** 0 dry … 1 soaked: wet mud is dark and shines, dry mud is pale */
+  soak: number;
 }
 const lum = (c: THREE.Color) => c.r * 0.3 + c.g * 0.6 + c.b * 0.1;
 /** bronze, silver, gold: what light does to them, not what they look like on paper */
@@ -76,6 +78,7 @@ export const kitOf = (l: RiderLook): Kit => ({
   beatWas: 0,
   chain: 0,
   chainWas: 0,
+  soak: 0,
 });
 
 const colour = (k: keyof Kit) => T.uniform(new THREE.Color(1, 1, 1)).onObjectUpdate(({ object }: { object: THREE.Object3D }, self: { value: THREE.Color }) => self.value.copy(((object.userData.kit as Kit | undefined)?.[k] as THREE.Color | undefined) ?? WHITE));
@@ -309,7 +312,13 @@ export class Dresser {
     // dust settles first where the texture says so, then everywhere low down
     const patchy = T.mx_noise_float(T.positionGeometry.mul(23)).mul(0.5).add(0.5);
     const own = T.select(is('chain').or(is('plate')), T.float(0.25), surf.g);
-    const d = own.mul(dirt.mul(1.25)).add(dirt.sub(0.35).max(0).mul(0.55).mul(patchy)).clamp(0, 0.96).toVar();
+    // (the front wheel throws it at the down tube, the rear one at everything near the ground)
+    const low = falloff(0.35, 0.8, T.positionGeometry.y);
+    const under = T.select(is('paint'), falloff(-0.5, 0.2, T.normalGeometry.y).mul(falloff(0.7, 0.9, T.positionGeometry.y)), T.float(0));
+    const where = low.mul(0.55).add(under.mul(0.6)).add(0.62).toVar();
+    const d = own.mul(dirt.mul(1.25)).mul(where).add(dirt.sub(0.3).max(0).mul(0.6).mul(patchy).mul(where)).clamp(0, 0.96).toVar();
+    const soak = value('soak', 0).toVar();
+    const mud = this.uDirt.mul(T.mix(1.18, 0.6, soak));
     m.colorNode = T.Fn(() => {
       const c = a1.rgb.toVar();
       const plate = numberMask(uv.sub(T.vec2(0.5, 0.17)).mul(1.5), value('number', 7)).toVar();
@@ -327,7 +336,7 @@ export class Dresser {
           const band = T.step(uv.y, 0.13).max(T.step(0.9, uv.y));
           c.assign(T.mix(T.mix(c, A, band), rgb(0x0c0c0c), n));
         });
-      return T.mix(c, this.uDirt, d);
+      return T.mix(c, mud, d);
     })();
     const links = is('chain').not().or(link.a.greaterThan(0.5));
     // spokes and the arms of the rotors go grain by grain, and spin.ts draws what is left of them
@@ -337,7 +346,7 @@ export class Dresser {
     (m as unknown as { maskShadowNode: N }).maskShadowNode = links.and(thin.not().or(blur.lessThan(0.5)));
     m.emissiveNode = T.select(is('disc').and(fromAxle.greaterThan(0.0825)), glowing(value('heat', 0)), T.vec3(0));
     // rain runs over paint, cloth and mud alike
-    const damp = uWet.mul(0.48).oneMinus();
+    const damp = uWet.max(soak).mul(0.48).oneMinus();
     // where the frame would be painted in its main colour; the second colour and the lettering stay paint
     const bare = T.select(is('paint'), mk3.g.oneMinus().mul(mk3.b.oneMinus()), T.float(0)).mul(value('metal', 0)).toVar();
     m.roughnessNode = T.mix(T.mix(a1.w, T.float(0.21), bare), T.float(0.94), d).mul(damp).max(0.05);
@@ -410,8 +419,14 @@ export class Dresser {
     const sleeve = T.select(is('jersey'), T.step(0.17, ax.add(ay)).mul(T.step(-0.18, ax.sub(ay))), T.float(0)).toVar();
     const bump = T.texture(normal).toVar();
     const splash = T.mx_fractal_noise_float(T.positionGeometry.mul(T.vec3(9, 5, 9)), 3).mul(0.5).add(0.5);
-    // spray from the rear wheel climbs up legs and back over the run
-    const d = T.smoothstep(T.float(0.98).sub(dirt.mul(L.w).mul(0.72)), T.float(1.14).sub(dirt.mul(L.w).mul(0.4)), splash).mul(0.88).toVar();
+    // it starts at the feet and climbs the shins, and the rear wheel draws a stripe up the back
+    const at = T.positionGeometry;
+    const shin = falloff(0.2, 0.78, at.y);
+    const stripe = falloff(0.03, 0.13, at.x.abs()).mul(falloff(-0.06, 0.04, at.z)).mul(T.smoothstep(0.78, 0.92, at.y)).mul(falloff(1.28, 1.5, at.y));
+    const much = dirt.mul(L.w).mul(shin.mul(0.8).add(stripe.mul(0.95)).add(0.6)).min(1.25).toVar();
+    const d = T.smoothstep(T.float(0.98).sub(much.mul(0.72)), T.float(1.14).sub(much.mul(0.4)), splash).mul(0.88).toVar();
+    const soak = value('soak', 0).toVar();
+    const mud = this.uDirt.mul(T.mix(1.18, 0.6, soak));
     const lens = is('goggle_lens').toVar();
     m.colorNode = T.Fn(() => {
       const main = T.select(L.x.lessThan(0.5), P, T.select(L.x.lessThan(1.5), H, T.select(L.x.lessThan(2.5), S, C)));
@@ -438,9 +453,9 @@ export class Dresser {
       c.mulAssign(T.select(L.x.equal(1), T.float(1), T.mix(0.72, 1, T.smoothstep(0.8, 0.99, bump.b))));
       const view = T.normalView.dot(T.positionViewDirection).abs().oneMinus();
       c.assign(T.select(lens, T.mix(T.mix(rgb(0x18306a), C, 0.5), rgb(0xff9a3c), view.mul(1.4).clamp(0, 1)), c));
-      return T.mix(c, this.uDirt, d);
+      return T.mix(c, mud, d);
     })();
-    m.roughnessNode = T.mix(T.select(lens, T.float(0.07), o.g), T.float(0.95), d).mul(uWet.mul(0.48).oneMinus()).clamp(0.04, 1);
+    m.roughnessNode = T.mix(T.select(lens, T.float(0.07), o.g), T.float(0.95), d).mul(uWet.max(soak).mul(0.48).oneMinus()).clamp(0.04, 1);
     m.metalnessNode = T.select(lens, T.float(0.85), o.b).mul(d.oneMinus());
     m.aoNode = o.r.mul(skylight());
     m.clearcoatNode = L.y.mul(d.oneMinus());

@@ -3,8 +3,21 @@
  * hard the ground has been hammering, which way the chain is whipping. Numbers only; dress.ts and spin.ts make them visible.
  */
 import { clamp, clamp01, smoothstep } from '../../shared/math.ts';
-import { type BikeState, RiderMode } from '../../shared/types.ts';
+import { type BikeState, RiderMode, Surf } from '../../shared/types.ts';
 import { turned } from './spin.ts';
+
+/**
+ * How dirty somebody is after `dt` more seconds, 0 clean … 1 caked: slowly while riding, faster on soft ground, all at once in a fall.
+ * A creek and the rain take off what is thick, but never everything.
+ */
+export function soil(dirt: number, s: BikeState, dt: number, wet = 0): number {
+  const rolling = s.speed > 4 && s.onR;
+  const water = rolling && (s.surface === Surf.WATER || s.surface === Surf.MUD);
+  let d = dirt + dt * ((rolling && !water ? 0.0032 * (s.surface === Surf.LOAM ? 2.2 : 1) * (1 + 0.8 * wet) : 0) + (s.mode === RiderMode.CRASH ? 0.06 : 0));
+  const wash = (water ? 0.55 : 0) + 0.012 * wet;
+  if (d > 0.3) d += (0.3 - d) * (1 - Math.exp(-dt * wash));
+  return clamp01(d);
+}
 
 export interface Feel {
   /** wheels, radians per second */
@@ -98,7 +111,7 @@ export function feel(f: Feel, s: BikeState, dt: number, gale = 0, wet = 0) {
     f.beatWas -= 600;
   }
 
-  const water = s.surface === 8 && ground ? 1 : 0;
+  const water = (s.surface === Surf.WATER || s.surface === Surf.MUD) && ground ? 1 : 0;
   // soaked in a moment, dry in half a minute of wind
   f.soak = clamp01(f.soak + k * (water * 1.6 + wet * 0.25 - (1 - wet) * (0.012 + 0.0011 * v)));
 }

@@ -67,7 +67,7 @@ export class Sparks {
   private readonly o: Hop = { at: 0, x: 0, y: 0, z: 0, end: 0 };
   /** 0 dry … 1 soaked */
   wet = 0;
-  /** for whoever wants to hear or feel it: where, and how hard 0 … 1 */
+  /** steel on the ground, for whoever wants to hear or feel it: where, how hard 0 … 1, and whose. (Blows and bumps have sounds of their own.) */
   onStrike: ((x: number, y: number, z: number, power: number, rider: number) => void) | null = null;
 
   /** `dusk`: 1 when the light is so low or so grey that a spark lights up the ground, less at midday */
@@ -174,7 +174,7 @@ export class Sparks {
   }
 
   /** `n` sparks from one place, thrown along (vx, vy, vz) and a little to all sides. `power` 0 … 1 is how much light they make. */
-  strike(x: number, y: number, z: number, vx: number, vy: number, vz: number, n: number, power: number, rider = -1) {
+  strike(x: number, y: number, z: number, vx: number, vy: number, vz: number, n: number, power: number) {
     const R = Math.random;
     // water takes the heat out of most of them
     n *= 1 - 0.55 * this.wet;
@@ -191,7 +191,6 @@ export class Sparks {
       this.next = (this.next + 1) % MAX;
     }
     this.shine(x, y, z, power);
-    this.onStrike?.(x, y, z, power, rider);
   }
   private shine(x: number, y: number, z: number, power: number) {
     const { g } = this;
@@ -215,7 +214,8 @@ export class Sparks {
     const k = flint(surf, hit) * clamp01((v - 2.2) / 9);
     // in fits and starts: steel catches on an edge, lets go, catches again
     if (k <= 0 || Math.random() > k * 36 * dt) return;
-    this.strike(x, y + 0.02, z, vx * 0.8, Math.max(0, vy) * 0.5, vz * 0.8, 2 + 5 * k * Math.random(), 0.35 + 0.65 * k, rider);
+    this.strike(x, y + 0.02, z, vx * 0.8, Math.max(0, vy) * 0.5, vz * 0.8, 2 + 5 * k * Math.random(), 0.35 + 0.65 * k);
+    this.onStrike?.(x, y, z, 0.35 + 0.65 * k, rider);
   }
 
   update(dt: number, riders: BikeState[]) {
@@ -233,7 +233,9 @@ export class Sparks {
       const z = s.z - Math.cos(s.yaw) * 0.15;
       const y = this.g.height(x, z, s.y + 0.4);
       const k = flint(s.surface, this.g.hit === 1 && !this.g.stone ? 2 : this.g.hit);
-      if (k > 0) this.strike(x, y + 0.05, z, s.vx * 0.75, 0.6, s.vz * 0.75, (5 + 5 * Math.random()) * k, 0.9 * k, i);
+      if (k <= 0) return;
+      this.strike(x, y + 0.05, z, s.vx * 0.75, 0.6, s.vz * 0.75, (5 + 5 * Math.random()) * k, 0.9 * k);
+      this.onStrike?.(x, y, z, 0.9 * k, i);
     });
   }
 
@@ -244,7 +246,7 @@ export class Sparks {
     const sy = Math.sin(s.yaw);
     const cy = Math.cos(s.yaw);
     /** a place on the bike: metres to the left, up and ahead */
-    const at = (left: number, up: number, ahead: number, n: number, power: number) => this.strike(s.x + cy * left + sy * ahead, s.y + up, s.z - sy * left + cy * ahead, s.vx * 0.85 + cy * left * 2, 0.3, s.vz * 0.85 - sy * left * 2, n, power, e.id);
+    const at = (left: number, up: number, ahead: number, n: number, power: number) => this.strike(s.x + cy * left + sy * ahead, s.y + up, s.z - sy * left + cy * ahead, s.vx * 0.85 + cy * left * 2, 0.3, s.vz * 0.85 - sy * left * 2, n, power);
     if (e.t === 'bump') {
       // bar against bar, halfway between the two
       const o = riders[e.other];

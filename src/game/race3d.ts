@@ -10,7 +10,7 @@ import { RideCamera } from '../render/camera.ts';
 import type { Level } from '../render/gfx.ts';
 import { handProps, type Models } from '../render/models.ts';
 import { type Dresser, type Kit, kitOf, uMud } from '../render/dress.ts';
-import { type Feel, feel, newFeel } from '../render/feel.ts';
+import { type Feel, feel, newFeel, soil } from '../render/feel.ts';
 import { RiderView, setLinkage } from '../render/riderview.ts';
 import { blurOf, Spin } from '../render/spin.ts';
 import type { View } from '../render/view.ts';
@@ -211,9 +211,8 @@ export class Race3D {
     this.riders.forEach((v, i) => {
       const s = this.shown[i];
       this.aim(i, replay || this.sim.remote[i]);
-      // the hill leaves its mark: slowly while riding, all at once in a fall
       const kit = this.kits[i];
-      if (kit) kit.dirt = Math.min(1, kit.dirt + d * (s.speed > 4 && s.onR ? 0.0032 * (s.surface === 5 || s.surface === 1 ? 2.2 : 1) : 0) + (s.mode === RiderMode.CRASH ? d * 0.06 : 0));
+      if (kit) kit.dirt = soil(kit.dirt, s, d, this.rain);
       if (kit) kit.sky += (this.skyAt(s.x, s.z) - kit.sky) * (1 - Math.exp(-d * 6));
       const fin = s.mode === RiderMode.FINISHED && this.sim.place(i) <= 3 ? 1 : 0;
       v.celebrate += (fin - v.celebrate) * (1 - Math.exp(-d * 4));
@@ -272,11 +271,19 @@ export class Race3D {
     H5.set(-Math.sin(s.yaw), 0, -Math.cos(s.yaw));
     this.stage.sky.lamps!.ride(i, lay, this.sim.opts.riders[i] === 'human', H2, H3, H4, b.to, H5, 27 + sp * 0.75);
   }
+  private get rain() {
+    const w = this.stage.look.weather;
+    return w?.kind === 'rain' ? w.wet : 0;
+  }
+  /** water on a hot disc, 0 … 1 */
+  onSteam: ((x: number, y: number, z: number, power: number) => void) | null = null;
   /** Hands on what this rider's machine and clothes have been through to those who draw it. */
   private sense(v: RiderView, s: BikeState, f: Feel, kit: Kit | undefined, i: number, d: number) {
     const w = this.stage.look.weather;
-    feel(f, s, d, w ? Math.hypot(...w.wind) : 0, w?.kind === 'rain' ? w.wet : 0);
+    const was = f.soak;
+    feel(f, s, d, w ? Math.hypot(...w.wind) : 0, this.rain);
     if (!kit) return;
+    kit.soak = Math.max(f.soak, this.rain * 0.8);
     kit.blurF = blurOf(f.rateF);
     kit.blurR = blurOf(f.rateR);
     kit.heat = f.heat;
@@ -289,6 +296,14 @@ export class Race3D {
     kit.chain = f.chain;
     kit.chainWas = f.chainWas;
     const p = v.parts;
+    // smoke when they are really hot; in the rain and in a creek steam, much sooner
+    const water = Math.max(this.rain, f.soak > was && f.soak > 0.05 && !this.rain ? 1 : 0);
+    const hot = smoothstep(water ? 0.28 : 0.62, water ? 0.7 : 1.05, f.heat);
+    if (hot > 0 && d > 0 && v.group.visible && Math.random() < d * 38 * hot) {
+      const m = (Math.random() < 0.55 ? p.wheelF : p.wheelR).matrixWorld.elements;
+      this.stage.particles.wisp(m[12] + m[0] * 0.05, m[13] + 0.08, m[14] + m[2] * 0.05, s.vx, s.vz, 0.4 + 0.6 * hot, water > 0);
+      if (water && Math.random() < 0.08) this.onSteam?.(m[12], m[13], m[14], hot);
+    }
     const more = { clear: v.group.visible ? kit.clear : 1, heat: f.heat, dirt: Math.min(0.9, kit.dirt * 0.7), sky: kit.sky };
     this.spin.set(i * 2, { at: p.wheelF.matrixWorld, rate: f.rateF, rear: false, ...more });
     this.spin.set(i * 2 + 1, { at: p.wheelR.matrixWorld, rate: f.rateR, rear: true, ...more });

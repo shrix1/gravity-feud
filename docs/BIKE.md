@@ -60,6 +60,23 @@ shock_shaft.position.z = shock_shaft_z;  shock_coil.scale.z = shock_coil_sz;  ch
 Clearances: past 0.19 m of rear travel the tyre touches the rear of the saddle (7 mm overlap at 0.20). At 0.20 m of fork travel the tyre
 clears the crown by 7 mm. The stanchions meet the frame at about 78 degrees of steering.
 
+## What it does by itself
+
+`src/render/feel.ts` keeps a few numbers per rider from picture to picture (`Feel`), `Race3D.sense()` copies them into the rider's `Kit`, and the
+shared materials read them from there. No sizes or timings anywhere else.
+
+| Number | What you see | Where |
+|---|---|---|
+| `rateF/R` | spokes, nipples and rotor arms dissolve between 2.6 and 7 m/s, one instanced film for all wheels takes over | `fuse.ts: spokesOf`, `dress.ts`, `spin.ts` |
+| `heat` | rotors go dull red after two seconds of hard braking, a wisp of smoke, steam in the wet | `spin.ts: glowing`, `particles.ts: wisp` |
+| `rough` | number plate and cables tremble | `dress.ts: sway` |
+| `chain` | the lower run whips, seven swings a second | `dress.ts: sway` |
+| `wind`, `flap` | hem, sleeves and calves flutter; the movement depends on the rest position alone, so seams stay shut | `dress.ts: flutter` |
+| `soak` | wet mud is dark and shines, dry mud is pale | `dress.ts` |
+
+`sway()` in `tsl.ts` adds a movement before the bones, in the pose the model was saved in, and tells the temporal filter where it was a picture ago.
+The part number of a vertex (`part.x`) has a second value, `part.y`: 1 on the front wheel, 2 on the rear one, 0 elsewhere.
+
 ## Rebuild
 
 From the project root, with `BIKE_CACHE` pointing to any writable folder and `W` to a work folder:

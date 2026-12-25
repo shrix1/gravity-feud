@@ -174,5 +174,5 @@ export class Spin {
   }
 }
 const b2 = (v: N, axis: N): N => v.sub(axis.mul(v.dot(axis)));
-/** steel that has been held too long: dark red at first, orange at the most */
-export const glowing = (heat: N): N => T.mix(T.vec3(0.5, 0.018, 0.002), T.vec3(2.6, 0.42, 0.04), heat.mul(heat)).mul(T.smoothstep(0.25, 1, heat));
+/** steel that has been held too long: a dark red that only shows in the shade, orange at the very most */
+export const glowing = (heat: N): N => T.mix(T.vec3(0.12, 0.003, 0), T.vec3(0.62, 0.055, 0.003), heat.mul(heat)).mul(T.smoothstep(0.25, 1, heat));
