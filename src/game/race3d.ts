@@ -25,6 +25,9 @@ export interface RiderSet {
 /** seconds */
 export const OPENING = 7.1;
 
+/** Where a rider on a bike is thick: height, forward, radius. Both wheels, hips, helmet. */
+const BULK = [[0.37, 0.6, 0.37], [0.37, -0.6, 0.37], [1.0, -0.25, 0.3], [1.62, 0.12, 0.2]] as const;
+
 export class Race3D {
   readonly stage: Stage;
   readonly sim: Sim;
@@ -481,8 +484,16 @@ export class Race3D {
           const along = (x * ax + y * ay + z * az) / far;
           const off = Math.sqrt(Math.max(0, d * d - along * along));
           const between = along > 0.1 && along < far - 0.6 ? 0.72 * smoothstep(1.2, 0.5, off) : 0;
-          // right at the lens: gone altogether
-          const close = along > -0.8 ? smoothstep(2.35, 1.3, d) : 0;
+          // right at the lens: gone altogether. What counts is the nearest wheel, hip or helmet, also upside down
+          let gap = 9;
+          if (d < 4) for (const [py, pz, r] of BULK) {
+            // the point (0, py, pz) turned by the bike's quaternion
+            const u = (s.qy * pz - s.qz * py) * 2;
+            const v = -s.qx * pz * 2;
+            const w = s.qx * py * 2;
+            gap = Math.min(gap, Math.hypot(x + s.qw * u + s.qy * w - s.qz * v, y - 0.95 + py + s.qw * v + s.qz * u - s.qx * w, z + pz + s.qw * w + s.qx * v - s.qy * u) - r);
+          }
+          const close = smoothstep(1.75, 0.75, gap);
           c = Math.max(between, close);
         }
       }
