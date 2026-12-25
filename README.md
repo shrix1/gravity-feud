@@ -54,6 +54,7 @@ Small helpers, all in `tools/`:
 | `node tools/pops.mjs 'track=highline&seed=3&light=storm' 5 60 /tmp/pop` | compares every picture of a ride with its neighbours and shows whatever flickers |
 | `node tools/camcheck.ts 2` | whether the camera ever ends up in a rock, in the ground, or loses its rider |
 | `node tools/casual.ts blackpine` | how made-up beginners and regulars do against the rivals |
+| `node tools/trials.ts blackpine` | the same people against the clock, with and without the shortcuts: what the medals are set by |
 | `node tools/shot.mjs`, `film.mjs`, `gamefilm.mjs` | pictures and films |
 | `node tests/e2e/other.mjs webkit` | whether it runs in another browser engine (fetch it first: `npx playwright-core install webkit`) |
 
