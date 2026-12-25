@@ -15,9 +15,9 @@ const HARD = 2400;
 const DUST = [0.55, 0.16, 0.05, 0.2, 0.8, 0.02, 0.04, 0.1, 0, 1.1, 0.9];
 const CLOD = [0.55, 0.8, 0.5, 0.18, 0.9, 1.4, 0, 0.1, 0, 0.7, 0.9];
 const DUST_COLOUR: Record<string, number[]> = {
-  evergreen: [0x9a7f66, 0x6b5644, 0x8c8468, 0x9b9790, 0xa59a8c, 0x5a4a3a, 0x9a8c78, 0x9b9790, 0xbfd0d4, 0xc4a77e, 0xf2f6fb],
+  evergreen: [0x94705c, 0x6b5042, 0x86785f, 0x9b9790, 0x9c8c80, 0x5a4a3a, 0x9a8c78, 0x9b9790, 0xbfd0d4, 0xb08c70, 0xf2f6fb],
   canyon: [0xc98a5a, 0xb87a4e, 0xb09a6a, 0xc79a72, 0xcf9d74, 0x8a5638, 0xb09a7c, 0xb0a090, 0xbfd0d4, 0xd9a070, 0xf2f6fb],
-  highline: [0xa39684, 0x7d6b58, 0x8f8c70, 0xb3b1ab, 0xb8b2a6, 0x64574a, 0xa09484, 0xa8a6a0, 0xc4d6dc, 0xc9b48e, 0xf6f9ff],
+  highline: [0x93877b, 0x756559, 0x87806e, 0xacaaa6, 0xa29c94, 0x64574a, 0xa09484, 0xa8a6a0, 0xc4d6dc, 0xb7a58c, 0xf6f9ff],
 };
 
 const CROWNS = [[4, 0.95], [9, 0.85], [15, 0.6], [22, 0.35]] as const;
@@ -115,7 +115,7 @@ export class Particles {
     this.lamps = sky.lamps;
     this.grey = sky.look.sunPower <= 2.6 && !sky.lamps;
     // fine dust is paler than the earth it comes from
-    this.colours = (DUST_COLOUR[biome] ?? DUST_COLOUR.evergreen).map((c, i) => new THREE.Color(c).lerp(new THREE.Color(0xe9dccb), i === Surf.WATER || i === Surf.SNOW ? 0 : 0.26));
+    this.colours = (DUST_COLOUR[biome] ?? DUST_COLOUR.evergreen).map((c, i) => new THREE.Color(c).lerp(new THREE.Color(0xe6d9cd), i === Surf.WATER || i === Surf.SNOW ? 0 : 0.2));
 
     const born = T.attribute('born', 'vec4');
     const push = T.attribute('push', 'vec4');
@@ -281,7 +281,7 @@ export class Particles {
 
   puff(x: number, y: number, z: number, vx: number, vy: number, vz: number, size: number, life: number, surf: number, alpha: number) {
     const c = this.colours[surf];
-    const s = this.shade(x, z, y) * 1.3;
+    const s = this.shade(x, z, y) * 1.12;
     this.soft.add(x, y, z, this.time, vx, vy, vz, life, size * 0.35, size, -0.28, 2.6, c.r * s, c.g * s, c.b * s, alpha);
   }
   spray(x: number, y: number, z: number, vx: number, vy: number, vz: number, size: number, life: number) {
@@ -342,7 +342,7 @@ export class Particles {
         const back = R() * sp * dt;
         const pull = 0.3 + R() * 0.22;
         const out = -s.steer * lean * (1 + R() * 2.4);
-        this.puff(rx + cy * across - sy * back, gy + 0.05 + R() * 0.07, rz - sy * across - cy * back, s.vx * pull + cy * out + (R() - 0.5) * 1.1, 0.3 + R() * 1.1 + lean * 0.5, s.vz * pull - sy * out + (R() - 0.5) * 1.1, 0.5 + R() * 0.75 * (0.5 + stir) + (s.slip + lean) * 0.55, 0.5 + R() * 0.8 + stir * 0.35, surf, (0.09 + 0.36 * stir) * (0.6 + R() * 0.6));
+        this.puff(rx + cy * across - sy * back, gy + 0.05 + R() * 0.07, rz - sy * across - cy * back, s.vx * pull + cy * out + (R() - 0.5) * 1.1, 0.3 + R() * 1.1 + lean * 0.5, s.vz * pull - sy * out + (R() - 0.5) * 1.1, 0.5 + R() * 0.75 * (0.5 + stir) + (s.slip + lean) * 0.55, 0.5 + R() * 0.8 + stir * 0.35, surf, (0.08 + 0.26 * stir) * (0.6 + R() * 0.6));
       }
       this.carry[i * 2] = want;
       // clods off the knobs
