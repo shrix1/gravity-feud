@@ -182,21 +182,19 @@ interface Memory {
   rightT: number;
   dirWas: number;
   slideTap: number;
-  /** shoulder and trigger state at take-off: held buttons do not count as tricks until pressed again */
+  /** shoulder and trigger state at take-off (keyboard: up and down): held buttons do not count as tricks until pressed again */
   held: number;
   airWas: boolean;
   menu: Record<string, number>;
   camWas: boolean;
   kSteer: number;
-  /** the up or down key that was already held when the wheels left the ground: that one still pedals or brakes */
-  vHeld: number;
   /** hop is still down from the ground: letting go a moment late is not a trick */
   hopHeld: boolean;
   /** the same for a button that slides on the ground and flips in the air, and since when it is down */
   flipHeld: boolean;
   flipAt: number;
 }
-const newMemory = (): Memory => ({ pedalUp: -9, pedalWas: false, dash: false, leftT: -9, rightT: -9, dirWas: 0, slideTap: 0, held: 0, airWas: false, menu: {}, camWas: false, kSteer: 0, vHeld: 0, hopHeld: false, flipHeld: false, flipAt: -9 });
+const newMemory = (): Memory => ({ pedalUp: -9, pedalWas: false, dash: false, leftT: -9, rightT: -9, dirWas: 0, slideTap: 0, held: 0, airWas: false, menu: {}, camWas: false, kSteer: 0, hopHeld: false, flipHeld: false, flipAt: -9 });
 
 export interface PlayerExtras {
   lookBack: boolean;
@@ -415,16 +413,15 @@ export class InputManager {
     const m = this.memory(which);
     const on = (a: keyof KeyMap) => k[a].some((q) => this.keys.has(q) || this.tapped.has(q));
     const dir = (on('right') ? 1 : 0) - (on('left') ? 1 : 0);
-    const v = (on('up') ? 1 : 0) - (on('down') ? 1 : 0);
+    // up also pedals and down also brakes: whoever still holds one from the ground is not leaning on it in the air
+    const ud = (on('up') ? 1 : 0) | (on('down') ? 2 : 0);
+    m.held = air ? m.held & ud : ud;
+    const v = (ud & ~m.held & 1) - ((ud & ~m.held) >> 1);
     // keys are on or off; ease them so that a tap is a nudge and a hold is full lock
     m.kSteer += (dir - m.kSteer) * (1 - Math.exp(-this.dt * (dir === 0 ? 26 : 10.5)));
     if (Math.abs(m.kSteer) < 0.02) m.kSteer = 0;
     add(out, 'steer', m.kSteer);
-    // only a direction pressed in the air shifts the weight
-    if (!air) m.vHeld = v;
-    else if (v !== m.vHeld) m.vHeld = 0;
-    const fresh = m.vHeld === 0 ? v : 0;
-    if (air) add(out, 'lean', fresh);
+    if (air) add(out, 'lean', v);
     out.throttle = Math.max(out.throttle, on('pedal') ? 1 : 0);
     out.brake = Math.max(out.brake, on('brake') ? 1 : 0);
     out.hop ||= on('hop');
@@ -441,7 +438,7 @@ export class InputManager {
     if (!on('hop')) m.hopHeld = false;
     else if (!air) m.hopHeld = true;
     if (!air) return;
-    if (on('flip') || (on('hop') && !m.hopHeld && (dir !== 0 || fresh !== 0))) {
+    if (on('flip') || (on('hop') && !m.hopHeld && (dir !== 0 || v !== 0))) {
       if (v !== 0) out.trick = v < 0 ? Trick.BACKFLIP : Trick.FRONTFLIP;
       else if (dir !== 0) out.trick = Trick.SPIN_360;
     } else if (on('pose')) {
