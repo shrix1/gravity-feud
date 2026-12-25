@@ -27,6 +27,10 @@ The full list, and changing it: Options → Controls.
 
 ## Run it
 
+**On this Mac:** double-click `play.command`. It builds the game if needed, starts it with its room server and opens the browser.
+
+For working on it:
+
 ```bash
 npm install
 npm run dev        # http://127.0.0.1:5199
