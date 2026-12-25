@@ -25,15 +25,27 @@ export class Recorder {
   /** `t`: seconds since GO. Call every frame; it takes what it needs. */
   push(s: BikeState, t: number) {
     if (t < this.n / HZ || this.n >= LONGEST * HZ) return;
-    if ((this.n + 1) * REC > this.bytes.length) {
-      const b = new Uint8Array(this.bytes.length * 2);
-      b.set(this.bytes);
-      this.bytes = b;
+    // a hidden tab leaves a hole in time: fill it with where the rider was, then cut to where he is
+    const behind = Math.min(Math.floor(t * HZ) - this.n, LONGEST * HZ - this.n - 1);
+    if (behind > 4 && this.n > 0) {
+      const one = this.bytes.slice((this.n - 1) * REC, this.n * REC);
+      for (let k = 0; k < behind; k++) {
+        this.room();
+        this.bytes.set(one, this.n * REC);
+        this.n++;
+      }
     }
+    this.room();
     if (this.last && Math.hypot(s.x - this.last.x, s.z - this.last.z) > 9) this.jump = !this.jump;
     this.last = { x: s.x, z: s.z };
     writeRecord(new DataView(this.bytes.buffer), this.n * REC, 0, s, { jump: this.jump, locked: false });
     this.n++;
+  }
+  private room() {
+    if ((this.n + 1) * REC <= this.bytes.length) return;
+    const b = new Uint8Array(this.bytes.length * 2);
+    b.set(this.bytes);
+    this.bytes = b;
   }
   take(track: string, look: RiderLook, time: number): Run {
     return { track, name: look.name, look: { ...look }, time, recs: this.bytes.slice(0, this.n * REC) };

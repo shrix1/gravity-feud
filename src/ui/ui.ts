@@ -214,12 +214,15 @@ export const createUi: CreateUi = (root, game) => {
   // a controller that vanishes in the middle of a race stops it, whether or not the game noticed
   game.input.onChange(() => {
     if (!racing || paused || !cfg) return;
-    const gone = cfg.players.find((p) => !game.input.connected(p.device));
-    if (gone && (cfg.players.length > 1 || game.input.lastDevice === gone.device)) api.pause(true, gone.device);
+    const used = cfg.players.length > 1 ? cfg.players.map((p) => p.device) : [game.input.lastDevice];
+    const gone = used.find((d) => !game.input.connected(d));
+    if (gone) api.pause(true, gone);
   });
   game.net.onChange((r, note) => {
     if (note) s.notice(note, r ? 'info' : 'warn');
     const at = s.top?.name;
+    // back in a room after a reload: say so, instead of standing in it behind the title
+    if (r && !racing && !loading.on && (at === 'title' || at === 'menu')) return s.reset(...home(c), room(c));
     if (!r && (at === 'room' || (at === 'name' && s.root.querySelector('.screen.room')))) s.reset(...home(c));
   });
   return api;

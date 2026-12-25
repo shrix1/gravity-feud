@@ -259,6 +259,8 @@ export class Race3D {
 
   // ------------------------------------------------------------------ cameras nobody steers
   private part = -1;
+  /** the next shot shows the star, whatever chance says */
+  pinned = false;
   readonly shot = { kind: -1, until: 0, who: 0, side: 1 };
   private readonly tvAt = new THREE.Vector3();
   private readonly tvLook = new THREE.Vector3();
@@ -278,10 +280,17 @@ export class Race3D {
     if (cut) {
       const alive = riders.map((_, i) => (this.shown[i].mode === RiderMode.RIDE || this.shown[i].mode === RiderMode.AIR ? i : -1)).filter((i) => i >= 0);
       if (!alive.length) return fallback();
-      // now and then a look at somebody who is close
+      // mostly the star, now and then a look at somebody who is close; a rider who has finished is nothing to look at
       const me = this.shown[star];
-      const near = me ? alive.filter((i) => i !== star && Math.abs(this.shown[i].progress - me.progress) < 45) : alive;
-      sh.who = me && (alive.includes(star) || !near.length) && (Math.random() < 0.8 || !near.length) ? star : (near.length ? near : alive)[Math.floor(Math.random() * (near.length ? near : alive).length)];
+      const others = alive.filter((i) => i !== star);
+      const near = me ? others.filter((i) => Math.abs(this.shown[i].progress - me.progress) < 45) : others;
+      const here = !!me && (alive.includes(star) || (centre && me.mode === RiderMode.CRASH));
+      if (here && (this.pinned || !near.length || Math.random() < 0.8)) sh.who = star;
+      else {
+        const from = near.length ? near : others.length ? others : alive;
+        sh.who = from[Math.floor(Math.random() * from.length)];
+      }
+      this.pinned = false;
       sh.kind = (sh.kind + 1 + Math.floor(Math.random() * 2)) % 3;
       sh.until = time + 5 + Math.random() * 4;
       sh.side = Math.random() < 0.5 ? 1 : -1;

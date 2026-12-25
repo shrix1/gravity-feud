@@ -225,7 +225,9 @@ export const room = (c: Ctx): Make => () => {
     const slow = r.players.filter((p) => !p.ready && !p.me);
     const alone = r.players.length < 2 && r.bots === 0;
     state.textContent = r.phase === 'racing' || r.phase === 'results' ? 'A race is on. You join the next one.' : alone ? 'Share the code, or add computer rivals' : slow.length ? `Waiting for ${slow.length === 1 ? slow[0].name : `${slow.length} riders`}` : r.amHost ? (me()?.ready ? 'Everyone is ready' : 'Everyone else is ready') : 'Waiting for the host to start';
-    const starting = r.phase === 'loading' || r.phase === 'countdown';
+    // somebody who came in while the others are loading is not in that race
+    const mine = me()?.slot;
+    const starting = (r.phase === 'loading' || r.phase === 'countdown') && (!r.racing || (mine !== undefined && r.racing.includes(mine)));
     if (starting && !from) from = performance.now();
     if (!starting) from = 0;
     count.classList.toggle('go', starting);

@@ -147,8 +147,8 @@ export const setup = (c: Ctx): Make => () => {
   const trial = c.mode === 'trial';
   const humans = c.mode === 'split' ? Math.max(1, c.slots.filter(Boolean).length) : 1;
   const maxBots = MAX_RIDERS - humans;
-  if (humans + p.bots < 2) p.bots = 1;
-  p.bots = Math.min(p.bots, maxBots);
+  // with more people there is room for fewer rivals; the number kept for riding alone stays what it is
+  const bots = () => Math.max(humans < 2 ? 1 : 0, Math.min(p.bots, maxBots));
 
   const board = trial ? bestTimes(c) : null;
   board?.load(c.track().id, c.track().name);
@@ -199,7 +199,7 @@ export const setup = (c: Ctx): Make => () => {
     }
     const players = lineup(c, c.mode === 'split');
     if (!players) return;
-    const cfg: RaceConfig = { mode: trial ? 'trial' : 'race', track: p.track, players, bots: trial ? 0 : p.bots, difficulty: p.difficulty, fighting: trial ? false : p.fighting, light: p.light };
+    const cfg: RaceConfig = { mode: trial ? 'trial' : 'race', track: p.track, players, bots: trial ? 0 : bots(), difficulty: p.difficulty, fighting: trial ? false : p.fighting, light: p.light };
     game.sound('start');
     c.start(cfg);
   };
@@ -215,7 +215,7 @@ export const setup = (c: Ctx): Make => () => {
   else
     rows.push(
       diff,
-      choice<number>(s, 'bots', 'Rivals', Array.from({ length: maxBots + 1 - (humans < 2 ? 1 : 0) }, (_, i) => i + (humans < 2 ? 1 : 0)).map((n) => [n, n ? String(n) : 'None']), () => p.bots, saved((v) => (p.bots = v)), { ends: true }),
+      choice<number>(s, 'bots', 'Rivals', Array.from({ length: maxBots + 1 - (humans < 2 ? 1 : 0) }, (_, i) => i + (humans < 2 ? 1 : 0)).map((n) => [n, n ? String(n) : 'None']), bots, saved((v) => (p.bots = v)), { ends: true }),
       toggle(s, 'fighting', 'Fighting', () => p.fighting, saved((v) => (p.fighting = v))),
     );
   const start = button('start', trial ? 'Beat the clock' : 'Start race', go, 'big');

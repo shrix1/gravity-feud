@@ -79,6 +79,8 @@ export interface RoomView {
   code: string;
   /** lobby: waiting; loading/countdown/racing: a race is on; results: just finished */
   phase: 'lobby' | 'loading' | 'countdown' | 'racing' | 'results';
+  /** places of those who are in the race that is on */
+  racing?: number[];
   public: boolean;
   track: string;
   bots: number;

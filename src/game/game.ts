@@ -169,6 +169,7 @@ export class Game implements GameApi {
     this.scaleKey = key;
   }
   private scaleKey = '';
+  private wasQuality: string = 'auto';
 
   // ------------------------------------------------------------------ views
   private addView() {
@@ -368,7 +369,9 @@ export class Game implements GameApi {
     const world = this.stage!.world;
     this.sending = (async () => {
       const z = await packRun(run).catch(() => null);
-      if (z && isNew) await saveGhost(z, cfg.track);
+      // the best trial, which need not be the best time: races count towards that as well
+      const had = z ? await loadGhost(cfg.track).catch(() => null) : null;
+      if (z && (isNew || !had || time < had.time)) await saveGhost(z, cfg.track);
       if (!this.settings.shareTimes) return;
       const b: BoardSubmit = { player: this.saved.id, name: run.name, time: Math.round(time * 1000), difficulty: cfg.difficulty, mode: 'trial', floor: Math.round((world.finishS / 38) * 1000), ghost: z ? toBase64(z) : undefined };
       await fetch(`/api/board/${encodeURIComponent(cfg.track)}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b), signal: AbortSignal.timeout(8000) });
@@ -387,6 +390,9 @@ export class Game implements GameApi {
     this.raceNet = net;
     if (this.model) this.model.view.group.visible = false;
     this.paused = false;
+    this.audio.pause(false);
+    this.opening = 0;
+    this.ui.opening(null);
     this.resultsShown = false;
     this.lateResults = null;
     this.showing = null;
@@ -475,6 +481,8 @@ export class Game implements GameApi {
       this.ui.opening({ name: t.name, place: t.place, light: cfg.light ?? 'day', lengthM: t.lengthM, dropM: t.dropM, biome: this.stage!.world.def.biome });
     }
     this.again = false;
+    // somebody's controller may have gone while the mountain was loading
+    if (!net && cfg.players.length > 1) this.padCheck();
   }
   /** seconds into the film before the start; 0 = none running */
   private opening = 0;
@@ -531,10 +539,12 @@ export class Game implements GameApi {
   }
   private padCheck() {
     if (this.phase !== 'race' || !this.cfg) return;
-    for (const p of this.cfg.players)
-      if (p.device.startsWith('pad:') && !this.input.connected(p.device)) {
+    // alone you may have started with the mouse and ride with a controller: what counts is what was used last
+    const used = this.cfg.players.length === 1 ? [this.input.lastDevice] : this.cfg.players.map((p) => p.device);
+    for (const d of used)
+      if (d.startsWith('pad:') && !this.input.connected(d)) {
         this.ui.notice('Controller disconnected. Plug it back in or use the keyboard.', 'warn');
-        if (!this.cfg.online) this.setPaused(true, p.device);
+        if (!this.cfg.online) this.setPaused(true, d);
         return;
       }
   }
@@ -550,6 +560,9 @@ export class Game implements GameApi {
     });
     if (!this.gfx) return;
     const before = this.quality;
+    // back to automatic: measure afresh
+    if (g.quality === 'auto' && this.wasQuality !== 'auto') this.saved.slower = 0;
+    this.wasQuality = g.quality;
     this.pickLevel();
     if (this.stage && before !== this.quality) {
       this.relevel();
@@ -666,7 +679,8 @@ export class Game implements GameApi {
       else this.lateResults = list;
     });
     net.onAbort((why) => {
-      if (!this.raceNet) return;
+      // whoever leaves on purpose is on the way already
+      if (!this.raceNet || why === 'left') return;
       this.ui.notice(typeof why === 'string' && why ? why : 'The race is over for you: connection lost.', 'warn');
       this.quitToMenu();
     });
@@ -677,6 +691,8 @@ export class Game implements GameApi {
     if (this.resultsShown || !this.cfg || !this.race) return;
     this.resultsShown = true;
     this.phase = 'results';
+    this.paused = false;
+    this.audio.pause(false);
     const cfg = this.cfg;
     const me = this.race.humans()[0];
     const mine = list.find((r) => r.id === me);
@@ -728,6 +744,7 @@ export class Game implements GameApi {
     const humans = r.humans();
     if (this.opening) {
       this.opening += dt;
+      this.pauseWas = true;
       r.update(dt);
       this.sounds(dt);
       return;
@@ -753,7 +770,8 @@ export class Game implements GameApi {
       if (ex.pause) pause = true;
     });
     if (pause && !this.pauseWas && !this.paused) this.setPaused(true, this.input.lastDevice);
-    this.pauseWas = pause;
+    // the press that closed the pause page is still held for a moment: it must not open it again
+    this.pauseWas = pause || inMenu || this.paused;
     // a pause page that opened by itself (controller unplugged) stops the race just the same
     if (!cfg.online && (this.paused || (inMenu && this.phase === 'race'))) return;
 
@@ -796,6 +814,8 @@ export class Game implements GameApi {
     const r = this.race;
     if (!r || !this.canWatch) return;
     if (what === 'rider') this.star = (this.star + 1) % r.riders.length;
+    // asked for by hand: this very rider, no surprise guests
+    r.pinned = true;
     r.shot.until = 0;
   }
   watching(): { name: string; time: number; slow: boolean } {
@@ -853,7 +873,7 @@ export class Game implements GameApi {
     const victim = humans.indexOf(e.id);
     const doer = 'by' in e && e.by >= 0 ? humans.indexOf(e.by) : -1;
     const nameOf = (i: number) => r.looks[i]?.name ?? 'Rider';
-    if (victim >= 0) this.ui.event(victim, e, false, 'by' in e && e.by >= 0 ? nameOf(e.by) : 'other' in e ? nameOf(e.other) : undefined);
+    if (victim >= 0) this.ui.event(victim, e, e.t === 'land' || e.t === 'finish', 'by' in e && e.by >= 0 ? nameOf(e.by) : 'other' in e ? nameOf(e.other) : undefined);
     if (doer >= 0 && doer !== victim) this.ui.event(doer, e, true, nameOf(e.id));
     if (victim < 0 && doer < 0) return;
     // only when nobody else shares the clock
@@ -1078,7 +1098,7 @@ export class Game implements GameApi {
     want = clamp(want, min, Math.min(max, devicePixelRatio * 1.0));
     // already as coarse as it gets and still too slow: this computer needs a simpler picture altogether
     this.slow = this.scale <= min + 0.02 && mid > 1 / 45 ? this.slow + 1 : 0;
-    if (this.slow >= 3 && this.quality !== 'low' && this.saved.slower < 2) {
+    if (this.slow >= 3 && !this.stepDown && this.quality !== 'low' && this.saved.slower < 2) {
       this.slow = 0;
       this.saved.slower++;
       writeSave(this.saved);

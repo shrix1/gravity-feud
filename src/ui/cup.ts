@@ -52,7 +52,7 @@ export const cupSetup = (c: Ctx): Make => () => {
   if (!crowd()) c.cupSplit = false;
   const humans = c.cupSplit ? joinedSlots(c).length : 1;
   const least = humans < 2 ? 1 : 0;
-  p.bots = Math.max(least, Math.min(p.bots, MAX_RIDERS - humans));
+  const bots = () => Math.max(least, Math.min(p.bots, MAX_RIDERS - humans));
   // a cup needs all of its courses
   const cups = CUPS.filter((q) => q.legs.every((i) => game.tracks[i]));
   const cup = () => cups.find((q) => q.id === p.cup) ?? cups[0];
@@ -89,14 +89,14 @@ export const cupSetup = (c: Ctx): Make => () => {
     ...(cups.length > 1 ? [series] : []),
     who,
     diff,
-    choice<number>(s, 'bots', 'Rivals', Array.from({ length: MAX_RIDERS - humans + 1 - least }, (_, i) => i + least).map((n) => [n, n ? String(n) : 'None']), () => p.bots, saved((v) => (p.bots = v)), { ends: true }),
+    choice<number>(s, 'bots', 'Rivals', Array.from({ length: MAX_RIDERS - humans + 1 - least }, (_, i) => i + least).map((n) => [n, n ? String(n) : 'None']), bots, saved((v) => (p.bots = v)), { ends: true }),
     toggle(s, 'fighting', 'Fighting', () => p.fighting, saved((v) => (p.fighting = v))),
   ];
   const go = () => {
     const players = lineup(c, c.cupSplit);
     if (!players) return;
     game.sound('start');
-    c.startCup({ mode: 'race', track: legs()[0].id, legs: legs().map((t) => t.id), players, bots: p.bots, difficulty: p.difficulty, fighting: p.fighting });
+    c.startCup({ mode: 'race', track: legs()[0].id, legs: legs().map((t) => t.id), players, bots: bots(), difficulty: p.difficulty, fighting: p.fighting });
   };
   const start = button('start', 'Start the cup', go, 'big');
   const el = h(
