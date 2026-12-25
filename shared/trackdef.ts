@@ -1,0 +1,94 @@
+/** How a mountain is described by its designer. Pure data: `shared/world.ts` turns it into terrain, lines and colliders. */
+import type { PickupKind, Surf } from './types.ts';
+
+export type ZoneId = 'meadow' | 'forest' | 'oldgrowth' | 'burn' | 'cliff' | 'ravine' | 'arena' | 'canyon' | 'ridge' | 'scree' | 'village' | 'orchard';
+
+/** One piece of trail, drawn like a turtle: go straight, or turn with a radius. */
+export interface Seg {
+  /** straight length in metres */
+  len?: number;
+  /** turn angle in degrees, + left / - right, with radius r */
+  turn?: number;
+  r?: number;
+  /** downhill grade in percent (negative climbs) */
+  g: number;
+  /** trail width in metres */
+  w: number;
+  zone?: ZoneId;
+  surf?: Surf;
+  /** extra banking multiplier for turns, default 1; 0 = flat corner */
+  berm?: number;
+  /** natural half-pipe depth in metres */
+  gully?: number;
+  /** what happens beyond the trail edge: metres of rise (+, a wall) or fall (-, a cliff) on the left and right */
+  edge?: { l?: number; r?: number };
+  /** 0..1 how much chatter the surface has */
+  rough?: number;
+  /** features placed at a distance from the start of this piece */
+  f?: Feature[];
+  name?: string;
+}
+
+export type FeatureSide = 'all' | 'l' | 'r' | 'c';
+
+export type Feature =
+  /** Take-off, flat top, landing. `v` is the speed (m/s) it is built for; the landing is placed where that speed comes down. */
+  | { k: 'table'; at: number; h: number; up: number; v: number; side?: FeatureSide; lip?: number }
+  /** Same, but with a hole between take-off and landing. */
+  | { k: 'gap'; at: number; h: number; up: number; v: number; depth: number; side?: FeatureSide; lip?: number }
+  /** Ledge: the whole rest of the trail is lower by h. */
+  | { k: 'drop'; at: number; h: number; side?: FeatureSide; run?: number }
+  /** Kicker straight onto falling ground (step-down): only a take-off. */
+  | { k: 'kick'; at: number; h: number; up: number; side?: FeatureSide; lip?: number }
+  | { k: 'rollers'; at: number; n: number; gap: number; h: number }
+  /** Ridable half-buried stones and roots */
+  | { k: 'rocks'; at: number; len: number; n: number; size: number }
+  | { k: 'roots'; at: number; len: number; n: number }
+  /** A fallen trunk to hop, across the trail. `gapSide` leaves room to ride around it. */
+  | { k: 'log'; at: number; r: number; gapSide?: 'l' | 'r' }
+  /** Wooden deck following the trail, `rise` above the ground */
+  | { k: 'deck'; at: number; len: number; rise: number; w: number; off?: number; rails?: boolean; ramp?: number }
+  /** Stream across the trail */
+  | { k: 'creek'; at: number; w: number; depth: number }
+  | { k: 'pickup'; at: number; kind: PickupKind; off?: number }
+  | { k: 'arch'; at: number; label: 'start' | 'finish' | 'check' }
+  | { k: 'prop'; at: number; id: string; off: number; yaw?: number; scale?: number };
+
+/** A second way down between two points of the main line. */
+export interface AltLine {
+  name: string;
+  /** where it leaves and joins the main line again: metres, or 'segment name+metres' */
+  from: number | string;
+  to: number | string;
+  /** sideways control points: t = 0..1 of the way, off = metres left(+)/right(-) of the straight chord from fork to merge */
+  pts: { t: number; off: number }[];
+  w: number;
+  zone?: ZoneId;
+  rough?: number;
+  surf?: Surf;
+  gully?: number;
+  f?: Feature[];
+  /** how the computer riders feel about it: 0 never … 1 always */
+  appeal: number;
+}
+
+export interface TrackDef {
+  id: string;
+  name: string;
+  place: string;
+  blurb: string;
+  seed: number;
+  biome: 'evergreen' | 'canyon' | 'highline';
+  segs: Seg[];
+  alts: AltLine[];
+  /** height of the finish area, metres above the valley floor */
+  baseHeight: number;
+  /** how the ground falls away left and right of the trail, metres per metre once `spurHalf` away */
+  spurHalf: number;
+  spurFall: number;
+  /** size of off-trail bumps */
+  wild: number;
+  sun: { azimuth: number; elevation: number };
+  /** speeds good riders really reach, m/s every 10 m, per line; written by tools/bake-speeds.ts and used to place landings */
+  speeds?: Record<number, number[]>;
+}

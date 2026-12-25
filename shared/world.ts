@@ -1,0 +1,750 @@
+/**
+ * Turns a TrackDef into a mountain: height grid, trail lines, things to hit, things to ride, places for plants.
+ * Pure and deterministic, so the browser worker, the tests and the tools all get the same mountain from the same code.
+ */
+import { blur, HeightField, pullPush } from './heightfield.ts';
+import { buildAlt, buildMain, DS, lineHeight, resolveAt, sampleAt, ZONES, type Line } from './line.ts';
+import { clamp, clamp01, fbm2, hash2, lerp, mulberry32, noise2, smootherstep, smoothstep } from './math.ts';
+import type { TrackDef } from './trackdef.ts';
+import { type PickupKind, Surf } from './types.ts';
+
+/** Something round to roll over: a half-buried stone (a = b) or a root / log (capsule). */
+export interface Bump {
+  ax: number;
+  ay: number;
+  az: number;
+  bx: number;
+  by: number;
+  bz: number;
+  r: number;
+  kind: 'rock' | 'root' | 'log';
+}
+/** Something to crash into. Cylinders stand upright; ellipsoids are boulders. */
+export interface Solid {
+  kind: 'cyl' | 'ell';
+  x: number;
+  y: number;
+  z: number;
+  r: number;
+  /** cylinder height, or ellipsoid half-height */
+  h: number;
+  mat: 'wood' | 'rock' | 'metal';
+}
+/** Wooden riding surface along a list of points. */
+export interface Deck {
+  pts: { x: number; y: number; z: number }[];
+  hw: number;
+  rails: boolean;
+}
+export interface Pickup {
+  x: number;
+  y: number;
+  z: number;
+  kind: PickupKind;
+}
+export interface PropSpot {
+  id: string;
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+  scale: number;
+  s: number;
+}
+
+/** Plant and rock kinds the scatterer knows; each biome maps them to real models. */
+export const SCATTER = ['treeA', 'treeB', 'treeC', 'snag', 'sapling', 'bush', 'fern', 'grass', 'flower', 'rockS', 'rockM', 'rockL', 'log', 'stump', 'debris'] as const;
+export type ScatterKind = (typeof SCATTER)[number];
+export interface ScatterSet {
+  kind: ScatterKind;
+  count: number;
+  /** x, y, z, yaw, scale, tilt x, tilt z, random 0..1 for every instance */
+  data: Float32Array;
+}
+export const SCATTER_STRIDE = 8;
+
+export interface World {
+  def: TrackDef;
+  lines: Line[];
+  hf: HeightField;
+  /** 1 m control maps, all nx1 * nz1: signed distance to the trail edge (128 = edge, 32 steps per metre, > 128 inside),
+   *  closeness to a riding line centre, wetness, rockiness, zone id */
+  nx1: number;
+  nz1: number;
+  edge: Uint8Array;
+  centre: Uint8Array;
+  wet: Uint8Array;
+  rock: Uint8Array;
+  zone: Uint8Array;
+  /** 0 open sky … 255 under thick canopy */
+  canopy: Uint8Array;
+  bumps: Bump[];
+  solids: Solid[];
+  decks: Deck[];
+  pickups: Pickup[];
+  props: PropSpot[];
+  creeks: { x: number; z: number; y: number; yaw: number; w: number; s: number }[];
+  scatter: ScatterSet[];
+  start: { x: number; z: number; yaw: number }[];
+  finishS: number;
+  checkpoints: number[];
+}
+
+const COARSE = 4;
+
+export function buildLines(def: TrackDef) {
+  const main = buildMain(def);
+  const lines = [main.line];
+  def.alts.forEach((a, i) =>
+    lines.push(buildAlt(i + 1, a, main.line, resolveAt(def, main.segStart, a.from), resolveAt(def, main.segStart, a.to), def.speeds?.[i + 1])),
+  );
+  return { lines, segStart: main.segStart };
+}
+
+export function buildWorld(def: TrackDef, opts: { scatter?: boolean } = {}): World {
+  const { lines } = buildLines(def);
+  const main = lines[0];
+  // ---- extent
+  let x0 = 1e9;
+  let x1 = -1e9;
+  let z0 = 1e9;
+  let z1 = -1e9;
+  for (const L of lines)
+    for (let i = 0; i < L.n; i++) {
+      x0 = Math.min(x0, L.x[i]);
+      x1 = Math.max(x1, L.x[i]);
+      z0 = Math.min(z0, L.z[i]);
+      z1 = Math.max(z1, L.z[i]);
+    }
+  x0 = Math.floor((x0 - 150) / 32) * 32;
+  x1 = Math.ceil((x1 + 150) / 32) * 32;
+  z0 = Math.floor((z0 - 110) / 32) * 32;
+  z1 = Math.ceil((z1 + 130) / 32) * 32;
+
+  // ---- coarse mountain that already passes close to the trail everywhere
+  const cnx = (x1 - x0) / COARSE + 1;
+  const cnz = (z1 - z0) / COARSE + 1;
+  const spineX = new Float32Array(cnz);
+  const spineH = new Float32Array(cnz);
+  const zA = main.z[0];
+  const zB = main.z[main.n - 1];
+  for (let j = 0; j < cnz; j++) {
+    const z = z0 + j * COARSE;
+    const zc = clamp(z, zA, zB);
+    let sw = 0;
+    let sx = 0;
+    let sh = 0;
+    for (let i = 0; i < main.n; i += 6) {
+      const q = (main.z[i] - zc) / 60;
+      if (q > 3.5 || q < -3.5) continue;
+      const w = Math.exp(-0.5 * q * q) + 1e-6;
+      sw += w;
+      sx += w * main.x[i];
+      sh += w * main.h[i];
+    }
+    spineX[j] = sx / sw;
+    spineH[j] = sh / sw + (z < zA ? Math.min(46, (zA - z) * 0.3) : 0) - (z > zB ? (z - zB) * 0.03 : 0);
+  }
+  const M = new Float32Array(cnx * cnz);
+  const seed = def.seed;
+  for (let j = 0; j < cnz; j++) {
+    const z = z0 + j * COARSE;
+    for (let i = 0; i < cnx; i++) {
+      const x = x0 + i * COARSE;
+      const u = Math.max(0, Math.abs(x - spineX[j]) - def.spurHalf);
+      const rough = 0.35 + 0.65 * smoothstep(20, 160, Math.abs(x - spineX[j]));
+      M[j * cnx + i] =
+        spineH[j] - def.spurFall * Math.pow(u, 1.12) + 13 * rough * fbm2(x / 170, z / 170, 3, seed) + 4.5 * rough * fbm2(x / 47, z / 47, 3, seed + 5);
+    }
+  }
+  const val = new Float32Array(cnx * cnz);
+  const wgt = new Float32Array(cnx * cnz);
+  const coarseM = new HeightField(cnx, cnz, x0, z0, COARSE, M);
+  for (const L of lines)
+    for (let i = 0; i < L.n; i++) {
+      const ci = Math.round((L.x[i] - x0) / COARSE);
+      const cj = Math.round((L.z[i] - z0) / COARSE);
+      const k = cj * cnx + ci;
+      const w = L.id === 0 ? 0.25 : 0.16;
+      val[k] += (L.h[i] - coarseM.h(L.x[i], L.z[i])) * w;
+      wgt[k] += w;
+    }
+  const fix = blur(pullPush(val, wgt, cnx, cnz), cnx, cnz, 1, 2);
+  for (let k = 0; k < M.length; k++) M[k] += fix[k];
+
+  // ---- 1 m grid with bumps
+  const nx1 = x1 - x0 + 1;
+  const nz1 = z1 - z0 + 1;
+  const g1 = new HeightField(nx1, nz1, x0, z0, 1);
+  const wild = def.wild;
+  for (let j = 0; j < nz1; j++) {
+    const z = z0 + j;
+    for (let i = 0; i < nx1; i++) {
+      const x = x0 + i;
+      g1.data[j * nx1 + i] =
+        coarseM.hCubic(x, z) + wild * (0.85 * noise2(x / 13, z / 13, seed + 11) + 0.34 * noise2(x / 5.3, z / 5.3, seed + 12) + 0.12 * noise2(x / 2.4, z / 2.4, seed + 13));
+    }
+  }
+
+  // ---- 0.5 m grid
+  const nx = (nx1 - 1) * 2 + 1;
+  const nz = (nz1 - 1) * 2 + 1;
+  const hf = new HeightField(nx, nz, x0, z0, 0.5);
+  upsample2(g1, hf);
+
+  const edge = new Uint8Array(nx1 * nz1);
+  const centre = new Uint8Array(nx1 * nz1);
+  const wet = new Uint8Array(nx1 * nz1);
+  const rock = new Uint8Array(nx1 * nz1);
+  const zone = new Uint8Array(nx1 * nz1);
+  const canopy = new Uint8Array(nx1 * nz1);
+
+  carve(lines, hf, nx1, nz1, edge, centre, wet, rock, seed);
+
+  // ---- which part of the course each place belongs to (for plants)
+  const zv = nearestZone(lines, x0, z0, nx1, nz1, seed);
+  zone.set(zv);
+
+  const w: World = {
+    def,
+    lines,
+    hf,
+    nx1,
+    nz1,
+    edge,
+    centre,
+    wet,
+    rock,
+    zone,
+    canopy,
+    bumps: [],
+    solids: [],
+    decks: [],
+    pickups: [],
+    props: [],
+    creeks: [],
+    scatter: [],
+    start: [],
+    finishS: main.length,
+    checkpoints: [],
+  };
+  placeFeatures(w);
+  if (opts.scatter !== false) scatterAll(w);
+  return w;
+}
+
+/** exact 2x bicubic upsampling */
+function upsample2(a: HeightField, b: HeightField) {
+  const { nx: ax, nz: az, data: A } = a;
+  const { nx: bx, nz: bz, data: B } = b;
+  for (let j = 0; j < az; j++) {
+    const r = j * ax;
+    const q = j * 2 * bx;
+    for (let i = 0; i < ax; i++) {
+      B[q + i * 2] = A[r + i];
+      if (i < ax - 1) {
+        const p0 = A[r + Math.max(0, i - 1)];
+        const p1 = A[r + i];
+        const p2 = A[r + i + 1];
+        const p3 = A[r + Math.min(ax - 1, i + 2)];
+        B[q + i * 2 + 1] = (9 * (p1 + p2) - p0 - p3) / 16;
+      }
+    }
+  }
+  for (let j = 0; j < az - 1; j++) {
+    const o0 = Math.max(0, j - 1) * 2 * bx;
+    const o1 = j * 2 * bx;
+    const o2 = (j + 1) * 2 * bx;
+    const o3 = Math.min(az - 1, j + 2) * 2 * bx;
+    const q = (j * 2 + 1) * bx;
+    for (let i = 0; i < bx; i++) B[q + i] = (9 * (B[o1 + i] + B[o2 + i]) - B[o0 + i] - B[o3 + i]) / 16;
+  }
+  void bz;
+}
+
+/** Press every line into the ground and write the trail control maps. */
+function carve(
+  lines: Line[],
+  hf: HeightField,
+  nx1: number,
+  nz1: number,
+  edge: Uint8Array,
+  centre: Uint8Array,
+  wet: Uint8Array,
+  rock: Uint8Array,
+  seed: number,
+) {
+  const T = 8;
+  const tnx = Math.ceil((hf.x1 - hf.x0) / T) + 1;
+  const tnz = Math.ceil((hf.z1 - hf.z0) / T) + 1;
+  // candidate samples per tile
+  const cand: Map<number, number[]> = new Map();
+  for (const L of lines) {
+    for (let i = 0; i < L.n; i += 3) {
+      const ed = Math.max(Math.abs(L.edgeL[i]), Math.abs(L.edgeR[i]));
+      const R = L.w[i] * 0.625 + 12 + (ed > 0.5 ? ed * 0.6 + 34 : 0) + T;
+      const ci = Math.floor((L.x[i] - hf.x0) / T);
+      const cj = Math.floor((L.z[i] - hf.z0) / T);
+      const q = Math.ceil(R / T);
+      for (let b = -q; b <= q; b++)
+        for (let a = -q; a <= q; a++) {
+          const ti = ci + a;
+          const tj = cj + b;
+          if (ti < 0 || tj < 0 || ti >= tnx || tj >= tnz) continue;
+          const dx = (ti + 0.5) * T + hf.x0 - L.x[i];
+          const dz = (tj + 0.5) * T + hf.z0 - L.z[i];
+          if (dx * dx + dz * dz > (R + T) * (R + T)) continue;
+          const key = tj * tnx + ti;
+          let l = cand.get(key);
+          if (!l) cand.set(key, (l = []));
+          l.push(L.id * 65536 + i);
+        }
+    }
+  }
+  const best = lines.map(() => ({ d2: 0, i: 0 }));
+  const o = { s: 0, d: 0 };
+  for (const [key, list] of cand) {
+    const ti = key % tnx;
+    const tj = (key / tnx) | 0;
+    const i0 = ti * T * 2;
+    const j0 = tj * T * 2;
+    for (let j = j0; j < Math.min(hf.nz, j0 + T * 2); j++) {
+      const z = hf.z0 + j * 0.5;
+      for (let i = i0; i < Math.min(hf.nx, i0 + T * 2); i++) {
+        const x = hf.x0 + i * 0.5;
+        for (const b of best) {
+          b.d2 = 1e12;
+          b.i = -1;
+        }
+        for (let c = 0; c < list.length; c++) {
+          const id = (list[c] / 65536) | 0;
+          const si = list[c] & 65535;
+          const L = lines[id];
+          const dx = x - L.x[si];
+          const dz = z - L.z[si];
+          const d2 = dx * dx + dz * dz;
+          if (d2 < best[id].d2) {
+            best[id].d2 = d2;
+            best[id].i = si;
+          }
+        }
+        let sw = 0;
+        let st = 0;
+        let keep = 1;
+        let eMax = -1e9;
+        let cMax = 0;
+        let wetV = 0;
+        let rockV = 0;
+        for (const L of lines) {
+          const b = best[L.id];
+          if (b.i < 0) continue;
+          project(L, x, z, b.i, o);
+          // beyond the ends of a line there is nothing to press
+          if ((o.s <= 0 || o.s >= L.length) && L.id !== 0) continue;
+          const u = clamp(o.s / DS, 0, L.n - 1.001) | 0;
+          const hw = L.w[u] * 0.5;
+          const ad = Math.abs(o.d);
+          const ed = o.d > 0 ? L.edgeL[u] : L.edgeR[u];
+          const S = Math.abs(ed) > 0.5 ? Math.abs(ed) * 0.6 + 34 : 9;
+          const past = L.id === 0 ? Math.max(0, -o.s, o.s - L.length) : 0;
+          const wt = (1 - smootherstep(hw * 1.2 + 0.4, hw * 1.2 + 0.4 + S, ad)) * (1 - smoothstep(0, 24, past));
+          if (wt <= 0) continue;
+          const chatter = L.rough[u] * (0.05 * noise2(x / 1.7, z / 1.7, seed + 21) + 0.09 * noise2(x / 4.1, z / 4.1, seed + 22));
+          const y = lineHeight(L, o.s, o.d) + chatter;
+          // near its own centre a line wins outright; two lines share the ground only where they really meet
+          const w2 = (wt * wt * wt) / ((1 - wt) * (1 - wt) + 2e-4) + 1e-6;
+          sw += w2;
+          st += w2 * y;
+          keep *= 1 - wt;
+          const wob = 0.55 * noise2(x / 3.1, z / 3.1, seed + 31) + 0.3 * noise2(x / 1.2, z / 1.2, seed + 32);
+          eMax = Math.max(eMax, hw - ad + wob * Math.min(1, hw * 0.3));
+          cMax = Math.max(cMax, 1 - ad / 2.6);
+          for (const q of L.shapes)
+            if (q.k === 'creek') {
+              const c = (q.s0 + q.s1) / 2;
+              wetV = Math.max(wetV, 1 - smoothstep(q.up * 0.6, q.up * 2.2, Math.abs(o.s - c)));
+            }
+          rockV = Math.max(rockV, L.rough[u] * (1 - smoothstep(hw, hw + 6, ad)));
+        }
+        if (sw > 0) {
+          const k = j * hf.nx + i;
+          const t = st / sw;
+          hf.data[k] = hf.data[k] * keep + t * (1 - keep);
+        }
+        if (!(i & 1) && !(j & 1)) {
+          const k = (j >> 1) * nx1 + (i >> 1);
+          if (eMax > -1e8) edge[k] = clamp(Math.round(128 + eMax * 32), 0, 255);
+          centre[k] = Math.round(255 * clamp01(cMax));
+          wet[k] = Math.round(255 * wetV);
+          rock[k] = Math.round(255 * clamp01(rockV));
+        }
+      }
+    }
+  }
+  void nz1;
+}
+
+/** Distance along and beside a line, starting from a nearby sample. d is + to the left. */
+export function project(L: Line, x: number, z: number, i: number, o: { s: number; d: number }) {
+  // walk to the closest sample
+  let bi = i;
+  let bd = (x - L.x[i]) ** 2 + (z - L.z[i]) ** 2;
+  for (let dir = -1; dir <= 1; dir += 2) {
+    let k = bi + dir;
+    while (k >= 0 && k < L.n) {
+      const d = (x - L.x[k]) ** 2 + (z - L.z[k]) ** 2;
+      if (d >= bd) break;
+      bd = d;
+      bi = k;
+      k += dir;
+    }
+  }
+  const a = Math.max(0, bi - 1);
+  const b = Math.min(L.n - 1, bi + 1);
+  const tx = L.x[b] - L.x[a];
+  const tz = L.z[b] - L.z[a];
+  const l = Math.hypot(tx, tz) || 1;
+  const dx = x - L.x[bi];
+  const dz = z - L.z[bi];
+  o.s = bi * DS + (dx * tx + dz * tz) / l;
+  // left of (tx,tz) is (tz,-tx)
+  o.d = (dx * tz - dz * tx) / l;
+  return bi;
+}
+
+function nearestZone(lines: Line[], x0: number, z0: number, nx1: number, nz1: number, seed: number): Uint8Array {
+  const C = 8;
+  const cx = Math.ceil(nx1 / C) + 1;
+  const cz = Math.ceil(nz1 / C) + 1;
+  const S = new Int32Array(cx * cz).fill(-1);
+  const D = new Float32Array(cx * cz).fill(1e9);
+  const q: number[] = [];
+  for (const L of lines)
+    for (let i = 0; i < L.n; i += 8) {
+      const a = Math.round((L.x[i] - x0) / C);
+      const b = Math.round((L.z[i] - z0) / C);
+      const k = b * cx + a;
+      const d = Math.hypot(a * C + x0 - L.x[i], b * C + z0 - L.z[i]);
+      if (d < D[k]) {
+        D[k] = d;
+        S[k] = L.id * 65536 + i;
+        q.push(k);
+      }
+    }
+  for (let h = 0; h < q.length; h++) {
+    const k = q[h];
+    const L = lines[(S[k] / 65536) | 0];
+    const i = S[k] & 65535;
+    const a = k % cx;
+    const b = (k / cx) | 0;
+    for (let n = 0; n < 4; n++) {
+      const a2 = a + (n === 0 ? 1 : n === 1 ? -1 : 0);
+      const b2 = b + (n === 2 ? 1 : n === 3 ? -1 : 0);
+      if (a2 < 0 || b2 < 0 || a2 >= cx || b2 >= cz) continue;
+      const k2 = b2 * cx + a2;
+      const d = Math.hypot(a2 * C + x0 - L.x[i], b2 * C + z0 - L.z[i]);
+      if (d < D[k2] - 0.01) {
+        D[k2] = d;
+        S[k2] = S[k];
+        q.push(k2);
+      }
+    }
+  }
+  const out = new Uint8Array(nx1 * nz1);
+  for (let j = 0; j < nz1; j++)
+    for (let i = 0; i < nx1; i++) {
+      // wobble the borders between zones so they never look cut
+      const wx = i + 16 * noise2((i + x0) / 38, (j + z0) / 38, seed + 41);
+      const wz = j + 16 * noise2((i + x0) / 38 + 9, (j + z0) / 38, seed + 42);
+      const a = clamp(Math.round(wx / C), 0, cx - 1);
+      const b = clamp(Math.round(wz / C), 0, cz - 1);
+      const v = S[b * cx + a];
+      out[j * nx1 + i] = v < 0 ? 0 : lines[(v / 65536) | 0].zone[v & 65535];
+    }
+  return out;
+}
+
+function placeFeatures(w: World) {
+  const rnd = mulberry32(w.def.seed + 777);
+  const main = w.lines[0];
+  for (const L of w.lines) {
+    const at = (s: number, d: number) => {
+      const i = clamp(Math.round(s / DS), 0, L.n - 1);
+      const x = L.x[i] + Math.cos(L.yaw[i]) * d;
+      const z = L.z[i] - Math.sin(L.yaw[i]) * d;
+      return { x, z, y: w.hf.h(x, z), yaw: L.yaw[i] };
+    };
+    for (const p of L.feats) {
+      const f = p.f;
+      const hw = sampleAt(L, L.w, p.s) / 2;
+      switch (f.k) {
+        case 'rocks':
+          for (let i = 0; i < f.n; i++) {
+            const s = p.s + rnd() * f.len;
+            const d = (rnd() * 2 - 1) * hw * 1.25;
+            const r = f.size * (0.55 + 0.9 * rnd() * rnd());
+            const q = at(s, d);
+            // spheres sunk so that only a low cap shows
+            const up = r * (0.28 + 0.3 * rnd());
+            w.bumps.push({ ax: q.x, ay: q.y + up - r, az: q.z, bx: q.x, by: q.y + up - r, bz: q.z, r, kind: 'rock' });
+          }
+          break;
+        case 'roots':
+          for (let i = 0; i < f.n; i++) {
+            const s = p.s + (f.len * (i + rnd() * 0.8)) / f.n;
+            const d = (rnd() * 2 - 1) * hw * 0.7;
+            const l = 0.9 + rnd() * 2.2;
+            const skew = (rnd() - 0.5) * 1.1;
+            const a = at(s + skew, d - l / 2);
+            const b = at(s - skew, d + l / 2);
+            const r = 0.035 + 0.05 * rnd();
+            const up = r * 0.35;
+            w.bumps.push({ ax: a.x, ay: a.y + up, az: a.z, bx: b.x, by: b.y + up, bz: b.z, r, kind: 'root' });
+          }
+          break;
+        case 'log': {
+          const lo = f.gapSide === 'r' ? -hw + 2.2 : -hw - 1.4;
+          const hi = f.gapSide === 'l' ? hw - 2.2 : hw + 1.4;
+          const a = at(p.s, lo);
+          const b = at(p.s + 0.5, hi);
+          w.bumps.push({ ax: a.x, ay: a.y + f.r * 0.45, az: a.z, bx: b.x, by: b.y + f.r * 0.45, bz: b.z, r: f.r, kind: 'log' });
+          break;
+        }
+        case 'deck': {
+          const pts: Deck['pts'] = [];
+          const off = f.off ?? 0;
+          const ramp = f.ramp ?? Math.min(6, f.len * 0.25);
+          const a = at(p.s, off);
+          const b = at(p.s + f.len, off);
+          const n = Math.max(2, Math.ceil(f.len / 1.5));
+          for (let i = 0; i <= n; i++) {
+            const t = i / n;
+            const q = at(p.s + f.len * t, off);
+            const chord = lerp(a.y, b.y, t);
+            const up = f.rise * smoothstep(0, ramp, t * f.len) * (1 - smoothstep(f.len - ramp, f.len, t * f.len));
+            const y = Math.max(q.y + 0.12, chord + up + 0.05);
+            pts.push({ x: q.x, y, z: q.z });
+          }
+          w.decks.push({ pts, hw: f.w / 2, rails: !!f.rails });
+          break;
+        }
+        case 'creek': {
+          const q = at(p.s, 0);
+          w.creeks.push({ x: q.x, z: q.z, y: q.y + f.depth * 0.55, yaw: q.yaw, w: f.w, s: L.id === 0 ? p.s : lerp(L.from, L.to, p.s / L.length) });
+          break;
+        }
+        case 'pickup': {
+          const q = at(p.s, f.off ?? 0);
+          w.pickups.push({ x: q.x, y: q.y, z: q.z, kind: f.kind });
+          break;
+        }
+        case 'arch':
+          if (f.label === 'check') w.checkpoints.push(p.s);
+          if (f.label === 'finish') w.finishS = p.s;
+          {
+            const q = at(p.s, 0);
+            w.props.push({ id: `arch_${f.label}`, x: q.x, y: q.y, z: q.z, yaw: q.yaw, scale: hw * 2, s: p.s });
+          }
+          break;
+        case 'prop': {
+          const q = at(p.s, f.off);
+          w.props.push({ id: f.id, x: q.x, y: q.y, z: q.z, yaw: q.yaw + (f.yaw ?? 0), scale: f.scale ?? 1, s: p.s });
+          break;
+        }
+      }
+    }
+  }
+  // two rows of four on the start platform
+  for (let i = 0; i < 8; i++) {
+    const s = 11 - Math.floor(i / 4) * 3.2;
+    const d = (1.5 - (i % 4)) * 1.9 + (i >= 4 ? 0.95 : 0);
+    const k = Math.round(s / DS);
+    w.start.push({ x: main.x[k] + Math.cos(main.yaw[k]) * d, z: main.z[k] - Math.sin(main.yaw[k]) * d, yaw: main.yaw[k] });
+  }
+  w.checkpoints.sort((a, b) => a - b);
+}
+
+/** How much of each plant grows where. Values are instances per square metre at full density. */
+type Density = Partial<Record<ScatterKind, number>>;
+const Z = (id: string) => ZONES.indexOf(id as never);
+const DENS: Record<TrackDef['biome'], Record<number, Density>> = {
+  evergreen: {
+    [Z('meadow')]: { treeA: 0.0012, treeB: 0.0014, sapling: 0.004, bush: 0.01, fern: 0.05, grass: 3.2, flower: 0.34, rockS: 0.03, rockM: 0.003, rockL: 0.0006, stump: 0.0008 },
+    [Z('forest')]: { treeA: 0.014, treeB: 0.013, treeC: 0.01, snag: 0.0015, sapling: 0.012, bush: 0.03, fern: 0.3, grass: 0.9, rockS: 0.05, rockM: 0.005, rockL: 0.001, log: 0.0016, stump: 0.0025, debris: 0.12 },
+    [Z('oldgrowth')]: { treeA: 0.017, treeB: 0.005, treeC: 0.011, snag: 0.002, sapling: 0.01, bush: 0.02, fern: 0.62, grass: 0.35, rockS: 0.06, rockM: 0.008, rockL: 0.0016, log: 0.004, stump: 0.004, debris: 0.2 },
+    [Z('burn')]: { treeA: 0.0006, snag: 0.007, sapling: 0.012, bush: 0.022, fern: 0.1, grass: 2.1, flower: 0.5, rockS: 0.07, rockM: 0.004, rockL: 0.0012, log: 0.004, stump: 0.011, debris: 0.12 },
+    [Z('cliff')]: { treeA: 0.004, treeB: 0.006, sapling: 0.01, bush: 0.02, fern: 0.08, grass: 1.3, flower: 0.1, rockS: 0.16, rockM: 0.016, rockL: 0.005, debris: 0.05 },
+    [Z('ravine')]: { treeA: 0.01, treeB: 0.006, treeC: 0.008, snag: 0.002, sapling: 0.01, bush: 0.03, fern: 0.7, grass: 0.5, rockS: 0.22, rockM: 0.02, rockL: 0.004, log: 0.004, stump: 0.002, debris: 0.12 },
+    [Z('arena')]: { treeA: 0.0016, treeB: 0.0022, sapling: 0.003, bush: 0.006, grass: 3.0, flower: 0.22, rockS: 0.02, rockM: 0.001 },
+  },
+  canyon: {},
+  highline: {},
+};
+
+/** plants wider than this keep that much distance from the trail edge */
+const CLEAR: Record<ScatterKind, number> = {
+  treeA: 1.5, treeB: 1.4, treeC: 1.3, snag: 1.1, sapling: 0.8, bush: 0.7, fern: 0.15, grass: -0.25, flower: 0.1, rockS: 0.05, rockM: 0.9, rockL: 1.8, log: 1.8, stump: 1.0, debris: -0.5,
+};
+
+function scatterAll(w: World) {
+  const { nx1, nz1, hf } = w;
+  const x0 = hf.x0;
+  const z0 = hf.z0;
+  const dens = DENS[w.def.biome];
+  const seed = w.def.seed;
+  // far from any line nobody needs small plants: build a rough distance map from the edge map
+  const far = new Float32Array(nx1 * nz1).fill(1e9);
+  distanceToTrail(w, far);
+  for (let ki = 0; ki < SCATTER.length; ki++) {
+    const kind = SCATTER[ki];
+    let max = 0;
+    for (const z of Object.values(dens)) max = Math.max(max, z[kind] ?? 0);
+    if (max <= 0) continue;
+    const big = kind === 'treeA' || kind === 'treeB' || kind === 'treeC' || kind === 'snag';
+    const range = big ? 400 : kind === 'grass' || kind === 'flower' || kind === 'debris' ? 26 : kind === 'fern' || kind === 'rockS' ? 46 : 110;
+    const cell = Math.sqrt(1 / max) * 0.92;
+    const out: number[] = [];
+    const nCx = Math.floor((nx1 - 1) / cell);
+    const nCz = Math.floor((nz1 - 1) / cell);
+    for (let j = 0; j < nCz; j++)
+      for (let i = 0; i < nCx; i++) {
+        const r1 = hash2(i, j, seed + ki * 17);
+        const r2 = hash2(i, j, seed + ki * 17 + 1);
+        const x = x0 + (i + r1) * cell;
+        const z = z0 + (j + r2) * cell;
+        const k = Math.round(z - z0) * nx1 + Math.round(x - x0);
+        const df = far[k];
+        if (df > range) continue;
+        const d = dens[w.zone[k]]?.[kind] ?? 0;
+        if (d <= 0) continue;
+        let p = d / max;
+        // clumps and clearings
+        const cl = 0.5 + 0.5 * noise2(x / (big ? 34 : 9), z / (big ? 34 : 9), seed + 90 + ki);
+        p *= big ? 0.45 + 1.0 * cl : 0.25 + 1.35 * cl;
+        if (!big && range < 120) p *= 1 - smoothstep(range * 0.55, range, df);
+        if (hash2(i, j, seed + ki * 17 + 2) > p) continue;
+        if (df < CLEAR[kind] + (big ? 0.6 * hash2(i, j, seed + 3) : 0)) continue;
+        const e = 0.6;
+        const gx = (hf.h(x + e, z) - hf.h(x - e, z)) / (2 * e);
+        const gz = (hf.h(x, z + e) - hf.h(x, z - e)) / (2 * e);
+        const st = Math.hypot(gx, gz);
+        if (big && st > 1.15) continue;
+        if ((kind === 'grass' || kind === 'fern' || kind === 'bush' || kind === 'flower' || kind === 'log' || kind === 'stump') && st > 1.0) continue;
+        if (w.wet[k] > 120 && kind !== 'rockS' && kind !== 'rockM' && kind !== 'fern') continue;
+        const r3 = hash2(i, j, seed + ki * 17 + 4);
+        const r4 = hash2(i, j, seed + ki * 17 + 5);
+        const scale = big ? 0.72 + 0.56 * r3 : kind === 'rockL' || kind === 'rockM' || kind === 'rockS' ? 0.6 + 0.9 * r3 * r3 : 0.7 + 0.6 * r3;
+        const lean = kind === 'grass' || kind === 'fern' || kind === 'flower' || kind.startsWith('rock') || kind === 'log' || kind === 'debris' ? 0.85 : big ? 0.04 : 0.25;
+        out.push(x, hf.h(x, z), z, r4 * Math.PI * 2, scale, -gx * lean, -gz * lean, hash2(i, j, seed + ki * 17 + 6));
+      }
+    // on solids: trees and big rocks must not stand inside each other
+    if (big || kind === 'rockL' || kind === 'rockM' || kind === 'stump' || kind === 'log') thin(out, w, kind);
+    w.scatter.push({ kind, count: out.length / SCATTER_STRIDE, data: new Float32Array(out) });
+  }
+  // canopy density: soft discs under every tall tree
+  const can = new Float32Array(nx1 * nz1);
+  for (const s of w.scatter) {
+    if (s.kind !== 'treeA' && s.kind !== 'treeB' && s.kind !== 'treeC') continue;
+    for (let i = 0; i < s.count; i++) {
+      const x = s.data[i * 8] - x0;
+      const z = s.data[i * 8 + 2] - z0;
+      const r = 5.2 * s.data[i * 8 + 4];
+      for (let b = Math.max(0, Math.ceil(z - r)); b <= Math.min(nz1 - 1, z + r); b++)
+        for (let a = Math.max(0, Math.ceil(x - r)); a <= Math.min(nx1 - 1, x + r); a++) {
+          const q = 1 - ((a - x) ** 2 + (b - z) ** 2) / (r * r);
+          if (q > 0) can[b * nx1 + a] += q * 0.7;
+        }
+    }
+  }
+  const soft = blur(can, nx1, nz1, 2, 2);
+  for (let k = 0; k < soft.length; k++) w.canopy[k] = Math.round(255 * (1 - Math.exp(-1.25 * soft[k])));
+}
+
+const placedSolids: { x: number; z: number; r: number }[] = [];
+let placedFor: World | null = null;
+function thin(out: number[], w: World, kind: ScatterKind) {
+  if (placedFor !== w) {
+    placedFor = w;
+    placedSolids.length = 0;
+  }
+  const C = 6;
+  const grid = new Map<number, number[]>();
+  const key = (x: number, z: number) => Math.floor(x / C) * 100003 + Math.floor(z / C);
+  placedSolids.forEach((s, i) => {
+    const k = key(s.x, s.z);
+    if (!grid.has(k)) grid.set(k, []);
+    grid.get(k)!.push(i);
+  });
+  const own: Record<string, number> = { treeA: 1.5, treeB: 1.3, treeC: 1.2, snag: 1.0, rockL: 1.9, rockM: 0.9, stump: 0.8, log: 1.8 };
+  const r0 = own[kind] ?? 1;
+  let n = 0;
+  for (let i = 0; i < out.length; i += SCATTER_STRIDE) {
+    const x = out[i];
+    const z = out[i + 2];
+    const r = r0 * out[i + 4];
+    let ok = true;
+    for (let a = -1; a <= 1 && ok; a++)
+      for (let b = -1; b <= 1 && ok; b++)
+        for (const q of grid.get(key(x + a * C, z + b * C)) ?? []) {
+          const s = placedSolids[q];
+          if ((s.x - x) ** 2 + (s.z - z) ** 2 < (s.r + r) ** 2) {
+            ok = false;
+            break;
+          }
+        }
+    if (!ok) continue;
+    const id = placedSolids.length;
+    placedSolids.push({ x, z, r });
+    const k = key(x, z);
+    if (!grid.has(k)) grid.set(k, []);
+    grid.get(k)!.push(id);
+    for (let q = 0; q < SCATTER_STRIDE; q++) out[n + q] = out[i + q];
+    n += SCATTER_STRIDE;
+    const y = out[i + 1];
+    const sc = out[i + 4];
+    if (kind === 'treeA') w.solids.push({ kind: 'cyl', x, y, z, r: 0.34 * sc, h: 9, mat: 'wood' });
+    else if (kind === 'treeB') w.solids.push({ kind: 'cyl', x, y, z, r: 0.24 * sc, h: 8, mat: 'wood' });
+    else if (kind === 'treeC') w.solids.push({ kind: 'cyl', x, y, z, r: 0.2 * sc, h: 8, mat: 'wood' });
+    else if (kind === 'snag') w.solids.push({ kind: 'cyl', x, y, z, r: 0.2 * sc, h: 5, mat: 'wood' });
+    else if (kind === 'stump') w.solids.push({ kind: 'cyl', x, y, z, r: 0.36 * sc, h: 0.6 * sc, mat: 'wood' });
+    else if (kind === 'rockL') w.solids.push({ kind: 'ell', x, y, z, r: 1.35 * sc, h: 1.0 * sc, mat: 'rock' });
+    else if (kind === 'rockM') w.solids.push({ kind: 'ell', x, y, z, r: 0.55 * sc, h: 0.42 * sc, mat: 'rock' });
+  }
+  out.length = n;
+}
+
+/** metres from the trail edge, 0 inside, for every 1 m cell (two-pass chamfer) */
+export function distanceToTrail(w: World, d: Float32Array) {
+  const { nx1, nz1, edge } = w;
+  for (let k = 0; k < d.length; k++) {
+    const e = (edge[k] - 128) / 32;
+    if (edge[k] > 0) d[k] = e >= 0 ? 0 : -e;
+  }
+  const D = Math.SQRT2;
+  for (let j = 0; j < nz1; j++)
+    for (let i = 0; i < nx1; i++) {
+      const k = j * nx1 + i;
+      let v = d[k];
+      if (i > 0) v = Math.min(v, d[k - 1] + 1);
+      if (j > 0) {
+        v = Math.min(v, d[k - nx1] + 1);
+        if (i > 0) v = Math.min(v, d[k - nx1 - 1] + D);
+        if (i < nx1 - 1) v = Math.min(v, d[k - nx1 + 1] + D);
+      }
+      d[k] = v;
+    }
+  for (let j = nz1 - 1; j >= 0; j--)
+    for (let i = nx1 - 1; i >= 0; i--) {
+      const k = j * nx1 + i;
+      let v = d[k];
+      if (i < nx1 - 1) v = Math.min(v, d[k + 1] + 1);
+      if (j < nz1 - 1) {
+        v = Math.min(v, d[k + nx1] + 1);
+        if (i < nx1 - 1) v = Math.min(v, d[k + nx1 + 1] + D);
+        if (i > 0) v = Math.min(v, d[k + nx1 - 1] + D);
+      }
+      d[k] = v;
+    }
+}
+
+export const surfaceName = (s: Surf) => Object.keys(Surf).find((k) => Surf[k as keyof typeof Surf] === s);

@@ -1,0 +1,242 @@
+/** Computer riders. They hold the same controller as you do: everything here ends in a BikeInput. */
+import { DS, sampleAt } from './line.ts';
+import type { Ground } from './ground.ts';
+import { clamp, clamp01, damp, hash2, lerp, mulberry32, noise2, smoothstep, wrapAngle } from './math.ts';
+import type { Rider } from './bike.ts';
+import { type Difficulty, RiderMode, Trick, Weapon } from './types.ts';
+
+export interface Brain {
+  skill: number;
+  aggression: number;
+  /** preferred place on the trail, -1..1 */
+  lane: number;
+  laneNow: number;
+  seed: number;
+  rnd: () => number;
+  /** alternative lines this rider has already decided about */
+  choice: Record<number, boolean>;
+  hopT: number;
+  trickPlan: number;
+  attackT: number;
+  boostT: number;
+  mistakeT: number;
+  mistake: number;
+}
+
+const LEVEL = [
+  { skill: 0.72, aggr: 0.3 },
+  { skill: 0.86, aggr: 0.55 },
+  { skill: 0.97, aggr: 0.75 },
+  { skill: 1.07, aggr: 0.95 },
+];
+
+export function newBrain(id: number, difficulty: Difficulty, seed: number): Brain {
+  const rnd = mulberry32(seed * 977 + id * 131 + 7);
+  const l = LEVEL[difficulty];
+  return {
+    skill: l.skill + (rnd() - 0.5) * 0.11,
+    aggression: clamp01(l.aggr + (rnd() - 0.5) * 0.4),
+    lane: (rnd() - 0.5) * 1.1,
+    laneNow: 0,
+    seed: Math.floor(rnd() * 1e6),
+    rnd,
+    choice: {},
+    hopT: -1,
+    trickPlan: 0,
+    attackT: 1 + rnd() * 2,
+    boostT: 0,
+    mistakeT: 4 + rnd() * 9,
+    mistake: 0,
+  };
+}
+
+const AIR_TRICKS = [Trick.NO_HANDER, Trick.ONE_HANDER, Trick.NO_FOOTER, Trick.CAN_CAN, Trick.NAC_NAC, Trick.TABLETOP, Trick.X_UP];
+
+export function think(b: Brain, r: Rider, g: Ground, others: Rider[], dt: number, raceT: number, fighting: boolean) {
+  const s = r.s;
+  const inp = r.in;
+  inp.attackL = inp.attackR = false;
+  inp.reset = false;
+  if (s.mode === RiderMode.CRASH) {
+    inp.hop = b.rnd() < 0.05 * b.skill;
+    return;
+  }
+  const w = g.w;
+  const L = w.lines[r.t.line];
+  const v = Math.max(1, s.speed);
+
+  // ---- choose a line at every fork
+  let line = L;
+  let sHere = r.t.s;
+  if (r.t.line === 0) {
+    for (const A of w.lines) {
+      if (A.id === 0 || sHere < A.from - 45 || sHere > A.from + 6) continue;
+      if (b.choice[A.id] === undefined) b.choice[A.id] = b.rnd() < A.appeal * (0.55 + 0.6 * b.aggression);
+      if (b.choice[A.id] && sHere > A.from - 2) {
+        line = A;
+        sHere = clamp(r.t.s - A.from, 0, A.length);
+      }
+    }
+  }
+
+  // ---- aim at a point down the trail
+  const look = clamp(5 + v * 0.62, 6, 24);
+  let sa = sHere + look;
+  let tgt = line;
+  if (line.id !== 0 && sa > line.length) {
+    sa = lerp(line.from, line.to, 1) + (sa - line.length);
+    tgt = w.lines[0];
+  }
+  const k1 = sampleAt(tgt, tgt.curv, sa);
+  const kNear = sampleAt(line, line.curv, sHere + 6);
+  const hw = sampleAt(tgt, tgt.w, sa) / 2;
+  // racing line: towards the inside of what is coming, plus a personal lane and slow wandering
+  const inside = clamp(k1 * 26, -1, 1) * 0.55;
+  b.mistakeT -= dt;
+  if (b.mistakeT < 0) {
+    b.mistakeT = 5 + b.rnd() * 12;
+    b.mistake = (b.rnd() - 0.5) * 2 * Math.max(0, 1.05 - b.skill);
+  }
+  b.mistake *= 1 - dt * 0.5;
+  let lane = inside + b.lane * 0.42 * (1 - Math.abs(inside)) + 0.16 * noise2(raceT * 0.23, b.seed) + b.mistake;
+
+  // pickups worth a small detour
+  for (const p of w.pickups) {
+    const dx = p.x - s.x;
+    const dz = p.z - s.z;
+    const f = dx * Math.sin(s.yaw) + dz * Math.cos(s.yaw);
+    if (f > 4 && f < 34) {
+      const lat = dx * Math.cos(s.yaw) - dz * Math.sin(s.yaw);
+      if (Math.abs(lat) < 6 && hash2(b.seed, Math.round(p.z)) < 0.45) {
+        lane = clamp((r.t.d + lat) / hw, -0.85, 0.85);
+      }
+    }
+  }
+
+  // ---- other riders: go round them, or go at them
+  let side = 0;
+  let strike = 0;
+  for (const o of others) {
+    if (o === r || o.s.mode === RiderMode.CRASH) continue;
+    const dx = o.s.x - s.x;
+    const dz = o.s.z - s.z;
+    if (dx * dx + dz * dz > 400) continue;
+    const f = dx * Math.sin(s.yaw) + dz * Math.cos(s.yaw);
+    const lat = dx * Math.cos(s.yaw) - dz * Math.sin(s.yaw);
+    if (f > 0.4 && f < 3 + (v - o.s.speed) * 1.6 + 4 && Math.abs(lat) < 1.3) side += lat > 0 ? -1 : 1;
+    if (fighting && Math.abs(f) < 2.4 && Math.abs(lat) < 4 && Math.abs(lat) > 0.3 && r.grace <= 0 && o.grace <= 0) {
+      if (b.aggression > 0.35 && s.mode === RiderMode.RIDE) side += (lat > 0 ? 0.5 : -0.5) * b.aggression;
+      if (Math.abs(f) < 1.15 && Math.abs(lat) < 1.75) strike = lat > 0 ? -1 : 1;
+    }
+    if (fighting && s.weapon === Weapon.BOTTLE && s.ammo > 0 && f > 5 && f < 20 && Math.abs(lat) < 2.4) strike = lat > 0 ? -1 : 1;
+  }
+  lane = clamp(lane + clamp(side, -1, 1) * 0.6, -0.82, 0.82);
+  // stay on narrow decks
+  for (const d of w.decks) {
+    const p = d.pts[0];
+    if (d.hw > 1.2 && Math.abs(p.x - s.x) < 30 && Math.abs(p.z - s.z) < 60) lane *= 0.55;
+  }
+  b.laneNow += (lane - b.laneNow) * damp(0.35, dt);
+  const p = g.point(tgt.id, sa, b.laneNow * hw * 0.8, { x: 0, y: 0, z: 0, yaw: 0 });
+  let yawT = Math.atan2(p.x - s.x, p.z - s.z);
+  // trees between here and there: bend round the nearest one
+  const fx = Math.sin(s.yaw);
+  const fz = Math.cos(s.yaw);
+  let push = 0;
+  for (let q = 3; q < Math.min(15, v * 0.8 + 4); q += 4) {
+    g.eachSolid(s.x + fx * q, s.z + fz * q, (o) => {
+      const dx = o.x - s.x;
+      const dz = o.z - s.z;
+      const f = dx * fx + dz * fz;
+      const lat = dx * fz - dz * fx;
+      const need = o.r + 0.75;
+      if (f > 0.5 && f < 16 && Math.abs(lat) < need) push += ((lat > 0 ? -1 : 1) * (need - Math.abs(lat))) / Math.max(2, f);
+    });
+  }
+  yawT += clamp(push * 1.5, -0.6, 0.6);
+  const err = wrapAngle(yawT - s.yaw);
+  // feed-forward the corner, correct the rest
+  const ff = kNear * v * v / (9.81 * 1.25);
+  inp.steer = clamp(-(ff * 0.55 + err * (2.1 + 7 / v) - s.yawRate * 0.1), -1, 1);
+
+  // ---- speed: never faster than what the next corners allow
+  let limit = 99;
+  for (let d = 0; d < 9 + v * 2.1; d += 6) {
+    let q = sHere + d;
+    let M = line;
+    if (q > M.length && M.id !== 0) {
+      q = M.to + (q - M.length);
+      M = w.lines[0];
+    }
+    const c = Math.abs(sampleAt(M, M.curv, q));
+    if (c < 0.004) continue;
+    const berm = sampleAt(M, M.berm, q) * clamp(c * 30, 0, 1);
+    const vc = Math.sqrt((8.6 + 12.5 * berm) / c) * (0.86 + 0.16 * b.skill);
+    limit = Math.min(limit, Math.sqrt(vc * vc + 2 * 5.6 * Math.max(0, d - 3)));
+  }
+  limit = Math.min(limit, 22 + 13 * b.skill);
+  const over = v - limit;
+  inp.brake = over > 0.6 ? clamp01(over * 0.28) : 0;
+  inp.throttle = over < -0.3 ? 1 : 0;
+  inp.drift = Math.abs(err) > 0.5 && v > 9 && s.mode === RiderMode.RIDE ? 0.7 : 0;
+  inp.lean = s.mode === RiderMode.RIDE && v > 16 && Math.abs(k1) < 0.01 ? 0.7 : 0;
+
+  // ---- jumps: load on the way up, release at the lip, trick if there is time
+  let lip = 1e9;
+  let jump: (typeof line.shapes)[number] | null = null;
+  for (const q of line.shapes) {
+    if (q.k !== 'table' && q.k !== 'gap' && q.k !== 'kick') continue;
+    const d = q.s0 + q.up - sHere;
+    if (d > -0.6 && d < lip) {
+      lip = d;
+      jump = q;
+    }
+  }
+  if (jump && s.mode === RiderMode.RIDE) {
+    const t = lip / v;
+    inp.hop = t < 0.5 && t > 0.035;
+  } else if (s.mode === RiderMode.RIDE) {
+    // small hops over logs
+    inp.hop = false;
+    for (const q of line.feats) if (q.f.k === 'log' && q.s - sHere > 0 && q.s - sHere < v * 0.42 && q.s - sHere > v * 0.13) inp.hop = true;
+  }
+  if (s.mode === RiderMode.AIR) {
+    inp.hop = false;
+    if (b.trickPlan === 0) {
+      // decide once per jump, from the air there really is
+      const air = r.tLand;
+      b.trickPlan = -1;
+      if (b.rnd() < 0.2 + 0.6 * b.skill * b.aggression) {
+        const big = air > 1.75 && b.rnd() < 0.5;
+        if (big) b.trickPlan = b.rnd() < 0.7 ? Trick.BACKFLIP : Trick.SPIN_360;
+        else if (air > 1.55 && b.rnd() < 0.45) b.trickPlan = b.rnd() < 0.5 ? Trick.SUPERMAN : Trick.TAILWHIP;
+        else if (air > 0.95) b.trickPlan = AIR_TRICKS[Math.floor(b.rnd() * AIR_TRICKS.length)];
+      }
+    }
+    const p = b.trickPlan;
+    if (p === Trick.BACKFLIP || p === Trick.SPIN_360) inp.trick = s.airTime < 1.3 && r.tLand > 0.35 ? p : 0;
+    else if (p === Trick.TAILWHIP) inp.trick = r.tLand > 1.15 ? p : 0;
+    else inp.trick = p > 0 && r.tLand > 0.55 ? p : 0;
+  } else {
+    inp.trick = 0;
+    b.trickPlan = 0;
+  }
+
+  // ---- sprint on straights when there is energy
+  b.boostT -= dt;
+  const straight = Math.abs(k1) < 0.012 && Math.abs(kNear) < 0.012 && limit > v + 5;
+  if (s.boost > 0.55 + 0.3 * b.rnd() && straight && s.mode === RiderMode.RIDE) b.boostT = 1.2 + b.rnd() * 1.4;
+  inp.boost = b.boostT > 0 && limit > v + 2.5 && s.mode === RiderMode.RIDE;
+
+  // ---- fight
+  b.attackT -= dt;
+  if (strike !== 0 && b.attackT <= 0 && raceT > 3) {
+    if (b.rnd() < b.aggression * 5 * dt + 0.01) {
+      if (strike > 0) inp.attackR = true;
+      else inp.attackL = true;
+      b.attackT = lerp(3.4, 1.1, b.aggression) * (0.7 + 0.6 * b.rnd());
+    }
+  }
+  void smoothstep;
+  void DS;
+}
