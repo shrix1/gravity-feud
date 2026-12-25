@@ -405,6 +405,15 @@ export class Terrain {
         const lie = (cover ? had.max(T.float(cover).sub(worn.mul(0.5)).sub(trail.mul(0.1))) : had).add(best.oneMinus().mul(0.25)).sub(0.12);
         const sn = T.smoothstep(0.3, 0.58, lie.add(n1.mul(0.14)).add(n2.mul(0.05))).mul(falloff(0.2, 0.42, slope)).toVar();
         const trod = trail.mul(T.smoothstep(-0.2, 0.5, n2.add(n1.mul(0.6)).add(worn.mul(0.5)))).toVar();
+        if (this.snow) {
+          // A trail in the snow: white at the sides, packed and grey along the line, and the earth comes through in long streaks where
+          // wheels have cut it. The streaks run with the trail because they hang on the distance from its middle.
+          const streak = T.mx_noise_float(T.vec2(lat.mul(2.9), n0.mul(2.4).add(xz.x.add(xz.y).mul(0.035)))).toVar();
+          const cut = T.smoothstep(0.32, 0.86, tr.g.add(streak.mul(0.5)).add(n1.mul(0.16)).add(n2.mul(0.05))).mul(trail).toVar();
+          const lies = T.smoothstep(0.12, 0.42, had).mul(falloff(0.2, 0.42, slope));
+          sn.assign(T.mix(sn, lies.mul(cut.mul(0.82).oneMinus()), trail));
+          trod.assign(T.mix(trod, T.smoothstep(-0.05, 0.55, tr.g.mul(0.9).add(streak.mul(0.3)).add(n2.mul(0.12))).mul(0.9).add(0.12), trail));
+        }
         // what the camera is set for: bright, but never so bright that the drifts disappear
         const white = T.mix(rgb(0xacb6c4), rgb(0x888d95), trod.mul(0.75)).mul(T.float(1).add(big.mul(0.06)));
         col.assign(T.mix(col, white, sn.mul(trail.mul(0.16).oneMinus())));
