@@ -259,12 +259,23 @@ export class Game implements GameApi {
   }
   private splitN = 1;
   private rebuild = false;
-  /** four pictures of the same forest have to be cheaper than one */
+  /**
+   * Four pictures of the same forest have to be cheaper than one. What costs most are not their pixels but their shadows: each of them
+   * draws a set of its own. In a quarter of the screen half the size and a hundred metres look the same.
+   */
   private splitLevel(n: number): Level {
-    this.stage?.foliage.setLevel(n > 2 ? { ...this.level, plants: this.level.plants * 0.5, plantFar: this.level.plantFar * 0.7 } : n > 1 ? { ...this.level, plants: this.level.plants * 0.8, plantFar: this.level.plantFar * 0.85 } : this.level);
-    if (n === 1) return this.level;
     const l = this.level;
-    return { ...l, aoSamples: n > 2 ? Math.min(8, l.aoSamples) : l.aoSamples, shaftSteps: n > 2 ? Math.min(14, l.shaftSteps) : l.shaftSteps, blurTaps: n > 2 ? Math.min(6, l.blurTaps) : l.blurTaps };
+    const four = n > 2;
+    const shadow = four ? Math.min(1024, l.shadow) : l.shadow;
+    const shadowFar = four ? Math.min(105, l.shadowFar) : l.shadowFar;
+    const st = this.stage;
+    if (st) {
+      st.sky.setLevel({ ...l, shadow, shadowFar });
+      st.terrain.shadowFar = shadowFar;
+      st.foliage.setLevel(four ? { ...l, shadowFar, plants: l.plants * 0.5, plantFar: l.plantFar * 0.7, treeFar: l.treeFar * 0.85 } : n > 1 ? { ...l, plants: l.plants * 0.8, plantFar: l.plantFar * 0.85 } : l);
+    }
+    if (n === 1) return l;
+    return { ...l, shadow, shadowFar, aoSamples: four ? Math.min(8, l.aoSamples) : l.aoSamples, shaftSteps: four ? Math.min(14, l.shaftSteps) : l.shaftSteps, blurTaps: four ? Math.min(6, l.blurTaps) : l.blurTaps };
   }
   private resize() {
     const W = innerWidth;

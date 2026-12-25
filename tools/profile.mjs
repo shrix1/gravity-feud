@@ -1,11 +1,11 @@
-/** Where does the script time go? node tools/profile.mjs [track] [players] [quality]. Uses the dev server. */
+/** Where does the script time go? node tools/profile.mjs [track] [players] [quality] [light]. Uses the dev server. */
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { chromium } from 'playwright-core';
 import { fakePads } from '../tests/e2e/lib.mjs';
 
-const [, , track = 'blackpine', players = '4', quality = 'high'] = process.argv;
+const [, , track = 'blackpine', players = '4', quality = 'high', light = 'day'] = process.argv;
 const dir = mkdtempSync(path.join(tmpdir(), 'gfq-'));
 const ctx = await chromium.launchPersistentContext(dir, {
   executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
@@ -25,12 +25,12 @@ try {
   await p.addInitScript((q) => localStorage.setItem('gravity-feud:1', JSON.stringify({ settings: { graphics: { quality: q } } })), quality);
   await p.goto(process.env.URL ?? 'http://127.0.0.1:5199/', { waitUntil: 'domcontentloaded' });
   await p.waitForFunction('window.__game && window.__game.phase === "menu"', null, { timeout: 40000 });
-  await p.evaluate(async ([t, n]) => {
+  await p.evaluate(async ([t, n, l]) => {
     const g = window.__game;
     const looks = [g.profile.look, ...g.profile.others];
-    await g.startRace({ mode: 'race', track: t, players: Array.from({ length: n }, (_, i) => ({ device: `pad:${i}`, look: looks[i] })), bots: 8 - n, difficulty: 1, fighting: true });
+    await g.startRace({ mode: 'race', track: t, players: Array.from({ length: n }, (_, i) => ({ device: `pad:${i}`, look: looks[i] })), bots: 8 - n, difficulty: 1, fighting: true, light: l });
     g.race.humans().forEach((i) => g.race.autopilot(i));
-  }, [track, Number(players)]);
+  }, [track, Number(players), light]);
   await p.waitForFunction('window.__game.race.sim.time > 9', null, { timeout: 40000 });
   if (process.env.COUNT) {
     // who draws what: one frame, grouped by pass and by the kind of thing
