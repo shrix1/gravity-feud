@@ -6,6 +6,8 @@ import { ACTIONS, KEY_PRESETS, PAD_PRESETS } from '../../src/input/input.ts';
 import { keyDrawing, padDrawing } from '../../src/ui/padart.ts';
 import { defaultControls } from '../../src/input/input.ts';
 import { KITS, PARTS } from '../../src/ui/data.ts';
+import { before } from '../../src/ui/cup.ts';
+import { signed } from '../../src/ui/hud.ts';
 import { SUSPENSION, TYRES } from '../../shared/types.ts';
 
 describe('interface words and drawings', () => {
@@ -46,6 +48,12 @@ describe('interface words and drawings', () => {
     const [, x, y] = /class="rt" pathLength="1" d="M([\d.]+) ([\d.]+)/.exec(courseMap(t, 200, 200))!.map(Number);
     // 168 px high, so 0.2 of it wide: from 83.2 to 116.8
     expect([Math.round(x), Math.round(y)]).toEqual([83, 16]);
+  });
+  it('writes the gap to the ghost', () => expect([-1.24, 0.8, 0, -0.004, 12.345].map(signed)).toEqual(['−1.24', '+0.80', '0.00', '0.00', '+12.35']));
+  it('knows the cup table before the last race', () => {
+    const row = (id: number, points: number, gained: number) => ({ id, name: String(id), colour: '#fff', me: false, human: false, points, gained });
+    // 3 had 15, 1 had 12, 2 had 10 before this race
+    expect(before([row(1, 24, 12), row(2, 25 - 2, 13), row(3, 16, 1)]).map((r) => r.id)).toEqual([3, 1, 2]);
   });
   it('survives odd tracks', () => {
     const t = { id: 'x', name: '', place: '', blurb: '', lengthM: 0, dropM: 0, path: [[0.5, 0]] as [number, number][], profile: [1, 0] };

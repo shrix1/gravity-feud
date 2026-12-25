@@ -3,7 +3,6 @@ import * as THREE from 'three/webgpu';
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import { traa } from 'three/addons/tsl/display/TRAANode.js';
 import { sharpen } from 'three/addons/tsl/display/SharpenNode.js';
-import { motionBlur } from 'three/addons/tsl/display/MotionBlur.js';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { cascadedShafts, cascadesOfSun } from './lib/shafts.js';
 import type { Gfx, Level } from './gfx.ts';
@@ -19,6 +18,40 @@ export interface Grade {
   warm: number;
   vignette: number;
   grain: number;
+}
+
+/**
+ * Motion blur that knows what moves. Every pixel looks along its own path over the last frame, with a jittered start so that few
+ * samples do not turn into stripes, and leaves out samples that belong to something which moves differently: the rider in front
+ * stays sharp and does not bleed into the ground rushing past.
+ */
+function smear(tex: N, vel: N, depth: N, shutter: N, taps: number): N {
+  return T.Fn(() => {
+    const uv = T.uv().toVar();
+    const path = (at: N) => vel.sample(at).xy.mul(T.vec2(0.5, -0.5)).mul(shutter);
+    const raw = path(uv).toVar();
+    const len = raw.length().toVar();
+    // a wheel spinning past the lens must not wipe out the picture
+    const v = raw.mul(T.min(len, 0.045).div(len.max(1e-6))).toVar();
+    const mid = tex.sample(uv).toVar();
+    const sum = mid.rgb.toVar();
+    const w = T.float(1).toVar();
+    T.If(len.greaterThan(0.0006), () => {
+      const z0 = depth.sample(uv).r.toVar();
+      const j = T.interleavedGradientNoise(T.screenCoordinate.xy.add(T.frameId.mod(16).mul(3.777))).toVar();
+      for (let i = 0; i < taps; i++) {
+        const at = uv.add(v.mul(T.float(i).add(j).div(taps).sub(0.5))).clamp(0.001, 0.999).toVar();
+        const o = path(at).toVar();
+        // same movement, or lying behind: belongs into the trail of this pixel
+        const alike = T.float(1).sub(T.smoothstep(0.25, 0.8, o.sub(raw).length().div(len.max(1e-5))));
+        const behind = T.smoothstep(-0.00002, 0.00002, depth.sample(at).r.sub(z0)).mul(0.35);
+        const k = alike.max(behind);
+        sum.addAssign(tex.sample(at).rgb.mul(k));
+        w.addAssign(k);
+      }
+    });
+    return T.vec4(sum.div(w), mid.a);
+  })();
 }
 
 export class View {
@@ -104,7 +137,7 @@ export class View {
       const aa = traa(out, depth, vel, cam) as N;
       out = sharpen(aa.getTextureNode(), 0.75 as never) as N;
     }
-    if (l.blurTaps > 0) out = motionBlur(T.convertToTexture(out), vel.xy.mul(T.vec2(0.5, -0.5)).mul(u.shutter), T.int(l.blurTaps)) as N;
+    if (l.blurTaps > 0) out = smear(T.convertToTexture(out), vel, depth, u.shutter, l.blurTaps);
     const hdr = T.convertToTexture(out);
     const glow = bloom(hdr, 0.16 as never, 0.62 as never, 1.6 as never) as N;
 

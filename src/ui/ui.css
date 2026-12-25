@@ -511,7 +511,7 @@ nav .btn.on::after { right: .7rem; }
 .ask .btn { background: #d5d2c5; justify-content: center; }
 .ask .btn.on { background: var(--ink); color: var(--plate); transform: none; }
 
-.srow { position: relative; display: grid; grid-template-columns: 2.6rem 1.3rem 1rem 1fr 7rem 5.4rem; gap: .9rem; align-items: center; height: 3.75rem; padding: 0 .8rem; background: #f4f2ea; border-bottom: .07rem solid #c9c5b5; font-size: 1.4rem; }
+.srow { position: relative; display: grid; grid-template-columns: 2.6rem 1.3rem 1rem 1fr 7rem 5.4rem; gap: .9rem; align-items: center; height: 3.75rem; padding: 0 .8rem 0 1.1rem; background: #f4f2ea; border-bottom: .07rem solid #c9c5b5; font-size: 1.4rem; }
 .srow b { font: italic 900 1.9rem/1 'GF Display'; }
 .srow span { font-weight: 700; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .srow em { font-style: normal; text-align: right; }
@@ -522,7 +522,7 @@ nav .btn.on::after { right: .7rem; }
 .mv { width: 0; height: 0; border: .5rem solid transparent; }
 .mv.up { border-bottom: .8rem solid #14713a; border-top: 0; }
 .mv.dn { border-top: .8rem solid #c22f08; border-bottom: 0; }
-.slip .srow.me { background: var(--ink); margin-left: 0; padding-left: .8rem; z-index: 1; }
+.slip .srow.me { background: var(--ink); margin-left: 0; z-index: 1; }
 .srow.me .mv.up { border-bottom-color: #58c98a; }
 .srow.me .mv.dn { border-top-color: var(--hi); }
 .cupres .left { width: 27rem; gap: 1.5rem; }
@@ -532,7 +532,7 @@ nav .btn.on::after { right: .7rem; }
 .upnext { font: italic 900 2.2rem/1 'GF Display'; margin-top: 1rem !important; }
 .results.cupres .slip, .cupres .acts { left: 35rem; }
 
-.podium .pleft { position: absolute; left: 4rem; top: 3.2rem; bottom: 11.4rem; width: 43rem; display: flex; flex-direction: column; }
+.podium .pleft { position: absolute; left: 4rem; top: 3.2rem; bottom: 12.4rem; width: 43rem; display: flex; flex-direction: column; }
 .podium h1 { font: italic 900 3.6rem/1 'GF Display'; margin: 1.8rem 0 0; overflow-wrap: anywhere; }
 .podium h1.won { align-self: flex-start; padding: .1em .35em .14em; background: var(--acid); color: var(--ink); rotate: -1deg; }
 .steps3 { margin-top: auto; display: grid; grid-template-columns: 1fr 1.12fr 1fr; align-items: end; gap: .4rem; }

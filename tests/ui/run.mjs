@@ -32,7 +32,7 @@ const walk = (kind) => async () => {
   }
 
   // every entry opens, shows this device's glyphs, fits, and closes back to where it was
-  for (const [id, screen] of [['race', 'setup'], ['trial', 'setup'], ['split', 'split'], ['online', 'online'], ['rider', 'rider'], ['options', 'options'], ['credits', 'credits']]) {
+  for (const [id, screen] of [['race', 'setup'], ['cup', 'cup'], ['trial', 'setup'], ['split', 'split'], ['online', 'online'], ['rider', 'rider'], ['options', 'options'], ['credits', 'credits']]) {
     await d.to(id);
     await d.press('ok');
     await d.expect(screen, `after ${id}`);
@@ -95,7 +95,7 @@ const walk = (kind) => async () => {
   // options: all pages, rebinding, conflicts
   await d.to('options');
   await d.press('ok');
-  for (const p of ['picture', 'sound', 'controls', 'ride']) {
+  for (const p of ['picture', 'sound', 'trial', 'controls', 'ride']) {
     assert(await page.evaluate((p) => !!document.querySelector(`.page.${p}`), p), `${kind}: options page ${p} missing`);
     if (p === 'ride') await d.glyphs();
     if (p === 'controls') {
@@ -107,6 +107,8 @@ const walk = (kind) => async () => {
       await d.press('tabR');
     }
   }
+  const shared = await page.evaluate(() => ({ s: window.dev.game.settings.shareTimes, saves: window.dev.calls.filter((c) => c[0] === 'save').length }));
+  assert(shared.s === false && shared.saves > 0, `${kind}: sharing should be off and saved`);
   await d.press('tabL');
   await d.to('shake');
   await d.press('ok');
@@ -261,6 +263,186 @@ const walk = (kind) => async () => {
   assert(!d.silent.length, `${kind}: presses without a sound: ${d.silent.join(', ')}`);
   assert(!page.errors.length, `${kind}: page errors ${page.errors.join(' | ')}`);
   report.push(`${kind}: ${d.presses} presses, all with a sound`);
+};
+
+// ------------------------------------------------------------------ a whole cup on one device
+const cup = (kind) => async () => {
+  const pad = kind !== 'keyboard';
+  const page = await app.open(`?pics${pad ? `&pads=${kind}` : ''}`);
+  const d = new Driver(page, kind);
+  const ids = () => page.evaluate(() => [...document.querySelectorAll('.screen:last-child [data-i]')].map((e) => e.dataset.i).join());
+  await d.press('ok');
+  await d.to('cup');
+  await d.press('ok');
+  await d.expect('cup');
+  assert((await page.evaluate(() => [...document.querySelectorAll('.leg h3')].map((e) => e.textContent).join())) === 'Blackpine Drop,Redwall Canyon,Highline', `${kind}: three courses in order`);
+  for (const id of ['difficulty', 'bots', 'fighting']) {
+    await d.to(id);
+    await d.press('left');
+  }
+  await d.to('start');
+  await d.press('ok');
+  await sleep(150);
+  await d.expect('', 'cup race');
+  const cfg = (await calls(page, 'startCup')).at(-1);
+  assert(cfg.difficulty === 0 && cfg.bots === 6 && cfg.fighting === false && cfg.players.length === 1, `${kind}: cup config ${JSON.stringify(cfg)}`);
+
+  // pause: restart and leave, no main menu; leaving asks first
+  await page.evaluate((p) => window.dev.pause(p ? 'pad:0' : 'kb1'), pad);
+  await d.frames();
+  assert((await ids()) === 'resume,restart,options,leave', `${kind}: pause in a cup offers ${await ids()}`);
+  await d.to('leave');
+  await d.press('ok');
+  await d.expect('confirm');
+  await d.glyphs();
+  assert((await d.state()).focus === 'stay', `${kind}: the safe answer has the focus`);
+  await d.press('ok');
+  await d.expect('pause', 'stayed');
+  await d.press('back');
+  await d.expect('', 'back in the race');
+
+  // results without "race again", then the table, then the next mountain
+  await page.evaluate(() => window.dev.cupResults(1));
+  await d.frames();
+  await d.expect('results');
+  assert((await ids()) === 'standings,leave', `${kind}: results in a cup offer ${await ids()}`);
+  await d.press('ok');
+  await d.expect('standings');
+  await d.glyphs();
+  assert(/race 2 of 3/.test(await page.evaluate(() => document.querySelector('.upnext').textContent)) && (await page.evaluate(() => document.querySelector('.leg h3').textContent)) === 'Redwall Canyon', `${kind}: next mountain`);
+  await d.press('back');
+  await d.expect('confirm');
+  await d.press('back');
+  await d.expect('standings');
+  // a failed start comes back to the table and says why
+  await page.evaluate(() => (window.dev.failRace = 'The mountain did not load'));
+  await d.press('ok');
+  await sleep(60);
+  await d.expect('standings', 'after a failed start');
+  assert(/did not load/.test(await page.evaluate(() => document.querySelector('.notes').textContent)), `${kind}: failure is told`);
+  await page.evaluate(() => (window.dev.failRace = ''));
+  await d.press('ok');
+  await sleep(150);
+  await d.expect('', 'second race');
+  assert((await calls(page, 'nextCupRace')).length === 2, `${kind}: next race`);
+
+  // the last one: podium, own place, new cup, main menu
+  await page.evaluate(() => window.dev.cupResults(3));
+  await d.frames();
+  assert((await ids()) === 'standings', `${kind}: after the last race`);
+  await d.press('ok');
+  await d.expect('podium');
+  const end = await page.evaluate(() => ({ first: document.querySelector('.s1 .who span').textContent, yours: document.querySelector('.yours').textContent, rows: document.querySelectorAll('.srow.me').length, steps: document.querySelectorAll('.step').length }));
+  assert(end.first === 'Sorrel' && /^1stYour place/.test(end.yours) && end.rows === 1 && end.steps === 3, `${kind}: podium ${JSON.stringify(end)}`);
+  await d.press('ok');
+  await d.expect('cup', 'new cup');
+  assert((await calls(page, 'quitToMenu')).length === 1 && (await page.evaluate(() => window.dev.game.cup)) === null, `${kind}: the old cup is over`);
+  await page.evaluate(() => window.dev.cupResults(2));
+  await d.frames();
+  await d.press('ok', 'back');
+  await d.expect('confirm');
+  await d.press(pad ? 'right' : 'right', 'ok');
+  await d.expect('menu', 'left the cup');
+  assert(!d.silent.length, `${kind}: presses without a sound: ${d.silent.join(', ')}`);
+  assert(!page.errors.length, `${kind}: page errors ${page.errors.join(' | ')}`);
+  report.push(`${kind}: a whole cup, ${d.presses} presses`);
+};
+
+// ------------------------------------------------------------------ public times, ghost, gap on the clock, cup for several
+const timesAndGhost = async () => {
+  const page = await app.open('?go=trial&pads=xbox,ps4');
+  const screen = () => page.evaluate(() => document.querySelector('.gf').dataset.screen);
+  const list = () => page.evaluate(() => ({ title: document.querySelector('.board10 .cap span').textContent, text: document.querySelector('.times').textContent, n: document.querySelectorAll('.t').length, me: document.querySelector('.t.me span')?.textContent, first: document.querySelector('.t em')?.textContent }));
+  await page.evaluate(() => (window.dev.game.tracks[2].locked = false));
+  await sleep(400);
+  let b = await list();
+  assert(b.title === 'Blackpine Drop' && b.n === 10 && b.me === 'Sorrel' && b.first === '2:30.07', `board ${JSON.stringify(b)}`);
+  // a slow answer for the course I have left must not replace the one I am looking at
+  await page.evaluate(() => (window.dev.boardDelay = { redwall: 900, highline: 40 }));
+  await page.keyboard.press('e');
+  await sleep(300);
+  assert(/Fetching/.test((await list()).text), 'quiet loading state');
+  await page.keyboard.press('e');
+  await sleep(1100);
+  b = await list();
+  assert(b.title === 'Highline' && b.first === '2:29.07', `a late answer replaced the board: ${JSON.stringify(b)}`);
+  // flicking through sends one question, not one per course
+  const n0 = (await calls(page, 'board')).length;
+  for (let i = 0; i < 6; i++) await page.keyboard.press('e');
+  await sleep(400);
+  assert((await calls(page, 'board')).length - n0 === 1, `six quick changes asked ${(await calls(page, 'board')).length - n0} times`);
+  for (const [state, want] of [['none', 'No connection'], ['empty', 'Nobody yet. Be the first.']]) {
+    await page.evaluate((s) => (window.dev.board = s), state);
+    await page.keyboard.press('e');
+    await sleep(1200);
+    assert((await list()).text === want, `${state}: "${(await list()).text}"`);
+  }
+  // ghost choice, saved
+  const saves = (await calls(page, 'save')).length;
+  await page.locator('[data-i=ghost] [data-adj="1"]').click();
+  await sleep(150);
+  assert((await page.evaluate(() => window.dev.game.settings.ghost)) === 'best' && (await calls(page, 'save')).length > saves, 'ghost is chosen and saved');
+  // my line is shown even from place twelve
+  await page.evaluate(() => ((window.dev.board = 'long'), window.dev.trialResults()));
+  await sleep(1300);
+  assert((await screen()) === 'results' && (await page.evaluate(() => document.querySelector('.t.me b').textContent)) === '12' && (await list()).n === 10, 'own place below the first ten');
+  assert((await page.evaluate(() => [...document.querySelectorAll('.acts [data-i]')].map((e) => e.dataset.i).join())) === 'again,course,menu', 'trial result actions');
+
+  // the gap to the ghost: right colour, at most five changes a second, gone without a ghost
+  await page.evaluate(() => { const d = window.dev; d.startHud(d.cfg(1, { mode: 'trial', bots: 0, fighting: false })); d.over = { delta: -1.24 }; });
+  await sleep(300);
+  const gap = () => page.evaluate(() => { const e = document.querySelector('.dlt'); return { text: e.textContent, on: getComputedStyle(e).display !== 'none', ahead: e.classList.contains('up'), colour: getComputedStyle(e).color }; });
+  let g = await gap();
+  assert(g.on && g.ahead && g.text === '−1.24', `ahead ${JSON.stringify(g)}`);
+  const good = g.colour;
+  await page.evaluate(() => (window.dev.over = { delta: 0.8 }));
+  await sleep(300);
+  g = await gap();
+  assert(g.on && !g.ahead && g.text === '+0.80' && g.colour !== good, `behind ${JSON.stringify(g)}`);
+  const changes = await page.evaluate(async () => {
+    const d = window.dev;
+    let n = 0;
+    const seen = new MutationObserver((m) => (n += m.length));
+    seen.observe(document.querySelector('.dlt'), { characterData: true, subtree: true });
+    const t = setInterval(() => (d.over = { delta: Math.random() * 3 - 1.5 }), 8);
+    await new Promise((r) => setTimeout(r, 2000));
+    clearInterval(t);
+    seen.disconnect();
+    return n;
+  });
+  assert(changes >= 5 && changes <= 11, `${changes} changes in two seconds`);
+  await page.evaluate(() => (window.dev.over = { delta: null }));
+  await sleep(80);
+  assert(!(await gap()).on, 'no ghost, no gap');
+  await page.evaluate(() => (window.dev.over = null));
+
+  // a cup for four on one screen
+  await page.evaluate(() => { const d = window.dev; d.ui.menu(); d.click('cup'); });
+  await sleep(50);
+  await page.locator('[data-i=players] [data-adj="1"]').click();
+  assert((await screen()) === 'split', 'the players row opens the joining page');
+  const tap = async (i) => { await page.evaluate((i) => window.dev.btn(i, 0, 1), i); await sleep(50); await page.evaluate((i) => window.dev.btn(i, 0, 0), i); await sleep(50); };
+  for (let round = 0; round < 2; round++) {
+    await tap(0);
+    await tap(1);
+    await page.keyboard.press('Space');
+    await page.keyboard.press('Enter');
+    await sleep(50);
+  }
+  await tap(0);
+  assert((await screen()) === 'cup' && (await page.evaluate(() => document.querySelectorAll('.crew span').length)) === 4, 'four riders on the cup page');
+  await page.locator('[data-i=start]').click();
+  await sleep(200);
+  const cfg = (await calls(page, 'startCup')).at(-1);
+  assert(cfg.players.map((p) => p.device).join() === 'pad:0,pad:1,kb1,kb2' && cfg.bots <= 4, `cup for four ${JSON.stringify(cfg.players.map((p) => p.device))}`);
+  await page.evaluate(() => { const d = window.dev; d.cupResults(2, 4); d.click('standings'); });
+  await sleep(100);
+  assert((await page.evaluate(() => document.querySelectorAll('.srow.me').length)) === 4, 'every local player is marked');
+  await sleep(900);
+  const order = await page.evaluate(() => [...document.querySelectorAll('.srow:not(.hd)')].map((e) => Math.round(e.getBoundingClientRect().top)));
+  assert(order.every((y, i) => !i || y > order[i - 1]), 'rows end in their new places');
+  assert(!page.errors.length, `page errors ${page.errors.join(' | ')}`);
+  report.push('public times (late, slow, empty, missing), ghost, gap on the clock, cup for four');
 };
 
 // ------------------------------------------------------------------ four devices
@@ -452,7 +634,7 @@ const fits = (size) => async () => {
     await look('title' + tag, long);
     await k('Enter');
     await look('menu' + tag, long);
-    const open = { race: [], split: ['Enter', 'Space'], online: [], trial: ['e', 'e'], rider: ['e', 'ArrowUp', 'ArrowUp', 'd'], options: ['e', 'e', 'e'], credits: [] };
+    const open = { race: [], split: ['Enter', 'Space'], online: [], trial: ['e', 'e'], rider: ['e', 'ArrowUp', 'ArrowUp', 'd'], options: ['e', 'e', 'e', 'e'], credits: [], cup: [] };
     for (const id in open) {
       await page.evaluate((id) => { const i = document.querySelector(`[data-i=${id}]`); i.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 })); }, id);
       await look(id + tag, long);
@@ -466,7 +648,7 @@ const fits = (size) => async () => {
     }
     // the pad drawing in every shape and layout
     await page.evaluate(() => document.querySelector('[data-i=options]').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 })));
-    await page.evaluate(() => [...document.querySelectorAll('.tab')][2].click());
+    await page.evaluate(() => [...document.querySelectorAll('.tab')][3].click());
     for (let i = 0; i < 6; i++) {
       await look(`controls ${i}` + tag, long);
       await k('ArrowRight');
@@ -528,6 +710,31 @@ const fits = (size) => async () => {
       }
       await page.evaluate(() => (window.dev.over = null));
     }
+    // cup and time trial, alone and with four
+    await page.evaluate((long) => (window.dev.board = long ? 'long' : 'ok'), long);
+    for (const n of [1, 4])
+      for (const round of [1, 2, 3]) {
+        await page.evaluate(([n, round, long]) => {
+          const d = window.dev;
+          const players = d.cfg(n).players.map((p) => (long ? { ...p, look: { ...p.look, name: 'WWWWWWWWWWWW' } } : p));
+          d.cupResults(round, n, { players });
+        }, [n, round, long]);
+        await look(`cup result ${round}, ${n} players` + tag, long);
+        await page.evaluate(() => window.dev.click('standings'));
+        await sleep(800);
+        await look(`cup ${round < 3 ? 'standings' : 'podium'} ${round}, ${n} players` + tag, long);
+        if (round === 1 && n === 1) {
+          await k('Escape');
+          await look('leave the cup?' + tag, long);
+        }
+      }
+    await page.evaluate(() => { const d = window.dev; d.game.settings.shareTimes = false; d.trialResults(); });
+    await sleep(350);
+    await look('trial result' + tag, long);
+    await page.evaluate(() => { const d = window.dev; d.startHud(d.cfg(1, { mode: 'trial', bots: 0, fighting: false })); d.over = { delta: 123.45, score: 128450, time: 754.3 }; d.event(0, { t: 'checkpoint', id: 0, index: 2, time: 662.31 }, true); });
+    await sleep(250);
+    await look('hud time trial' + tag, long);
+    await page.evaluate(() => (window.dev.over = null));
     await page.evaluate(() => window.dev.ui.title());
   }
   assert(!page.errors.length, `page errors ${page.errors.join(' | ')}`);
@@ -562,7 +769,7 @@ const cost = async () => {
   }
 };
 
-const tests = { 'xbox pad only': walk('xbox'), 'ps4 pad only': walk('ps4'), 'keyboard only': walk('keyboard'), 'four devices': four, 'links, mouse, devices': odds, 'courses, bike by mouse': courses, 'fits 1280x720': fits([1280, 720]), 'fits 1512x982': fits([1512, 982]), 'fits 1920x1080': fits([1920, 1080]) };
+const tests = { 'xbox pad only': walk('xbox'), 'ps4 pad only': walk('ps4'), 'keyboard only': walk('keyboard'), 'cup, xbox pad': cup('xbox'), 'cup, ps4 pad': cup('ps4'), 'cup, keyboard': cup('keyboard'), 'times, ghost, cup for four': timesAndGhost, 'four devices': four, 'links, mouse, devices': odds, 'courses, bike by mouse': courses, 'fits 1280x720': fits([1280, 720]), 'fits 1512x982': fits([1512, 982]), 'fits 1920x1080': fits([1920, 1080]) };
 const only = process.argv[2];
 const t0 = Date.now();
 let failed = 0;

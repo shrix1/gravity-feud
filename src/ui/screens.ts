@@ -131,7 +131,7 @@ export function lineup(c: Ctx, many: boolean): LocalPlayer[] | null {
 // ------------------------------------------------------------------ course and race options
 /** Who rides ahead of you in a time trial. */
 export const ghostRow = (c: Ctx): Row =>
-  choice<'mine' | 'best' | 'off'>(c.s, 'ghost', 'Ride against', [['mine', 'My best'], ['best', 'Fastest online'], ['off', 'Nobody']], () => c.game.settings.ghost, (v) => ((c.game.settings.ghost = v), c.save()), { note: 'A ghost of the run, on the course with you' });
+  choice<'mine' | 'best' | 'off'>(c.s, 'ghost', 'Ride against', [['mine', 'My best'], ['best', 'Fastest online'], ['off', 'Nobody']], () => c.game.settings.ghost, (v) => ((c.game.settings.ghost = v), c.save()), { note: 'Shows a ghost on the course' });
 
 export const setup = (c: Ctx): Make => () => {
   const { s, game } = c;

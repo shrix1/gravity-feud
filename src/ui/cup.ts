@@ -147,7 +147,7 @@ export const podium = (c: Ctx, cup: CupState, done: (what: 'cup' | 'menu') => vo
   const line = !t.length ? '' : won ? (mine.length > 1 ? `${t[0].name} wins the cup` : 'You win the cup') : `${t[0].name} wins the cup`;
   const yours = h('div.yours', null, ...mine.map((r) => {
     const at = t.indexOf(r) + 1;
-    return h('div', null, h('i', { style: `background:${r.colour}` }), h('b', null, `${at}${ordinal(at)}`), h('span', null, mine.length > 1 ? r.name : 'Your place'));
+    return h('div', null, h('i', { style: `background:${r.colour}` }), h('b', null, `${at}${ordinal(at)}`), h('span', null, mine.length > 1 ? r.name : `Your place, ${r.points} points`));
   }));
   const items: Item[] = [button('again', 'New cup', () => (game.sound('ok'), done('cup')), 'big'), button('menu', 'Main menu', () => (game.sound('ok'), done('menu')), 'line')];
   return {

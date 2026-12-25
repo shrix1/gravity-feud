@@ -1,21 +1,24 @@
 /** Starts the harness page in a headless Chrome and drives it with one kind of device. */
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { chromium } from 'playwright-core';
-import { createServer } from 'vite';
 
-export const root = new URL('../../', import.meta.url).pathname;
+/** the project's own dev server; only one may run, so the tests use it and never start another */
+const base = process.env.GF_URL ?? 'http://127.0.0.1:5199/';
+/** stands in for vite's client: styles arrive, but a file saved by somebody else does not reload the page under test */
+const CLIENT = `const m = new Map();
+export function updateStyle(id, css) { let e = m.get(id); if (!e) { e = document.createElement('style'); document.head.append(e); m.set(id, e); } e.textContent = css; }
+export function removeStyle(id) { m.get(id)?.remove(); m.delete(id); }
+export const injectQuery = (u) => u;
+export const createHotContext = () => ({ accept() {}, prune() {}, dispose() {}, on() {}, off() {}, send() {}, invalidate() {}, data: {} });
+export class ErrorOverlay {}`;
+
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 export function assert(ok, text) {
   if (!ok) throw new Error(text);
 }
 
 export async function boot() {
-  const cache = mkdtempSync(join(tmpdir(), 'gf-ui-'));
-  const server = await createServer({ root, configFile: false, logLevel: 'error', cacheDir: cache, server: { port: 0, host: '127.0.0.1', hmr: false, watch: null }, optimizeDeps: { noDiscovery: true, include: [] } });
-  await server.listen();
-  const base = server.resolvedUrls.local[0];
+  const up = await fetch(`${base}ui-dev.html`).then((r) => r.ok, () => false);
+  if (!up) throw new Error(`no dev server at ${base}: start it with "npx vite", or set GF_URL`);
   const browser = await chromium.launch({ executablePath: process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true });
   return {
     async open(query = '', size = [1280, 720]) {
@@ -25,6 +28,7 @@ export async function boot() {
       page.errors = [];
       page.on('pageerror', (e) => page.errors.push(e.message));
       page.on('console', (m) => m.type() === 'error' && page.errors.push(m.text()));
+      await page.route('**/@vite/client', (r) => r.fulfill({ contentType: 'text/javascript', body: CLIENT }));
       await page.goto(`${base}ui-dev.html${query}`);
       await page.waitForFunction(() => window.dev);
       await page.evaluate(() => document.fonts.ready);
@@ -32,8 +36,6 @@ export async function boot() {
     },
     async close() {
       await browser.close();
-      await server.close();
-      rmSync(cache, { recursive: true, force: true });
     },
   };
 }
