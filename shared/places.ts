@@ -4,27 +4,30 @@ import { clamp, hash2, lerp } from './math.ts';
 import type { PlaceKind } from './trackdef.ts';
 import type { World } from './world.ts';
 
-/** metres along its front, metres deep, and what is solid: 0 nothing, 1 the walls all round, 2 the four corners */
-export const SIZE: Record<PlaceKind, [number, number, 0 | 1 | 2]> = {
-  logs: [4.6, 5.4, 1],
-  timber: [5, 2.6, 1],
-  shed: [9, 5, 2],
-  cabin: [6.2, 5, 1],
-  lookout: [4.6, 4.6, 2],
-  spar: [1.4, 1.4, 1],
-  mill: [9, 7, 1],
-  headframe: [4.6, 8.4, 2],
-  tank: [3.6, 3.6, 2],
-  windpump: [2.6, 2.6, 2],
-  front: [6, 5.5, 1],
-  camp: [15, 9, 0],
-  hut: [7.6, 6, 1],
-  hay: [9, 3, 1],
-  barrier: [15, 2.4, 1],
-  station: [3, 3, 2],
-  chalet: [8.6, 7.4, 1],
-  chapel: [5.6, 10, 1],
+/** metres along its front, metres deep, what is solid (0 nothing, 1 the walls all round, 2 the four corners), and how much larger than drawn it is built */
+const PLANS: Record<PlaceKind, [number, number, 0 | 1 | 2, number]> = {
+  logs: [4.6, 5.4, 1, 1.15],
+  timber: [5, 2.6, 1, 1.15],
+  shed: [9, 5, 2, 1.25],
+  cabin: [6.2, 5, 1, 1.3],
+  lookout: [4.6, 4.6, 2, 1.45],
+  spar: [1.4, 1.4, 1, 1.3],
+  mill: [9, 7, 1, 1.35],
+  headframe: [4.6, 8.4, 2, 1.3],
+  tank: [3.6, 3.6, 2, 1.35],
+  windpump: [2.6, 2.6, 2, 1.35],
+  front: [6, 5.5, 1, 1.3],
+  camp: [15, 9, 0, 1.2],
+  hut: [7.6, 6, 1, 1.3],
+  hay: [9, 3, 1, 1.1],
+  barrier: [15, 2.4, 1, 1.2],
+  station: [3, 3, 2, 1.3],
+  chalet: [8.6, 7.4, 1, 1.3],
+  chapel: [5.6, 10, 1, 1.35],
 };
+/** a rider at 80 km/h has two seconds for it: everything is a third larger than life */
+export const SCALE = Object.fromEntries(Object.entries(PLANS).map(([k, q]) => [k, q[3]])) as Record<PlaceKind, number>;
+export const SIZE = Object.fromEntries(Object.entries(PLANS).map(([k, q]) => [k, [q[0] * q[3], q[1] * q[3], q[2]]])) as Record<PlaceKind, [number, number, 0 | 1 | 2]>;
 
 export interface Spot {
   k: PlaceKind;
@@ -99,7 +102,7 @@ export function placeAll(w: World, segStart: number[]) {
       for (let q = 0; q < n; q++) {
         const x = lerp(p0[0], p1[0], q / n);
         const z = lerp(p0[1], p1[1], q / n);
-        w.solids.push({ kind: 'cyl', x, y: w.hf.h(x, z), z, r: 0.35, h: 2.4 + spot.hi - spot.lo, mat: 'wood' });
+        w.solids.push({ kind: 'cyl', x, y: w.hf.h(x, z), z, r: 0.35, h: 3 + spot.hi - spot.lo, mat: 'wood' });
       }
     }
   }

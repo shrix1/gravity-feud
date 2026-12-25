@@ -2,7 +2,7 @@
 import * as THREE from 'three/webgpu';
 import { DS } from '../../shared/line.ts';
 import { clamp, mulberry32 } from '../../shared/math.ts';
-import { SIZE, type Spot } from '../../shared/places.ts';
+import { SCALE, SIZE, type Spot } from '../../shared/places.ts';
 import { Surf } from '../../shared/types.ts';
 import type { World } from '../../shared/world.ts';
 import { CLOTH, DARK, FRESH, GLASS, GREY, LOG, type Look, look, PAINT, PLANKS, RINGS, ROPE, RUST, SHEET, STEEL, STONE, STRAW, type V, WALL, Yard } from './places.ts';
@@ -19,6 +19,7 @@ export interface Turning {
   yaw: number;
   about: 'x' | 'z';
   speed: number;
+  scale: number;
 }
 /** A prop from the box of models that belongs to a landmark. */
 export interface Extra {
@@ -79,8 +80,8 @@ function house(y: Yard, o: House) {
     const b = on(o, side, half, 0, 0);
     const c = on(o, side, half, h, 0);
     const e = on(o, side, -half, h, 0);
-    if (o.upright) y.quad(b, c, e, a, o.walls, [0, 0, h, half * 2], [0.75, 0.75]);
-    else y.quad(a, b, c, e, o.walls, [0, 0, half * 2, h], [0.85, 0.6]);
+    if (o.upright) y.quad(b, c, e, a, o.walls, [0, 0, h, half * 2], [0.95, 0.95]);
+    else y.quad(a, b, c, e, o.walls, [0, 0, half * 2, h], [1, 0.85]);
   }
   if (o.logs) {
     const r = 0.15;
@@ -141,7 +142,7 @@ function house(y: Yard, o: House) {
 }
 /** the stone foot of a house, from its floor down into the ground */
 function foot(y: Yard, w: number, d: number, p: Spot, top = 0, l = WALL) {
-  const low = p.lo - p.hi - 0.6;
+  const low = (p.lo - p.hi) / y.k - 0.6;
   const o = { w, d } as House;
   for (let side = 0; side < 4; side++) {
     const half = (side % 2 ? d : w) / 2;
@@ -210,7 +211,7 @@ type Builder = (y: Yard, p: Spot, sign: (text: string) => number, turning: Turni
 const spin = (w: World, y: Yard, at: V, p: Spot, about: 'x' | 'z', speed: number, turning: Turning[]) => {
   const yard = new Yard(w);
   yard.sky = y.sky;
-  turning.push({ yard, at: y.world(at), yaw: p.yaw, about, speed });
+  turning.push({ yard, at: y.world(at), yaw: p.yaw, about, speed, scale: y.k });
   return yard;
 };
 
@@ -260,8 +261,8 @@ const BUILD: Record<Spot['k'], Builder> = {
       y.block([x, 3.29 + up, run], [(w + 0.9) / 18 + 0.04, 0, 0], [0, 0.012, -0.0025], [0, 0.57, 2.72], tinted(TIN, y.rnd() < 0.3 ? 0x7f8a84 : 0x9aa09c), 1, 2);
     }
     // back wall and one end, with boards missing
-    for (let k = 0; k < w / 0.24; k++) if (y.rnd() < 0.93) y.box(-w / 2 + 0.12 + k * 0.24, 1.2 + (y.rnd() - 0.5) * 0.06, -d / 2 - 0.08, 0.21, 2.7 + p.hi - p.lo, 0.03, GREY, 0, 0.7);
-    for (let k = 0; k < d / 0.24; k++) if (y.rnd() < 0.9) y.box(-w / 2 - 0.08, 1.3 + k * 0.022, -d / 2 + 0.12 + k * 0.24, 0.03, 2.8 + k * 0.03 + p.hi - p.lo, 0.21, GREY, 0, 0.7);
+    for (let k = 0; k < w / 0.24; k++) if (y.rnd() < 0.93) y.box(-w / 2 + 0.12 + k * 0.24, 1.2 + (y.rnd() - 0.5) * 0.06, -d / 2 - 0.08, 0.21, 2.7 + (p.hi - p.lo) / y.k, 0.03, GREY, 0, 0.7);
+    for (let k = 0; k < d / 0.24; k++) if (y.rnd() < 0.9) y.box(-w / 2 - 0.08, 1.3 + k * 0.022, -d / 2 + 0.12 + k * 0.24, 0.03, 2.8 + k * 0.03 + (p.hi - p.lo) / y.k, 0.21, GREY, 0, 0.7);
     // what has been sawn lies in the dry
     for (const [x0, rows] of [[-1.9, 9], [1.0, 12]] as const)
       for (let j = 0; j < rows; j++) for (let k = 0; k < 7; k++) y.box(x0 + (y.rnd() - 0.5) * 0.1, 0.16 + j * 0.105, -0.9 + (k - 3) * 0.25, 2.5, 0.055, 0.225, tinted(FRESH, y.rnd() < 0.2 ? 0xb58a55 : 0xd0a469), 0, 0.6);
@@ -288,10 +289,11 @@ const BUILD: Record<Spot['k'], Builder> = {
   },
   lookout(y) {
     const top = 9.4;
-    legs(y, 2, 1.45, top, 0.26, tinted(GREY, 0xb3a68f), 3);
+    legs(y, 2, 1.45, top, 0.28, tinted(GREY, 0xd6c8ac), 3);
+    mastFlag(y, 0, top + 3.6, 0, 0xe8431a);
     y.box(0, top + 0.06, 0, 4.6, 0.12, 4.6, look(PLANKS, 0x877b68));
     for (const [a, b, c, d] of [[-2.2, 2.2, 2.2, 2.2], [2.2, 2.2, 2.2, -2.2], [2.2, -2.2, -2.2, -2.2], [-2.2, -2.2, -2.2, 2.2]]) railing(y, a, b, c, d, top + 0.1);
-    const o: House = { w: 2.9, d: 2.9, h: 2.25, pitch: 0.55, over: 0.55, gable: 0, y: top + 0.12, walls: look(PLANKS, 0xb0432a), roof: look(PLANKS, 0x6b6256) };
+    const o: House = { w: 2.9, d: 2.9, h: 2.25, pitch: 0.55, over: 0.55, gable: 0, y: top + 0.12, walls: look(PLANKS, 0xe0522c), roof: look(PLANKS, 0x7d7366) };
     // glass on all four sides above a low wall, and a roof with four slopes
     for (let side = 0; side < 4; side++) {
       slab(y, o, side, 0, 0.5, -0.05, 2.9, 1, 0.1, o.walls);
@@ -310,7 +312,6 @@ const BUILD: Record<Spot['k'], Builder> = {
       y.beam(a, [0, h + 1.38, 0], 0.12, 0.05, DARK);
     });
     y.quad([-e, h - 0.08, -e], [e, h - 0.08, -e], [e, h - 0.08, e], [-e, h - 0.08, e], look(PLANKS, 0x5c5143), [0, 0, 4, 4], [0.4, 0.4]);
-    y.rod([0, h + 1.2, 0], [0, h + 3.6, 0], 0.03, 0.015, STEEL, 6);
     ladder(y, [0.9, y.ground(0.9, 2.3), 2.3], [0.9, top + 0.1, 1.9]);
   },
   spar(y, p) {
@@ -341,7 +342,7 @@ const BUILD: Record<Spot['k'], Builder> = {
   },
   mill(y, p, sign, turning, w) {
     foot(y, 9, 6.4, p, 1.5);
-    house(y, { w: 8.8, d: 6.2, h: 3.4, pitch: 0.8, over: 0.6, gable: 0.6, y: 1.5, walls: look(PLANKS, 0xb0432a), upright: true, roof: look(PLANKS, 0x7a7266), windows: [[0, -3, 1.5], [0, 3, 1.5], [0, 0.2, 1.5], [1, -1.4, 1.5], [1, 1.4, 1.5]], doors: [[0, -1.4]], trim: 0xf0e8d4, chimney: 2.6 });
+    house(y, { w: 8.8, d: 6.2, h: 3.4, pitch: 0.8, over: 0.6, gable: 0.6, y: 1.5, walls: look(PLANKS, 0xd2502f), upright: true, roof: look(PLANKS, 0x8c8375), windows: [[0, -3, 1.5], [0, 3, 1.5], [0, 0.2, 1.5], [1, -1.4, 1.5], [1, 1.4, 1.5]], doors: [[0, -1.4]], trim: 0xf0e8d4, chimney: 2.6 });
     for (let k = 0; k < 6; k++) y.box(-1.4, 1.4 - k * 0.25, 3.4 + k * 0.3, 1.8, 0.12, 0.34, GREY);
     y.board([0.4, 4.35, 3.18], 4.6, 0.72, sign(p.sign || 'MILLRACE LUMBER'), true, false);
     // the wheel, the wall it hangs on, and the trough that feeds it
@@ -451,7 +452,7 @@ const BUILD: Record<Spot['k'], Builder> = {
     const w = 5.8;
     const d = 4;
     const kind = Math.floor(y.rnd() * 3);
-    const paint = [0x9b7650, 0x7d8a7c, 0xa09080, 0x8e5b3c][Math.floor(y.rnd() * 4)];
+    const paint = [0xc99a62, 0x93a893, 0xcdbb9f, 0xb8683c][Math.floor(y.rnd() * 4)];
     const h = 2.9;
     foot(y, w, d + 1.5, p, 0.2, look(STONE, 0xa9764f, 0.95));
     house(y, { w, d, h, pitch: 0.42, over: 0.1, gable: 0.02, y: 0.2, walls: look(PLANKS, paint), roof: tinted(TIN, 0x8a6d55) });
@@ -511,7 +512,7 @@ const BUILD: Record<Spot['k'], Builder> = {
   },
   hut(y, p) {
     foot(y, 7.4, 5.6, p, 0.9);
-    house(y, { w: 7, d: 5.2, h: 2.5, pitch: 0.42, over: 0.95, gable: 0.8, y: 0.9, walls: look(PLANKS, 0x5e4029), roof: look(PLANKS, 0x7a7267), windows: [[0, -2.5, 1.35], [0, 2.4, 1.35], [1, 0, 1.35], [3, 0, 1.35]], doors: [[0, 0]], shutters: 0xa02c20, trim: 0xe9e3d3, chimney: 1.9, stones: true });
+    house(y, { w: 7, d: 5.2, h: 2.5, pitch: 0.42, over: 0.95, gable: 0.8, y: 0.9, walls: look(PLANKS, 0x7d5535), roof: look(PLANKS, 0x8b8377), windows: [[0, -2.5, 1.35], [0, 2.4, 1.35], [1, 0, 1.35], [3, 0, 1.35]], doors: [[0, 0]], shutters: 0xa02c20, trim: 0xe9e3d3, chimney: 1.9, stones: true });
     // steps, a bench along the wall, flowers under the windows
     for (let k = 0; k < 4; k++) y.box(0, 0.78 - k * 0.24, 2.95 + k * 0.32, 1.7, 0.2, 0.36, look(PAINT, 0x8d877c, 0.95));
     for (const x of [-2.5, 2.4]) {
@@ -554,7 +555,7 @@ const BUILD: Record<Spot['k'], Builder> = {
     const g = Math.min(y.ground(0.5, 0.5), y.ground(-0.5, -0.5));
     const at = (k: number, h: number): V => {
       const a = (k / 3) * Math.PI * 2 + 0.5;
-      const r = 0.36 - (h / top) * 0.12;
+      const r = 0.46 - (h / top) * 0.14;
       return [Math.sin(a) * r, h, Math.cos(a) * r];
     };
     const n = 11;
@@ -563,8 +564,8 @@ const BUILD: Record<Spot['k'], Builder> = {
       const h1 = g + ((top - g) * (j + 1)) / n;
       const c = look(PAINT, j % 4 < 2 ? 0xd13a22 : 0xeeeae0, 0.5, 0.2);
       for (let k = 0; k < 3; k++) {
-        y.rod(at(k, h0), at(k, h1), 0.035, 0.035, c, 6);
-        y.rod(at(k, h0), at((k + 1) % 3, h1), 0.018, 0.018, c, 5);
+        y.rod(at(k, h0), at(k, h1), 0.055, 0.055, c, 6);
+        y.rod(at(k, h0), at((k + 1) % 3, h1), 0.032, 0.032, c, 5);
       }
     }
     y.box(0, g + 0.1, 0, 1.6, 0.5, 1.6, look(PAINT, 0x9a968e, 0.95));
@@ -590,7 +591,7 @@ const BUILD: Record<Spot['k'], Builder> = {
     const plaster = look(PAINT, 0xe9e2d2, 0.95);
     const kind = Math.floor(y.rnd() * 3);
     const sh = [0x2f5a3a, 0x9c2c20, 0x39536b][kind];
-    const wood = [0x6a452a, 0x59402d, 0x7b5434][kind];
+    const wood = [0x8a5a35, 0x74533a, 0x9a6a40][kind];
     const low: House = { w: 7.4, d: 6.4, h: 2.7, pitch: 0, over: 0, gable: 0, y: 0.15, walls: plaster, roof: GREY };
     for (let side = 0; side < 4; side++) {
       const half = (side % 2 ? low.d : low.w) / 2;
@@ -685,6 +686,12 @@ export function bunting(y: Yard, a: V, b: V, sag: number) {
     y.cloth(p, e, [(p[0] + e[0]) / 2 + (y.rnd() - 0.5) * 0.1, (p[1] + e[1]) / 2 - 0.36, (p[2] + e[2]) / 2 + (y.rnd() - 0.5) * 0.16], null, look(CLOTH, c[i % c.length], 0.85));
   }
 }
+/** a flag that stands in the wind on top of something */
+function mastFlag(y: Yard, x: number, top: number, z: number, tint: number) {
+  y.rod([x, top - 1.6, z], [x, top + 1.7, z], 0.035, 0.025, STEEL, 6);
+  const at = (u: number, v: number): V => [x + u, top + 1.65 - v - u * 0.1, z + Math.sin(u * 3.4) * 0.16];
+  for (let k = 0; k < 6; k++) y.cloth(at(k * 0.32, 1.15), at((k + 1) * 0.32, 1.15), at((k + 1) * 0.32, 0), at(k * 0.32, 0), look(CLOTH, k % 6 < 2 ? 0xf1eee6 : tint, 0.8));
+}
 function mast(y: Yard, x: number, z: number, h: number, tint: number) {
   const g = y.ground(x, z);
   y.rod([x, g - 0.3, z], [x, g + h, z], 0.05, 0.035, look(PAINT, 0xe8e4d8, 0.5), 7);
@@ -701,7 +708,7 @@ export function landmarks(w: World, y: Yard, sign: (text: string) => number): Tu
     const k = clamp(Math.round(p.z - w.hf.z0), 0, w.nz1 - 1) * w.nx1 + clamp(Math.round(p.x - w.hf.x0), 0, w.nx1 - 1);
     y.sky = 1 - 0.45 * (w.canopy[k] / 255);
     y.snow = w.def.biome === 'highline' && w.zone[k] === 8 && w.lines[0].surf[Math.round(p.s / DS)] === Surf.SNOW ? 0.9 : 0;
-    y.frame(p.x, p.hi, p.z, p.yaw);
+    y.frame(p.x, p.hi, p.z, p.yaw, SCALE[p.k]);
     BUILD[p.k](y, p, sign, turning, w);
   }
   y.sky = 1;
@@ -726,11 +733,12 @@ export function extras(w: World): Extra[] {
   w.spots.forEach((p, spot) => {
     const c = Math.cos(p.yaw);
     const s = Math.sin(p.yaw);
-    for (const [id, a, b, yaw, lies] of EXTRAS[p.k] ?? []) {
+    const k = SCALE[p.k];
+    for (const [id, a, b, yaw, lies] of (EXTRAS[p.k] ?? []).map((q) => [q[0], q[1] * k, q[2] * k, q[3], q[4]] as const)) {
       const x = p.x + c * a + s * b;
       const z = p.z - s * a + c * b;
       const inside = Math.abs(a) < SIZE[p.k][0] / 2 && Math.abs(b) < SIZE[p.k][1] / 2 && (p.k === 'front' || p.k === 'cabin');
-      out.push({ id, x, y: inside ? p.hi + (p.k === 'front' ? 0.25 : 0.12) : w.hf.h(x, z) - 0.03, z, yaw: p.yaw + yaw, lies, spot });
+      out.push({ id, x, y: inside ? p.hi + (p.k === 'front' ? 0.25 : 0.12) * k : w.hf.h(x, z) - 0.03, z, yaw: p.yaw + yaw, lies, spot });
     }
   });
   return out;

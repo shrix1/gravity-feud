@@ -81,23 +81,22 @@ export class Props {
     // lamps are lit when the sun is low or behind clouds
     const lamps = sky.look.weather ? 0.55 : sky.sunDir.y < 0.35 ? 1 : 0;
     const mat = await yardMaterial(models, this.w.def.biome, banners, painted(texts), { cover: sky.look.weather?.cover ?? 0, lamps });
-    const add = (yard: Yard, name: string) => {
-      const g = yard.geometry();
-      if (!g) return null;
-      const m = new THREE.Mesh(g, mat);
-      m.castShadow = m.receiveShadow = true;
-      m.name = name;
-      this.group.add(m);
-      return m;
-    };
-    add(this.yard, 'places');
-    for (const q of turning) {
-      const m = add(q.yard, 'wheel');
-      if (!m) continue;
-      m.position.set(...q.at);
-      m.rotation.set(0, q.yaw, 0, 'YXZ');
-      this.wheels.push({ o: m, about: q.about, speed: q.speed });
-    }
+    const add = (yard: Yard, name: string, long?: number) =>
+      yard.geometry(long).map((g) => {
+        const m = new THREE.Mesh(g, mat);
+        m.castShadow = m.receiveShadow = true;
+        m.name = name;
+        this.group.add(m);
+        return m;
+      });
+    add(this.yard, 'places', 380);
+    for (const q of turning)
+      for (const m of add(q.yard, 'wheel')) {
+        m.position.set(...q.at);
+        m.rotation.set(0, q.yaw, 0, 'YXZ');
+        m.scale.setScalar(q.scale);
+        this.wheels.push({ o: m, about: q.about, speed: q.speed });
+      }
   }
 
   private along(s: number, d: number) {
@@ -380,8 +379,8 @@ export class Props {
         const turn = (this.rnd() - 0.5) * 0.12;
         const m = [(this.rnd() - 0.5) * 0.08, (a + b) / 2 + up, z] as const;
         const lean = (a - b) / 0.9;
-        y.pillow(m, 0.25, 0.23, 0.51, turn, 0.17, straw, 16, 0.035, lean);
-        for (const q of [-0.2, 0.2]) y.pillow([m[0], m[1] + q * lean, z + q], 0.256, 0.236, 0.007, turn, 0.17, look(PAINT, 0xb5552f, 0.9), 16, 0, lean);
+        y.pillow(m, 0.25, 0.23, 0.51, turn, 0.17, straw, 12, 0.03, lean);
+        for (const q of [-0.2, 0.2]) y.pillow([m[0], m[1] + q * lean, z + q], 0.256, 0.236, 0.007, turn, 0.17, look(PAINT, 0xb5552f, 0.9), 12, 0, lean);
       };
       one(0, 0.2);
       if (this.w.pads[i + 1]?.row === p.row) one(0.53, 0.64);
@@ -735,7 +734,8 @@ export class Props {
       const l = to.xz.length().max(0.01);
       const f = T.vec3(to.x.div(l), 0, to.z.div(l)).toVar();
       const r = T.vec3(f.z, 0, f.x.negate()).toVar();
-      vN.assign(f.add(T.vec3(0, 0.35, 0)).normalize());
+      // round shoulders catch the sky even with the sun behind them
+      vN.assign(f.mul(0.7).add(T.vec3(0, 0.75, 0)).normalize());
       const p = T.positionGeometry;
       const at = (t2: N) => {
         // excited people bounce, more so when somebody comes past

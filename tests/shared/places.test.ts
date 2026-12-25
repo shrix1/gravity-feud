@@ -31,7 +31,7 @@ for (const def of TRACKS)
       for (const p of w.spots) for (const h of w.hazards) for (const q of h.path) for (const [x, z] of outline(p)) if (Math.hypot(q.x - x, q.z - z) < h.r + 1) expect.fail(`${p.k} at ${p.s.toFixed(0)} m stands in the way of ${h.kind} ${h.s.toFixed(0)}`);
     });
     it('builds where a foundation can reach the ground', () => {
-      for (const p of w.spots) if (SIZE[p.k][2]) expect(p.hi - p.lo, `${p.k} at ${p.s.toFixed(0)} m`).toBeLessThan(p.k === 'barrier' ? 5.2 : 3.4);
+      for (const p of w.spots) if (SIZE[p.k][2]) expect(p.hi - p.lo, `${p.k} at ${p.s.toFixed(0)} m`).toBeLessThan(p.k === 'barrier' ? 6 : 4);
     });
     it('is nowhere empty for longer than 200 m', () => {
       const s = [58, w.finishS - 165, ...w.crowds.flatMap((c) => [c.s0, c.s1]), ...w.spots.map((p) => p.s), ...w.checkpoints].sort((a, b) => a - b);

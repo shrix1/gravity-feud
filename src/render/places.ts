@@ -62,6 +62,8 @@ export class Yard {
   private o: V = [0, 0, 0];
   private c = 1;
   private s = 0;
+  /** size of a metre in this frame */
+  k = 1;
   rnd: () => number;
   /** how much light from the sky arrives here, 0..1; how much snow lies on it, 0..1 */
   sky = 1;
@@ -74,8 +76,9 @@ export class Yard {
     this.rnd = mulberry32(w.def.seed + 88);
   }
   /** From now on: y up from `y`, z out of its front, x to the right of whoever looks at that front. */
-  frame(x: number, y: number, z: number, yaw: number) {
+  frame(x: number, y: number, z: number, yaw: number, k = 1) {
     this.o = [x, y, z];
+    this.k = k;
     this.c = Math.cos(yaw);
     this.s = Math.sin(yaw);
   }
@@ -87,12 +90,13 @@ export class Yard {
     return -a;
   }
   world(p: V): V {
-    return [this.o[0] + this.c * p[0] + this.s * p[2], this.o[1] + p[1], this.o[2] - this.s * p[0] + this.c * p[2]];
+    const { k, c, s, o } = this;
+    return [o[0] + (c * p[0] + s * p[2]) * k, o[1] + p[1] * k, o[2] + (c * p[2] - s * p[0]) * k];
   }
   /** height of the ground at a place of the frame, seen from its zero */
   ground(x: number, z: number) {
     const p = this.world([x, 0, z]);
-    return this.w.hf.h(p[0], p[2]) - this.o[1];
+    return (this.w.hf.h(p[0], p[2]) - this.o[1]) / this.k;
   }
   private put(p: V, n: V, u: number, v: number, l: Look, sky: number, id: number) {
     const q = this.world(p);
@@ -262,16 +266,37 @@ export class Yard {
     if (back) this.quad(at(w, -h, -0.02), at(-w, -h, -0.02), at(-w, h, -0.02), at(w, h, -0.02), l, uv);
   }
 
-  geometry(): THREE.BufferGeometry | null {
-    if (!this.idx.length) return null;
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
-    g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nor, 3));
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
-    g.setAttribute('tint', new THREE.Float32BufferAttribute(this.tint, 4));
-    g.setAttribute('info', new THREE.Float32BufferAttribute(this.info, 4));
-    g.setIndex(this.pos.length / 3 > 65535 ? new THREE.Uint32BufferAttribute(this.idx, 1) : new THREE.Uint16BufferAttribute(this.idx, 1));
-    return g;
+  /**
+   * All of it, cut across the mountain into pieces of `long` metres: what lies behind the camera or beyond the shadows is then left out.
+   */
+  geometry(long = 1e9): THREE.BufferGeometry[] {
+    const cuts = new Map<number, { map: Map<number, number>; idx: number[] }>();
+    for (let t = 0; t < this.idx.length; t += 3) {
+      const k = Math.floor(this.pos[this.idx[t] * 3 + 2] / long);
+      let q = cuts.get(k);
+      if (!q) cuts.set(k, (q = { map: new Map(), idx: [] }));
+      for (let i = t; i < t + 3; i++) {
+        const v = this.idx[i];
+        let n = q.map.get(v);
+        if (n === undefined) q.map.set(v, (n = q.map.size));
+        q.idx.push(n);
+      }
+    }
+    return [...cuts.values()].map((q) => {
+      const g = new THREE.BufferGeometry();
+      const part = (from: number[], size: number) => {
+        const a = new Float32Array(q.map.size * size);
+        for (const [v, n] of q.map) for (let i = 0; i < size; i++) a[n * size + i] = from[v * size + i];
+        return new THREE.BufferAttribute(a, size);
+      };
+      g.setAttribute('position', part(this.pos, 3));
+      g.setAttribute('normal', part(this.nor, 3));
+      g.setAttribute('uv', part(this.uv, 2));
+      g.setAttribute('tint', part(this.tint, 4));
+      g.setAttribute('info', part(this.info, 4));
+      g.setIndex(new THREE.BufferAttribute(q.map.size > 65535 ? new Uint32Array(q.idx) : new Uint16Array(q.idx), 1));
+      return g;
+    });
   }
 }
 
