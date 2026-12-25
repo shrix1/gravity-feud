@@ -44,8 +44,18 @@ npm test           # rules, physics, every course, network, sound, menus: about 
 npm run e2e        # real browsers: controllers, split screen, online, all courses, all skies, memory: about seven minutes
 ```
 
-`node tools/profile.mjs blackpine 4` measures frames and shows where the time goes, `node tools/gpu.mjs` what each step of a frame costs
-on the graphics card, `node tools/shot.mjs` takes pictures, `node tools/casual.ts blackpine` sends made-up beginners down the hill.
+Small helpers, all in `tools/`:
+
+| Command | What it tells you |
+|---|---|
+| `node tools/profile.mjs blackpine 4` | pictures per second with four players, and where the script time goes |
+| `node tools/gpu.mjs 'track=whiteout&seed=5' 20` | what each step of a picture costs the graphics card |
+| `node tools/pops.mjs 'track=highline&seed=3&light=storm' 5 60 /tmp/pop` | compares every picture of a ride with its neighbours and shows whatever flickers |
+| `node tools/camcheck.ts 2` | whether the camera ever ends up in a rock, in the ground, or loses its rider |
+| `node tools/casual.ts blackpine` | how made-up beginners and regulars do against the rivals |
+| `node tools/shot.mjs`, `film.mjs`, `gamefilm.mjs` | pictures and films |
+
+`camcheck` and `casual` run by themselves; the others need `npm run dev` (or, for `gamefilm`, a build) beside them.
 
 ## Put it online
 
