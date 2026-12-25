@@ -205,16 +205,19 @@ export class Terrain {
       const n1 = T.mx_noise_float(xz.mul(0.35)).toVar();
       const n2 = T.mx_noise_float(xz.mul(1.9)).toVar();
       const n0 = T.mx_noise_float(xz.mul(0.045)).toVar();
+      const n3 = T.mx_noise_float(xz.mul(6.5)).toVar();
 
       // the meadow, the needles or the sand creep in from both sides, in bays and tongues, as far as nobody rides
       const creep = T.smoothstep(-0.25, 0.55, n0.add(n1.mul(0.6))).mul(2.5).mul(falloff(0.02, 0.14, tr.g));
       const bare = edge.sub(creep).toVar();
-      const trail = T.smoothstep(-0.35, 0.3, bare.add(n2.mul(0.22)).add(n1.mul(0.2))).toVar();
+      // (it frays into tufts and crumbs: an edge without small teeth looks cut out with scissors)
+      const trail = T.smoothstep(-0.35, 0.3, bare.add(n2.mul(0.4)).add(n1.mul(0.2)).add(n3.mul(0.36))).toVar();
       const shoulder = T.smoothstep(-2.6, -0.1, bare.add(n1.mul(0.9))).mul(trail.oneMinus()).toVar();
       const rock = T.smoothstep(0.23, 0.36, slope.add(n1.mul(0.05)).add(n2.mul(0.03))).toVar();
       const canopy = cv.r;
       const grass = cv.g.mul(shoulder.mul(0.75).oneMinus()).toVar();
-      const moss = T.smoothstep(0.35, 0.7, cv.b.add(n1.mul(0.22))).toVar();
+      // moss gives way to litter and earth where the trail begins, and stands in cushions there, not as a lawn
+      const moss = T.smoothstep(0.35, 0.7, cv.b.add(n1.mul(0.22)).add(n3.mul(0.12))).mul(T.mix(T.float(1), T.smoothstep(-0.02, 0.34, n2.add(n3.mul(0.7))), shoulder)).toVar();
       const wet = tr.b;
       // gravel comes in patches, not as an even spread
       const stony = T.smoothstep(0.28, 0.5, tr.a.add(n1.mul(0.26)).add(n0.mul(0.1)));
@@ -225,7 +228,7 @@ export class Terrain {
 
       const w: N[] = [
         trail.mul(stony.mul(0.75).oneMinus()).mul(soil.mul(0.55).oneMinus()).mul(margin.mul(0.4).oneMinus()).add(shoulder.mul(0.35)), // 0 packed dirt
-        off.mul(grass.oneMinus()).mul(moss.mul(0.8).oneMinus()).add(shoulder.mul(0.25)), // 1 needles
+        off.mul(grass.oneMinus()).mul(moss.mul(0.62).oneMinus()).add(shoulder.mul(0.25)), // 1 needles; they lie in the hollows of the moss, too
         off.mul(grass.oneMinus()).mul(moss), // 2 mossy ground
         wet.mul(1.4).add(trail.mul(T.smoothstep(0.35, 0.8, n0.add(canopy.mul(0.55)).add(shape.a.sub(0.5).mul(2.2)))).mul(0.85 * moist)), // 3 mud
         rock.mul(3).mul(trail.mul(0.94).oneMinus()), // 4 mossy rock; what people have built and ride on is earth, however steep
@@ -280,6 +283,8 @@ export class Terrain {
           const q = this.tints[l];
           const grey = c.rgb.dot(T.vec3(0.3, 0.59, 0.11));
           c.assign(T.vec4(T.mix(T.vec3(grey), c.rgb, q.sat).mul(T.vec3(...q.tint)), c.a));
+          // cushions: pale tops, dark gaps
+          if (l === 2) c.mulAssign(T.vec4(T.vec3(n3.mul(0.6).add(n2.mul(0.35)).add(c.a.mul(0.9)).add(0.5).clamp(0.3, 1.7)), 1));
           h.assign(w[l].mul(c.a.mul(0.75).add(0.3)));
         });
         best.assign(best.max(h));
