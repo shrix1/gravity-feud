@@ -316,7 +316,7 @@ export const PLACES = ['forest', 'wind', 'canyon', 'creek', 'crowd', 'rain'] as 
 export type Place = (typeof PLACES)[number];
 
 /** Level of each ambience loop, in the order of PLACES. Speed hides the birds; a big jump hushes everything. */
-export function ambienceLevels(out: Float32Array, biome: 'evergreen' | 'canyon' | 'highline', canopy: number, water: number, crowd: number, altitude: number, speed: number, air: number, storm: 'rain' | 'snow' | 'sand' | null = null) {
+export function ambienceLevels(out: Float32Array, biome: 'evergreen' | 'canyon' | 'highline', canopy: number, water: number, crowd: number, altitude: number, speed: number, air: number, storm: 'rain' | 'snow' | 'sand' | 'night' | null = null) {
   const c = clamp(canopy, 0, 1), a = clamp(altitude, 0, 1);
   const hush = (1 - 0.4 * smooth(speed, 10, 28)) * (1 - 0.55 * air);
   if (biome === 'canyon') {
@@ -332,7 +332,11 @@ export function ambienceLevels(out: Float32Array, biome: 'evergreen' | 'canyon' 
     out[1] = 0.22 + 0.3 * (1 - c) + 0.2 * a;
     out[2] = 0;
   }
-  if (storm) {
+  // the birds are asleep; the wind has dropped with the sun
+  if (storm === 'night') {
+    out[0] *= 0.08;
+    out[1] *= 0.8;
+  } else if (storm) {
     // no bird sings in this
     out[0] *= 0.12;
     out[2] *= 0.35;

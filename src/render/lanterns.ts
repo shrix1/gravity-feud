@@ -6,8 +6,8 @@ import { DARK, LAMP, look, STEEL, type Yard } from './places.ts';
 
 const PALE = 0xffe9c4;
 const RED = 0xff4a14;
-const WARM = 0xffa040;
-const FLAME = look(LAMP, 0xffa040);
+const WARM = 0xffb058;
+const FLAME = look(LAMP, 0xffb058);
 const WHITE = look(LAMP, 0xfff0d8);
 
 export interface Spot {
@@ -41,6 +41,11 @@ export function lanterns(w: World, y: Yard, lamps: Lamps, people: Spot[], height
         // below a bridge nobody would see it
         if (height(L.x[i], L.z[i]) > mid + 0.4) continue;
         const out = sharp && Math.sign(bend) === -sd;
+        const shine = (x: number, y: number, z: number) => {
+          lamps.glow({ x, y, z, size: out ? 0.3 : 0.2, colour: out ? RED : PALE, power: out ? 15 : 9 });
+          lamps.lantern(x, Math.min(y, mid), z, 0.5, out ? 0.9 : 0.55, 3);
+        };
+        let done = false;
         for (const off of [0.45, 0.9]) {
           const p = at(L, i, sd * (L.w[i] / 2 + off));
           const h = hf.h(p.x, p.z);
@@ -49,9 +54,16 @@ export function lanterns(w: World, y: Yard, lamps: Lamps, people: Spot[], height
           const top = out ? 0.62 : 0.4;
           y.frame(p.x, h, p.z, L.yaw[i]);
           y.rod([0, -0.15, 0], [0, top, 0], 0.014, 0.014, DARK, 5);
-          lamps.glow({ x: p.x, y: h + top + 0.03, z: p.z, size: out ? 0.34 : 0.24, colour: out ? RED : PALE, power: out ? 15 : 9 });
-          lamps.lantern(p.x, h, p.z, 0.5, out ? 0.9 : 0.55, 3);
+          shine(p.x, h + top + 0.03, p.z);
+          done = true;
           break;
+        }
+        // between walls they hang on the rock
+        for (let off = 0.3; !done && off < 1.6; off += 0.1) {
+          const p = at(L, i, sd * (L.w[i] / 2 + off));
+          if (hf.h(p.x, p.z) < mid + 0.95) continue;
+          if (clear(p.x, p.z)) shine(p.x, mid + 1, p.z);
+          done = true;
         }
       }
       s += sharp ? 7 : 13;

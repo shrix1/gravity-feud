@@ -132,6 +132,14 @@ describe('listener and music', () => {
     expect(b[2]).toBeGreaterThan(0.5);
     expect(b[3]).toBeGreaterThan(1);
   });
+  it('lets the birds sleep at night', () => {
+    const day = new Float32Array(6), night = new Float32Array(6);
+    ambienceLevels(day, 'evergreen', 1, 0.5, 0.5, 0.5, 0, 0);
+    ambienceLevels(night, 'evergreen', 1, 0.5, 0.5, 0.5, 0, 0, 'night');
+    expect(night[0]).toBeLessThan(day[0] * 0.1);
+    // the creek and the people are as loud as ever, and it does not rain
+    expect([night[3], night[4], night[5]]).toEqual([day[3], day[4], 0]);
+  });
 });
 
 describe('files', () => {

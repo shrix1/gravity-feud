@@ -5,7 +5,8 @@ shortcuts, and rivals who hit back. Made in the spirit of the PS2 downhill games
 
 - **Play:** single race, three cups, time trial with ghosts and a public board, split screen for 2 to 4, online rooms for up to 8.
 - **Courses:** Blackpine and Millrace (forest), Rustback and Bonespur (desert), Highline and Whiteout (high alps). Each one can be
-  raced at midday, in the evening, or in the storm its mountain is known for: rain, sand, snow. Three medals per course.
+  raced at midday, in the evening, at night with a lamp on helmet and bar, or in the storm its mountain is known for: rain, sand,
+  snow. Three medals per course.
 - **Watch:** a short film before the start, and a replay with television cameras after the finish.
 - **Controllers:** Xbox and PlayStation, with rumble; every button can be changed. Two people also fit on one keyboard.
 - **Needs:** a browser with WebGPU: current Chrome or Edge, or Safari 26 and newer. Tested in Chrome and in Safari's engine; Firefox should

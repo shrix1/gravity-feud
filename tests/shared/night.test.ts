@@ -82,24 +82,27 @@ describe('lamps in a picture', () => {
   const w = { hf: { x0: 0, z0: 0, h: () => 0 }, nx1: 64, nz1: 64, lines: [{ n: 2, x: [0, 0], z: [0, 1] }] } as unknown as World;
   const cam = new THREE.PerspectiveCamera();
   const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
-  const set = (at: number[]) => {
+  const set = (at: number[], people = 1) => {
     const l = new Lamps(w);
     l.finish();
-    at.forEach((z, i) => l.ride(i, 1, i === 0, V(0, 1.6, -z), V(0, 1, -z), V(0, 1, -z), V(0, 0, -1), V(0, 0, 1), 30));
+    at.forEach((z, i) => l.ride(i, 1, i < people, V(0, 1.6, -z), V(0, 1, -z), V(0, 1, -z), V(0, 0, -1), V(0, 0, 1), 30));
     l.aim(cam);
     return l as unknown as { uN: { value: number }; uAt: { array: THREE.Vector4[] } };
   };
   const power = (l: ReturnType<typeof set>, z: number) => l.uAt.array.slice(0, l.uN.value).find((q) => Math.abs(q.z + z) < 0.4)?.w ?? 0;
-  it('are at most four, the nearest ones', () => {
+  it('are at most three, the nearest ones, and one for each of four players', () => {
     const l = set([4, 9, 12, 20, 26, 31, 40]);
-    expect(l.uN.value).toBe(4);
+    expect(l.uN.value).toBe(3);
     expect(power(l, 4)).toBeGreaterThan(power(l, 9));
-    expect(power(l, 31)).toBe(0);
+    expect(power(l, 20)).toBe(0);
+    const four = set([4, 9, 12, 20], 4);
+    expect(four.uN.value).toBe(4);
+    for (const z of [4, 9, 12, 20]) expect(power(four, z)).toBeGreaterThan(5);
   });
   it('fade before they fall out of the list', () => {
-    // the fourth and the fifth change places: neither of them may be bright at that moment
-    expect(power(set([4, 9, 12, 20, 20.02]), 20)).toBeLessThan(0.2);
-    expect(power(set([4, 9, 12, 20, 26]), 20)).toBeGreaterThan(1);
+    // the third and the fourth change places: neither of them may be bright at that moment
+    expect(power(set([4, 9, 20, 20.02]), 20)).toBeLessThan(0.2);
+    expect(power(set([4, 9, 20, 26]), 20)).toBeGreaterThan(1);
     expect(power(set([4, 84.9]), 84.9)).toBeLessThan(0.1);
   });
   it('do not count when they are out', () => {

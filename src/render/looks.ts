@@ -181,7 +181,7 @@ const NIGHT: Record<string, Pick<BiomeLook, 'grade' | 'shafts' | 'ranges' | 'dus
   },
   highline: {
     sky: { night: { zenith: 0x0b132c, horizon: 0x2a4162, stars: 1.15 }, azimuth: 34 * DEG, elevation: 20, lift: 0, sunColour: 0xb0caff, sunPower: 1.4, fill: 2, ground: 0x10151d, hazeDensity: 0.00012, hazeTint: 0xffffff, mistHeight: 0, mistDensity: 0.0004, clouds: 0.3, glow: 0.02 },
-    grade: { exposure: 1.05, contrast: 1.4, saturation: 1.1, cool: 0x101b32, warm: 0xfff2e0, vignette: 0.26, grain: 0.028 },
+    grade: { exposure: 0.98, contrast: 1.4, saturation: 1.1, cool: 0x101b32, warm: 0xfff2e0, vignette: 0.26, grain: 0.028 },
     shafts: 0,
     ranges: 0xaac4f0,
     dustLight: 0.05,

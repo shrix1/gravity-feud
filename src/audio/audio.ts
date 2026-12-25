@@ -36,7 +36,7 @@ export interface Surroundings {
   biome: 'evergreen' | 'canyon' | 'highline';
   /** 0..1 wind blowing across the trail right now */
   gust?: number;
-  storm?: 'rain' | 'snow' | 'sand' | null;
+  storm?: 'rain' | 'snow' | 'sand' | 'night' | null;
 }
 
 export interface AudioOptions {

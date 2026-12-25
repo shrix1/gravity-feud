@@ -987,7 +987,7 @@ export class Game implements GameApi {
     }
     return this.earList;
   }
-  private readonly env = { canopy: 0, water: 0, crowd: 0, altitude: 0, gust: 0, biome: 'evergreen' as 'evergreen' | 'canyon' | 'highline', storm: null as 'rain' | 'snow' | 'sand' | null };
+  private readonly env = { canopy: 0, water: 0, crowd: 0, altitude: 0, gust: 0, biome: 'evergreen' as 'evergreen' | 'canyon' | 'highline', storm: null as 'rain' | 'snow' | 'sand' | 'night' | null };
   private sounds(dt: number) {
     const st = this.stage!;
     const ears = this.ears();
@@ -995,7 +995,7 @@ export class Game implements GameApi {
     const w = st.world;
     const s = this.race!.shown[Math.max(0, e.rider)];
     this.env.biome = w.def.biome;
-    this.env.storm = this.stage!.look.weather?.kind ?? null;
+    this.env.storm = this.stage!.look.weather?.kind ?? (this.stage!.look.sky.night ? 'night' : null);
     this.env.canopy = st.canopyAt(e.x, e.z);
     let water = 0;
     for (const c of w.creeks) for (let i = 0; i < c.pts.length; i += 3) water = Math.max(water, 1 - Math.hypot(c.pts[i].x - e.x, c.pts[i].z - e.z) / 45);

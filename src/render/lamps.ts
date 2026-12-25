@@ -14,7 +14,7 @@ const SHOW = 3;
 const LED = new THREE.Color(0xffecd2);
 const TAIL = new THREE.Color(0xff1408);
 /** colour of the lanterns, and of the floodlights at the start and the finish */
-const WARM = rgb(0xffa552);
+const WARM = rgb(0xffbe78);
 const FLOOD = rgb(0xffe9cc);
 
 /** Lamps are added here instead of as spot lights of three.js: a loop over as many as there are, with light that also grazes well. */
@@ -208,7 +208,9 @@ export class Lamps {
             const c = to.dot(b.xyz).div(d);
             sum.addAssign(T.smoothstep(0.8, 0.99, c).add(T.smoothstep(0.2, 0.9, c).mul(0.16)).mul(T.exp(d.mul(-0.055))));
           }
-          s.addAssign(sum.mul(a.w).mul(t1.sub(t0)).div(h.mul(K)).mul(falloff(7, 11, h)));
+          // whoever looks out from right beside the lamp would see nothing but this glare
+          const own = T.smoothstep(0.4, 3.4, q.length()).mul(0.84).add(0.16);
+          s.addAssign(sum.mul(a.w).mul(t1.sub(t0)).div(h.mul(K)).mul(falloff(7, 11, h)).mul(own));
         });
       }, 2);
       return T.vec3(LED.r, LED.g, LED.b).mul(s);
@@ -359,7 +361,7 @@ export class Lamps {
       const { q, d } = list[i];
       // whoever falls out of the list has faded away before
       const next = i === most - 1 && list.length > most ? Math.min(1, (list[most].d - d) / 4) : 1;
-      const k = q.on * (q.human ? 1 : 0.6) * Math.min(1, (85 - Math.min(85, d)) / 25) * next;
+      const k = q.on * (q.human ? 1.15 : 0.5) * Math.min(1, (85 - Math.min(85, d)) / 25) * next;
       this.uAt.array[i].set(q.at.x, q.at.y, q.at.z, POWER * k);
       this.uTo.array[i].set(q.to.x, q.to.y, q.to.z, q.throw);
     }

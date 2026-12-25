@@ -9,7 +9,7 @@ try {
   const p = await open(ctx, srv.url);
   await p.waitForFunction('window.__game?.phase === "menu"', null, { timeout: 40000 });
   await p.keyboard.press('Enter');
-  for (const [track, light] of [['blackpine', 'storm'], ['rustback', 'evening'], ['highline', 'storm'], ['blackpine', 'evening'], ['rustback', 'storm'], ['highline', 'evening']]) {
+  for (const [track, light] of [['blackpine', 'storm'], ['rustback', 'evening'], ['highline', 'storm'], ['blackpine', 'evening'], ['rustback', 'storm'], ['highline', 'evening'], ['blackpine', 'night'], ['rustback', 'night'], ['highline', 'night']]) {
     const t0 = Date.now();
     await p.evaluate(([t, l]) => window.__game.startRace({ mode: 'race', track: t, players: [{ device: 'kb1', look: window.__game.profile.look }], bots: 7, difficulty: 1, fighting: true, light: l }), [track, light]);
     const load = (Date.now() - t0) / 1000;
@@ -18,10 +18,11 @@ try {
     const r = await p.evaluate(() => {
       const g = window.__game;
       const w = g.stage.look.weather;
-      return { fps: Math.round(g.fps), kind: w?.kind ?? null, falling: !!g.stage.storm?.mesh.parent, speed: g.race.shown[g.race.humans()[0]].speed, track: g.stage.world.def.id };
+      const lamps = g.stage.sky.lamps;
+      return { fps: Math.round(g.fps), lamps: lamps ? lamps.riders.filter((q) => q.on > 0).length : 0, kind: w?.kind ?? null, falling: !!g.stage.storm?.mesh.parent, speed: g.race.shown[g.race.humans()[0]].speed, track: g.stage.world.def.id };
     });
     const want = light === 'storm' ? { blackpine: 'rain', rustback: 'sand', highline: 'snow' }[track] : null;
-    checks.push([`${track}, ${light}`, r.track === track && r.kind === want && r.falling === (light === 'storm') && r.speed > 3, `${r.kind ?? 'clear'}, ${r.fps} fps, loaded in ${load.toFixed(1)} s`]);
+    checks.push([`${track}, ${light}`, r.track === track && r.kind === want && r.falling === (light === 'storm') && r.lamps === (light === 'night' ? 8 : 0) && r.speed > 3, `${r.kind ?? (r.lamps ? `${r.lamps} lamps` : 'clear')}, ${r.fps} fps, loaded in ${load.toFixed(1)} s`]);
   }
   // back to the menu: it must not go on raining there on a dry day
   await p.evaluate(() => window.__game.quitToMenu());

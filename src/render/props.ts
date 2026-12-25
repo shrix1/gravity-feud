@@ -904,7 +904,7 @@ export class Props {
     g.computeVertexNormals();
     const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.5, side: THREE.DoubleSide });
     m.colorNode = T.mix(rgb(0xf1eee6), rgb(0xe03a14), T.step(0.5, T.uv().x.mul(2.2).add(T.uv().y.mul(0.22)).fract()));
-    this.shiny(m, 1.3);
+    this.shiny(m, 0.9);
     const wave = (t: N) => T.vec3(0, T.sin(t.mul(9).add(T.positionGeometry.x.mul(3)).add(T.positionGeometry.z.mul(2.3))).mul(0.014), T.sin(t.mul(7).add(T.positionGeometry.x.mul(2.1))).mul(0.012));
     m.positionNode = T.Fn((b: N) => {
       if (b.needsPreviousData?.()) T.positionPrevious.assign(T.positionGeometry.add(wave(this.uTime.sub(T.deltaTime))));
@@ -926,7 +926,7 @@ export class Props {
   private tokens() {
     const mat = enamel();
     if (this.lamps) mat.emissiveNode = (mat.emissiveNode as N).mul(1.7);
-    this.shiny(mat, 0.4);
+    this.shiny(mat, 0.12);
     const kinds = [...new Set(this.w.pickups.map((p) => p.kind))];
     for (const kind of kinds) {
       const mine = this.w.pickups.filter((p) => p.kind === kind);
