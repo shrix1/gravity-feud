@@ -275,6 +275,8 @@ export interface RaceConfig {
   bots: number;
   difficulty: Difficulty;
   fighting: boolean;
+  /** an hour before sunset instead of midday; only changes the light */
+  evening?: boolean;
   /** Set when the race is run inside an online room. */
   online?: { room: string; slot: number; host: boolean };
 }

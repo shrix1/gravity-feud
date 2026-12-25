@@ -56,6 +56,8 @@ export interface Profile {
   bots: number;
   fighting: boolean;
   track: string;
+  /** evening light instead of midday */
+  evening: boolean;
   wins: number;
   races: number;
 }

@@ -131,7 +131,7 @@ export class Game implements GameApi {
       if (document.hidden && this.phase === 'race' && !this.cfg?.online) this.setPaused(true, this.input.lastDevice);
     });
     this.input.onChange(() => this.padCheck());
-    await this.useStage(this.profile.track, (p, l) => this.ui.loading(p, l));
+    await this.useStage(this.profile.track, this.profile.evening, (p, l) => this.ui.loading(p, l));
     await this.demo();
     this.ui.loading(1, 'Ready');
     this.phase = 'menu';
@@ -205,7 +205,9 @@ export class Game implements GameApi {
     });
   }
 
-  private async useStage(id: string, progress: (p: number, l: string) => void) {
+  /** a mountain at a time of day */
+  private async useStage(track: string, evening: boolean, progress: (p: number, l: string) => void) {
+    const id = `${track}${evening ? '+evening' : ''}`;
     if (this.stageId === id && this.stage) return;
     this.dropRace();
     this.dropModel();
@@ -217,7 +219,7 @@ export class Game implements GameApi {
     this.stage = null;
     this.stageId = '';
     old?.dispose();
-    this.stage = await Stage.load(this.gfx, this.load, this.models, this.base, id, this.level, (p, l) => progress(p * 0.9, l));
+    this.stage = await Stage.load(this.gfx, this.load, this.models, this.base, track, this.level, (p, l) => progress(p * 0.9, l), evening);
     this.stageId = id;
     this.dresser.uDirt.value.set(this.stage.look.dirt);
   }
@@ -243,12 +245,12 @@ export class Game implements GameApi {
 
   /** computer riders racing behind the menus */
   private async demo() {
-    if (!this.stage) await this.useStage(TRACKS[0].id, () => {});
+    if (!this.stage) await this.useStage(TRACKS[0].id, false, () => {});
     this.dropRace();
     const n = 6;
     const looks = ROSTER.slice(0, n);
     const sets = await Race3D.sets(this.models, this.dresser, looks);
-    const cfg: RaceConfig = { mode: 'race', track: this.stageId, players: [], bots: n, difficulty: 2, fighting: true };
+    const cfg: RaceConfig = { mode: 'race', track: this.stage!.world.def.id, players: [], bots: n, difficulty: 2, fighting: true };
     this.race = new Race3D(this.stage!, cfg, looks, looks.map(() => 'bot' as const), Math.floor(Math.random() * 1e6), sets);
     this.race.sim.startCountdown(0.5);
     // let them get going before anyone looks
@@ -278,7 +280,7 @@ export class Game implements GameApi {
     this.cupRivals = [...ROSTER].sort(() => Math.random() - 0.5).slice(0, bots);
     this.cupCfg = { ...cfg, mode: 'race', online: undefined };
     this.cup = { round: 1, rounds: tracks.length, tracks, table: [], over: false };
-    return this.startRace({ ...this.cupCfg, track: tracks[0] });
+    return this.startRace({ ...this.cupCfg, track: tracks[0], evening: false });
   }
   nextCupRace(): Promise<void> {
     const c = this.cup;
@@ -286,7 +288,8 @@ export class Game implements GameApi {
     const gained = c.table.map((r) => r.gained);
     c.round++;
     for (const r of c.table) r.gained = 0;
-    return this.startRace({ ...this.cupCfg, track: c.tracks[c.round - 1] }).catch((e) => {
+    // the final is ridden in the last light of the day
+    return this.startRace({ ...this.cupCfg, track: c.tracks[c.round - 1], evening: c.round === c.rounds }).catch((e) => {
       // could not be loaded: stand where we stood, so that trying again rides the same mountain
       c.round--;
       c.table.forEach((r, i) => (r.gained = gained[i]));
@@ -376,7 +379,7 @@ export class Game implements GameApi {
     this.overT = 0;
     this.audio.music('off');
     this.ui.loading(0.03, 'Riding up');
-    await this.useStage(cfg.track, (p, l) => this.ui.loading(p, l));
+    await this.useStage(cfg.track, !!cfg.evening, (p, l) => this.ui.loading(p, l));
     this.dropRace();
     let kinds: ('human' | 'bot' | 'remote')[];
     let looks: RiderLook[];
@@ -563,6 +566,8 @@ export class Game implements GameApi {
         bots: start.slots.filter((s) => !s.human).length,
         difficulty: start.difficulty,
         fighting: start.fighting,
+        // everybody in the room sees the same light without a word being said
+        evening: start.seed % 3 === 0,
         online: { room: net.room?.code ?? '', slot: start.slot, host: !!net.room?.amHost },
       };
       this.ui.loading(0.02, 'Everybody up the hill');

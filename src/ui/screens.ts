@@ -190,7 +190,7 @@ export const setup = (c: Ctx): Make => () => {
     }
     const players = lineup(c, c.mode === 'split');
     if (!players) return;
-    const cfg: RaceConfig = { mode: trial ? 'trial' : 'race', track: p.track, players, bots: trial ? 0 : p.bots, difficulty: p.difficulty, fighting: trial ? false : p.fighting };
+    const cfg: RaceConfig = { mode: trial ? 'trial' : 'race', track: p.track, players, bots: trial ? 0 : p.bots, difficulty: p.difficulty, fighting: trial ? false : p.fighting, evening: p.evening };
     game.sound('start');
     c.start(cfg);
   };
@@ -201,6 +201,7 @@ export const setup = (c: Ctx): Make => () => {
   const dn = diff.el.querySelector('small')!;
   // a single course is no choice: the card already names it
   const rows: Item[] = many ? [trackRow] : [];
+  rows.push(choice<boolean>(s, 'evening', 'Light', [[false, 'Midday'], [true, 'Evening']], () => p.evening, saved((v) => (p.evening = v))));
   if (trial) rows.push(ghostRow(c));
   else
     rows.push(

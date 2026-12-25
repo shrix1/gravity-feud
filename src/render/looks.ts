@@ -19,6 +19,8 @@ export interface BiomeLook {
   dirt: number;
   /** moss on stones, 0..1 */
   moss: number;
+  /** light on the photographed mountains around the course */
+  ranges?: number;
 }
 export const LOOKS: Record<string, BiomeLook> = {
   evergreen: {
@@ -77,3 +79,30 @@ export const LOOKS: Record<string, BiomeLook> = {
     moss: 0.18,
   },
 };
+
+/** The same mountains an hour before sunset: low golden light, long shadows, haze in the valleys. */
+const EVENING: Record<string, Pick<BiomeLook, 'grade' | 'shafts' | 'ranges'> & { sky: Partial<BiomeLook['sky']> }> = {
+  evergreen: {
+    sky: { image: 'assets/sky/eve_clouds.webp', sunU: 0.63831, sunV: 0.45972, azimuth: 38 * DEG, elevation: 15, lift: 7.7, skySat: 1.35, sunColour: 0xffc48c, sunPower: 9, ground: 0x2e2a22, hazeDensity: 0.0001, hazeTint: 0xd9d2cc, mistHeight: 10, mistDensity: 0.00042, clouds: 0.4, glow: 0.12 },
+    grade: { exposure: 0.92, contrast: 1.27, saturation: 1.06, cool: 0x080d1c, warm: 0xfff0dc, vignette: 0.32, grain: 0.03 },
+    shafts: 0.0034,
+    ranges: 0xe6c4ac,
+  },
+  canyon: {
+    sky: { image: 'assets/sky/eve_desert.webp', sunU: 0.59998, sunV: 0.46606, azimuth: -40 * DEG, elevation: 14, lift: 7.9, skySat: 1.4, skyTint: 0xffffff, sunColour: 0xffb478, sunPower: 9.5, ground: 0x54342a, hazeDensity: 0.00009, hazeTint: 0xd8c8c4, mistHeight: -30, mistDensity: 0.00028, clouds: 0.25, glow: 0.1 },
+    grade: { exposure: 0.72, contrast: 1.27, saturation: 0.98, cool: 0x0c0c1e, warm: 0xffeeda, vignette: 0.32, grain: 0.03 },
+    shafts: 0.0022,
+    ranges: 0xecbca0,
+  },
+  highline: {
+    sky: { image: 'assets/sky/eve_clouds.webp', sunU: 0.63831, sunV: 0.45972, azimuth: 48 * DEG, elevation: 14, lift: 6.7, skySat: 1.35, skyTint: 0xffffff, sunColour: 0xffc090, sunPower: 8.5, ground: 0x4a463e, hazeDensity: 0.00009, hazeTint: 0xd4d4dc, mistHeight: 0, mistDensity: 0.0003, clouds: 0.35, glow: 0.11 },
+    grade: { exposure: 0.74, contrast: 1.26, saturation: 1.04, cool: 0x0a1022, warm: 0xfff0de, vignette: 0.32, grain: 0.03 },
+    shafts: 0.002,
+    ranges: 0xf2c8b0,
+  },
+};
+export function lookOf(biome: string, evening: boolean): BiomeLook {
+  const day = LOOKS[biome];
+  const e = EVENING[biome];
+  return evening && e ? { ...day, ...e, sky: { ...day.sky, ...e.sky } } : day;
+}

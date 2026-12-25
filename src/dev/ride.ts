@@ -19,7 +19,7 @@ const level = LEVELS[(q.get('q') as Quality) ?? 'high'];
 const gfx = await createGfx(document.createElement('canvas'), q.has('webgl'));
 const load = new Loaders(gfx, '/');
 const models = new Models(load, '/');
-const stage = await Stage.load(gfx, load, models, '/', q.get('track') ?? 'blackpine', level, (p, l) => lap(`${Math.round(p * 100)}% ${l}`));
+const stage = await Stage.load(gfx, load, models, '/', q.get('track') ?? 'blackpine', level, (p, l) => lap(`${Math.round(p * 100)}% ${l}`), q.has('evening'));
 const bots = Number(q.get('bots') ?? 7);
 const looks: RiderLook[] = Array.from({ length: bots + 1 }, (_, i) => ROSTER[(i + Number(q.get('look') ?? 1)) % ROSTER.length]);
 const sets = await Race3D.sets(models, new Dresser(models, '/'), looks);

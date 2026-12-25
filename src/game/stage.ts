@@ -6,7 +6,7 @@ import type { World } from '../../shared/world.ts';
 import { Foliage } from '../render/foliage.ts';
 import type { Gfx, Level } from '../render/gfx.ts';
 import type { Loaders } from '../render/loaders.ts';
-import { type BiomeLook, LOOKS } from '../render/looks.ts';
+import { type BiomeLook, lookOf } from '../render/looks.ts';
 import type { Models } from '../render/models.ts';
 import { HazardView } from '../render/hazardview.ts';
 import { Particles } from '../render/particles.ts';
@@ -30,11 +30,11 @@ export class Stage {
   hazards!: HazardView;
   tracks!: Tracks;
 
-  static async load(gfx: Gfx, load: Loaders, models: Models, base: string, id: string, level: Level, progress: (p: number, what: string) => void): Promise<Stage> {
+  static async load(gfx: Gfx, load: Loaders, models: Models, base: string, id: string, level: Level, progress: (p: number, what: string) => void, evening = false): Promise<Stage> {
     progress(0.02, 'Shaping the mountain');
     const { world, maps } = await loadWorld(id);
     progress(0.35, 'Packing the dirt');
-    const look = LOOKS[world.def.biome];
+    const look = lookOf(world.def.biome, evening);
     const [layers, sky] = await Promise.all([load.ground(base, world.def.biome), Sky.load({ ...look.sky, image: base + look.sky.image })]);
     progress(0.6, 'Planting trees');
     const st = new Stage(gfx, world, maps, look, sky, new Terrain(world, maps, layers, look.ground, look.snow, look.far), level);
@@ -43,7 +43,7 @@ export class Stage {
     st.foliage.finish();
     st.foliage.setLevel(level);
     progress(0.8, 'Hanging the banners');
-    st.props = await Props.build(world, st.ground, models, sky, base);
+    st.props = await Props.build(world, st.ground, models, sky, base, look.ranges ?? 0xffffff);
     st.particles = new Particles(st.ground, sky, world.def.biome, (x, z) => st.canopyAt(x, z));
     st.hazards = await HazardView.build(world, models);
     st.tracks = new Tracks(st.ground, !!look.snow);

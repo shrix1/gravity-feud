@@ -17,6 +17,8 @@ export interface SkyLook {
   azimuth: number;
   /** degrees above the horizon, if it should differ a little from the picture */
   elevation?: number;
+  /** degrees by which the picture is raised: a low sun has to clear the mountains */
+  lift?: number;
   /** how much colour the sky keeps, and a filter in front of it */
   skySat?: number;
   skyTint?: number;
@@ -28,6 +30,8 @@ export interface SkyLook {
   hazeTint: number;
   mistHeight: number;
   mistDensity: number;
+  /** how much the haze lights up towards the sun */
+  glow?: number;
   /** shadows of clouds drifting over the land: how dark, 0..1 */
   clouds: number;
 }
@@ -60,7 +64,7 @@ export class Sky {
     this.map = map;
     this.look = look;
     this.uMist.value = look.mistHeight;
-    const el = look.elevation !== undefined ? (look.elevation * Math.PI) / 180 : (0.5 - look.sunV) * Math.PI;
+    const el = look.elevation !== undefined ? (look.elevation * Math.PI) / 180 : (0.5 - look.sunV) * Math.PI + ((look.lift ?? 0) * Math.PI) / 180;
     this.sunDir.set(Math.sin(look.azimuth) * Math.cos(el), Math.sin(el), Math.cos(look.azimuth) * Math.cos(el)).normalize();
 
     this.sun = new SunLight(look.sunColour, look.sunPower);
@@ -102,7 +106,7 @@ export class Sky {
       const back = this.shown(this.colour(flat, 5.5)).toVar();
       const toSun = dn.dot(v3(this.sunDir)).max(0).toVar();
       const tint = rgb(look.hazeTint);
-      const col = back.min(T.vec3(3)).mul(tint).add(rgb(look.sunColour).mul(toSun.pow(6).mul(0.32)));
+      const col = back.min(T.vec3(3)).mul(tint).add(rgb(look.sunColour).mul(toSun.pow(6).mul(look.glow ?? 0.32)));
       const thin = d.mul(look.hazeDensity);
       // mist sits below mistHeight; integrate its falling density along the ray
       const k = 0.022;
@@ -121,7 +125,7 @@ export class Sky {
     const L = this.look;
     const az = T.atan(dir.x, dir.z);
     const u = T.float(L.sunU).sub(az.sub(L.azimuth).div(Math.PI * 2));
-    const v = T.float(0.5).sub(T.asin(dir.y.clamp(-1, 1)).div(Math.PI)).clamp(0.001, 0.499);
+    const v = T.float(0.5 + (L.lift ?? 0) / 180).sub(T.asin(dir.y.clamp(-1, 1)).div(Math.PI)).clamp(0.001, 0.499);
     const t = T.texture(this.map, T.vec2(u, v)).level(level).rgb;
     const m = T.max(t.r, T.max(t.g, t.b));
     // undo c / (3 + max c), see tools/assets/sky.mjs

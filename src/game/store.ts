@@ -22,7 +22,7 @@ const fresh = (): Saved => ({
     ghost: 'mine',
     shareTimes: true,
   },
-  profile: { look: { ...DEFAULT_LOOKS[0] }, others: DEFAULT_LOOKS.slice(1).map((l) => ({ ...l })), difficulty: 1, bots: 7, fighting: true, track: 'blackpine', wins: 0, races: 0 },
+  profile: { look: { ...DEFAULT_LOOKS[0] }, others: DEFAULT_LOOKS.slice(1).map((l) => ({ ...l })), difficulty: 1, bots: 7, fighting: true, track: 'blackpine', evening: false, wins: 0, races: 0 },
   best: {},
   learned: {},
   id: Array.from({ length: 20 }, () => 'abcdefghjkmnpqrstuvwxyz23456789'[Math.floor(Math.random() * 31)]).join(''),

@@ -27,7 +27,7 @@ export class Props {
   private readonly g: Ground;
   private readonly rnd: () => number;
 
-  static async build(w: World, g: Ground, models: Models, sky: Sky, base: string): Promise<Props> {
+  static async build(w: World, g: Ground, models: Models, sky: Sky, base: string, light: number): Promise<Props> {
     const p = new Props(w, g);
     const [banners, crowd, r1, r2] = await Promise.all([
       models.texture('assets/scene/banners.webp', true),
@@ -37,7 +37,7 @@ export class Props {
     ]);
     void base;
     for (const t of [r1, r2]) t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
-    p.ranges([r1, r2], sky);
+    p.ranges([r1, r2], sky, light);
     p.decks();
     p.arches(banners);
     p.fences(banners);
@@ -63,7 +63,7 @@ export class Props {
   }
 
   // ------------------------------------------------------------ far mountains, photographs on a ring
-  private ranges(tex: THREE.Texture[], sky: Sky) {
+  private ranges(tex: THREE.Texture[], sky: Sky, light: number) {
     const { hf } = this.w;
     const c = new THREE.Vector3((hf.x0 + hf.x1) / 2, 0, (hf.z0 + hf.z1) / 2);
     const R = 7800;
@@ -88,7 +88,7 @@ export class Props {
       const haze = sky.fogNode.rgb;
       const depth = T.mix(T.float(0.92), T.float(0.34), T.smoothstep(0.05, 0.75, uv.y));
       const seam = T.smoothstep(0, 0.02, uv.x).mul(falloff(0.98, 1, uv.x)).mul(falloff(-0.004, 0.004, uv.y.sub(top)));
-      m.colorNode = T.vec4(T.mix(q.rgb.mul(1.25), haze, depth), q.a.mul(seam));
+      m.colorNode = T.vec4(T.mix(q.rgb.mul(1.25).mul(rgb(light)), haze, depth), q.a.mul(seam));
       m.alphaTest = 0.5;
       m.maskNode = q.a.mul(seam).greaterThan(T.interleavedGradientNoise(T.screenCoordinate.xy.add(T.frameId.mod(32).mul(5.588))).mul(0.9).add(0.05));
       const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), m);
