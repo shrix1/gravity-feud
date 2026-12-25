@@ -855,6 +855,9 @@ function runOff(w: World): Uint8Array {
   return m;
 }
 
+/** share of tufts and stones that also stand on the loose margins of a wide trail */
+const MARGIN = { grass: 0.09, rockS: 0.2 };
+
 function scatterAll(w: World) {
   const { nx1, nz1, hf } = w;
   const x0 = hf.x0;
@@ -885,9 +888,10 @@ function scatterAll(w: World) {
         const k = Math.round(z - z0) * nx1 + Math.round(x - x0);
         const df = far[k];
         if (df > range) continue;
-        // nothing but loose bits grows on the trail itself
-        if (w.edge[k] > 134 && kind !== 'debris' && kind !== 'pebble') continue;
-        const d = dens[w.zone[k]]?.[kind] ?? 0;
+        // nothing but loose bits lies on the trail itself, and a few tufts and small stones where it is wide and nobody rides
+        const inside = w.edge[k] > 134;
+        if (inside && kind !== 'debris' && !((kind === 'grass' || kind === 'rockS') && w.centre[k] < 6)) continue;
+        const d = (dens[w.zone[k]]?.[kind] ?? 0) * (inside && kind !== 'debris' ? MARGIN[kind as 'grass' | 'rockS'] : 1);
         if (d <= 0) continue;
         if (free[k] && (big || kind === 'rockL' || kind === 'rockM' || kind === 'stump' || kind === 'log')) continue;
         let p = d / max;
@@ -909,7 +913,7 @@ function scatterAll(w: World) {
         if (w.wet[k] > 120 && kind !== 'rockS' && kind !== 'rockM' && kind !== 'fern') continue;
         const r3 = hash2(i, j, seed + ki * 17 + 4);
         const r4 = hash2(i, j, seed + ki * 17 + 5);
-        const scale = big ? 0.72 + 0.56 * r3 : kind === 'rockL' || kind === 'rockM' || kind === 'rockS' ? 0.6 + 0.9 * r3 * r3 : 0.7 + 0.6 * r3;
+        const scale = inside ? 0.32 + 0.55 * r3 * r3 : big ? 0.72 + 0.56 * r3 : kind === 'rockL' || kind === 'rockM' || kind === 'rockS' ? 0.6 + 0.9 * r3 * r3 : 0.7 + 0.6 * r3;
         const lean = kind === 'grass' || kind === 'fern' || kind === 'flower' || kind.startsWith('rock') || kind === 'log' || kind === 'debris' ? 0.85 : big ? 0.04 : 0.25;
         out.push(x, hf.h(x, z), z, r4 * Math.PI * 2, scale, -gx * lean, -gz * lean, hash2(i, j, seed + ki * 17 + 6));
       }

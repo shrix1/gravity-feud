@@ -186,6 +186,9 @@ export class Terrain {
     const gNormal = T.property('vec3', 'gNormal');
     const gShine = T.property('float', 'gShine');
 
+    // in the desert hollows are not damp, only a little darker
+    const moist = this.w.def.biome === 'canyon' ? 0.3 : 1;
+
     const shade = T.Fn(() => {
       const p = T.positionWorld.toVar();
       const xz = p.xz.toVar();
@@ -213,15 +216,17 @@ export class Terrain {
       const stony = T.smoothstep(0.28, 0.5, tr.a.add(n1.mul(0.26)).add(n0.mul(0.1)));
       const soil = T.smoothstep(0.25, 0.75, canopy.add(n0.mul(0.3)));
       const off = trail.oneMinus().toVar();
+      // Eight people need room, but they all ride one line: what lies beside it on the trail is loose and coarse
+      const margin = trail.mul(T.smoothstep(0.03, 0.36, tr.g.add(n1.mul(0.17)).add(n0.mul(0.12))).oneMinus()).toVar();
 
       const w: N[] = [
-        trail.mul(stony.mul(0.75).oneMinus()).mul(soil.mul(0.55).oneMinus()).add(shoulder.mul(0.35)), // 0 packed dirt
+        trail.mul(stony.mul(0.75).oneMinus()).mul(soil.mul(0.55).oneMinus()).mul(margin.mul(0.4).oneMinus()).add(shoulder.mul(0.35)), // 0 packed dirt
         off.mul(grass.oneMinus()).mul(moss.mul(0.8).oneMinus()).add(shoulder.mul(0.25)), // 1 needles
         off.mul(grass.oneMinus()).mul(moss), // 2 mossy ground
-        wet.mul(1.4).add(trail.mul(T.smoothstep(0.35, 0.8, n0.add(canopy.mul(0.55)).add(shape.a.sub(0.5).mul(2.2)))).mul(0.85)), // 3 mud
+        wet.mul(1.4).add(trail.mul(T.smoothstep(0.35, 0.8, n0.add(canopy.mul(0.55)).add(shape.a.sub(0.5).mul(2.2)))).mul(0.85 * moist)), // 3 mud
         rock.mul(3).mul(trail.mul(0.94).oneMinus()), // 4 mossy rock; what people have built and ride on is earth, however steep
         off.mul(grass).mul(1.05), // 5 grass
-        trail.mul(stony).add(shoulder.mul(T.smoothstep(0.1, 0.6, n1)).mul(0.6)), // 6 gravel
+        trail.mul(stony).add(margin.mul(T.smoothstep(-0.45, 0.3, n1)).mul(0.62)).add(shoulder.mul(T.smoothstep(0.1, 0.6, n1)).mul(0.6)), // 6 gravel
         trail.mul(soil).mul(0.75).add(shoulder.mul(canopy).mul(0.7)).add(this.snow ? T.float(0) : cv.a.mul(off).mul(1.1)), // 7 dark soil
       ].map((v) => T.float(v).max(0).toVar());
 
@@ -298,7 +303,7 @@ export class Terrain {
       const tuft = T.mx_noise_float(xz.mul(3.4)).mul(falloff(60, 170, dist)).mul(0.62).add(n2.mul(0.5)).add(n1.mul(0.35)).toVar();
       col.mulAssign(T.float(1).add(tuft.mul(field).mul(0.75)));
       // damp ground: darker and shinier in the shade, in hollows and near water
-      const damp = canopy.mul(0.45).add(wet.mul(0.9)).add(shape.a.sub(0.5).mul(1.6)).add(n1.mul(0.12)).clamp(0, 1).toVar();
+      const damp = canopy.mul(0.45).add(wet.mul(0.9)).add(shape.a.sub(0.5).mul(1.6 * moist)).add(n1.mul(0.12)).clamp(0, 1).toVar();
       const wx = this.weather;
       if (wx?.wet) damp.assign(damp.add(wx.wet * 0.42).clamp(0, 1));
       col.mulAssign(damp.mul(0.38).oneMinus());
@@ -319,7 +324,7 @@ export class Terrain {
       // stones set in the ground, two sizes; what rushes past them is what speed looks like
       const stoneT = T.vec2(0).toVar();
       const stoneK = T.float(0).toVar();
-      T.If(dist.lessThan(34).and(trail.greaterThan(0.05)), () => {
+      T.If(dist.lessThan(52).and(trail.greaterThan(0.05)), () => {
         for (const [cell, rMin, rMax, share, seed] of [[0.36, 0.06, 0.19, 0.42, 3.1], [1.25, 0.05, 0.13, 0.4, 17.7]] as const) {
           const g = xz.div(cell).toVar();
           const id = g.floor().toVar();
@@ -331,7 +336,7 @@ export class Terrain {
           const an = T.atan(v.y, v.x);
           const rr = r.mul(T.sin(an.mul(2).add(h(4).mul(6.28))).mul(0.2).add(T.sin(an.mul(5).add(h(5).mul(6.28))).mul(0.09)).add(1)).toVar();
           const q = v.length().div(rr).toVar();
-          const thick = tr.g.mul(0.55).oneMinus().mul(0.6).add(n1.mul(0.5)).add(tr.a.mul(0.6));
+          const thick = tr.g.mul(0.55).oneMinus().mul(0.6).add(n1.mul(0.5)).add(tr.a.mul(0.6)).add(margin.mul(0.35));
           const on = T.step(h(6), T.float(share).mul(thick.clamp(0.1, 1.4))).mul(falloff(0.86, 1, q)).toVar();
           const tone = h(7).mul(0.62).add(0.62);
           const s6 = info[6].mean;
@@ -343,13 +348,13 @@ export class Terrain {
           stoneT.assign(T.mix(stoneT, v.div(rr).mul(q.mul(q)).mul(0.95), on));
           stoneK.assign(stoneK.max(on));
         }
-        const near = falloff(16, 34, dist).mul(trail).mul(pud.oneMinus());
+        const near = falloff(20, 52, dist).mul(trail).mul(pud.oneMinus());
         stoneT.mulAssign(near);
         stoneK.mulAssign(near);
       });
       // the line everyone rides: packed, a touch lighter and smoother, with loose stuff pushed to the sides
       const worn = tr.g.mul(trail).mul(T.smoothstep(-0.5, 0.5, n1.add(0.35))).toVar();
-      col.mulAssign(T.float(1).add(worn.mul(0.13)));
+      col.mulAssign(T.float(1).add(worn.mul(0.2)).sub(margin.mul(0.13)));
       // grooves worn by tyres, following the trail, wandering a little
       const off2 = (o: N) => T.texture(this.trailTex, this.uvTrail(xz.add(o))).g;
       const side = T.vec2(off2(T.vec2(0.7, 0)).sub(off2(T.vec2(-0.7, 0))), off2(T.vec2(0, 0.7)).sub(off2(T.vec2(0, -0.7)))).toVar();
@@ -363,7 +368,7 @@ export class Terrain {
         rut.addAssign(e);
         rutD.addAssign(e.mul(q));
       }
-      const rutK = trail.mul(T.smoothstep(0.035, 0.09, sl)).mul(rock.oneMinus()).mul(falloff(14, 42, dist)).mul(T.smoothstep(-0.45, 0.35, n0.add(n1.mul(0.5)).add(0.2))).mul(T.smoothstep(0.05, 0.3, tr.g)).toVar();
+      const rutK = trail.mul(T.smoothstep(0.035, 0.09, sl)).mul(rock.oneMinus()).mul(falloff(22, 85, dist)).mul(T.smoothstep(-0.45, 0.35, n0.add(n1.mul(0.5)).add(0.2))).mul(T.smoothstep(0.05, 0.3, tr.g)).toVar();
       col.mulAssign(T.float(1).sub(rut.mul(rutK).mul(0.3)));
       rough.mulAssign(T.float(1).sub(rut.mul(rutK).mul(0.12)));
       const rutN = side.div(sl).mul(rutD.mul(rutK).mul(0.42)).toVar();
