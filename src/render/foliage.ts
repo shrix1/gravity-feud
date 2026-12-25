@@ -375,7 +375,10 @@ export class Foliage {
       const out = T.vec3(0).toVar();
       const tilt = b.yz;
       vUp.assign(T.vec3(tilt.x, 1, tilt.y).normalize());
-      const grown = p.groundLit ? T.float(1).add(T.smoothstep(6, 40, d).mul(0.7)).toVar() : T.float(1);
+      // (a meadow closes its gaps with distance by growing wider; the small tufts that stand alone on the trail stay slim and upright,
+      // or they lie there like green pancakes)
+      const alone = p.groundLit ? falloff(0.58, 0.72, a.w).toVar() : T.float(0);
+      const grown = p.groundLit ? T.float(1).add(T.smoothstep(6, 40, d).mul(0.7).mul(alone.oneMinus())).sub(alone.mul(0.22)).toVar() : T.float(1);
       if (p.views) {
         // impostor: a card that turns to the camera about its own axis and shows the nearest of the photographed sides
         const to = this.uCam.sub(a.xyz).toVar();
@@ -392,7 +395,7 @@ export class Foliage {
       const s = T.sin(b.x);
       const c = T.cos(b.x);
       const turn = (v: N) => T.vec3(v.x.mul(c).add(v.z.mul(s)), v.y, v.z.mul(c).sub(v.x.mul(s)));
-      const q = turn(T.positionGeometry.mul(a.w).mul(p.groundLit ? T.vec3(grown, T.float(1).add(grown.sub(1).mul(0.35)), grown) : T.vec3(1))).toVar();
+      const q = turn(T.positionGeometry.mul(a.w).mul(p.groundLit ? T.vec3(grown, T.float(1).add(grown.sub(1).max(0).mul(0.35)).add(alone.mul(0.55)), grown) : T.vec3(1))).toVar();
       const nn = turn(T.normalGeometry).toVar();
       // lean with the slope
       const y0 = q.y.toVar();
