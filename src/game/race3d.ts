@@ -160,6 +160,7 @@ export class Race3D {
       if (kit) kit.sky += (this.skyAt(s.x, s.z) - kit.sky) * (1 - Math.exp(-d * 6));
       const fin = s.mode === RiderMode.FINISHED && this.sim.place(i) <= 3 ? 1 : 0;
       v.celebrate += (fin - v.celebrate) * (1 - Math.exp(-d * 4));
+      v.ready = this.sim.phase === 'grid' ? 0 : 1;
       v.update(s, d);
       const p = this.stage.foliage.uPush.array[i] as THREE.Vector4;
       if (i < 8) p.set(s.x, s.y, s.z, s.mode === RiderMode.AIR ? 0 : 1);

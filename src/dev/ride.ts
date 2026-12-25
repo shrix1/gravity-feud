@@ -30,7 +30,8 @@ race.cams[0].mode = (q.get('cam') as CameraMode) ?? 'chase';
 const view = new View(gfx, canvas);
 view.size(innerWidth, innerHeight, level.scale);
 view.apply(stage.look.grade);
-race.sim.startCountdown(1);
+// grid: they wait for the lights
+if (!q.has('grid')) race.sim.startCountdown(1);
 race.update(1 / 60);
 race.frame([view], 1 / 60);
 stage.aim(view.camera);
@@ -170,7 +171,7 @@ W.__pose = async (o: Record<string, number>) => {
   const v = race.riders[0];
   const p = stage.ground.point(0, 60, 0, { x: 0, y: 0, z: 0, yaw: 0 });
   const air = o.air ?? (o.trick ? 1 : 0);
-  Object.assign(s, { x: p.x, y: p.y + (air ? 2.2 : -0.05), z: p.z, yaw: p.yaw, pitch: o.pitch ?? 0, roll: o.roll ?? 0, vx: 0, vy: 0, vz: 12, mode: air ? 1 : 0, trick: o.trick ?? 0, trickT: o.t ?? 1, attackT: o.attack ?? -1, attackSide: o.side ?? 0, weapon: o.weapon ?? 0, crouch: o.crouch ?? 0.35, steer: o.steer ?? 0, crank: o.crank ?? 0, pedal: o.pedal ?? 0, compF: air ? 0 : 0.3, compR: air ? 0 : 0.3, speed: 12, balance: 1, bodyX: o.bodyX ?? 0, bodyZ: o.bodyZ ?? 0 });
+  Object.assign(s, { x: p.x, y: p.y + (air ? 2.2 : -0.05), z: p.z, yaw: p.yaw, pitch: o.pitch ?? 0, roll: o.roll ?? 0, vx: 0, vy: 0, vz: 12, mode: air ? 1 : 0, trick: o.trick ?? 0, trickT: o.t ?? 1, airTime: air ? 1 : 0, attackT: o.attack ?? -1, attackSide: o.side ?? 0, weapon: o.weapon ?? 0, crouch: o.crouch ?? 0.35, steer: o.steer ?? 0, crank: o.crank ?? 0, pedal: o.pedal ?? 0, compF: air ? 0 : 0.3, compR: air ? 0 : 0.3, speed: 12, balance: 1, bodyX: o.bodyX ?? 0, bodyZ: o.bodyZ ?? 0 });
   // anything else the state knows, by its own name
   for (const k in o) if (k !== 't' && k !== 'trick' && k in s) (s as unknown as Record<string, number | boolean>)[k] = typeof (s as unknown as Record<string, unknown>)[k] === 'boolean' ? !!o[k] : o[k];
   if (o.slope) {
@@ -183,7 +184,10 @@ W.__pose = async (o: Record<string, number>) => {
   const { setQuat } = await import('../../shared/bike.ts');
   setQuat(s);
   race.riders.forEach((r, i) => (r.group.visible = i === 0));
-  for (let i = 0; i < 60; i++) v.update(s, 1 / 60);
+  for (let i = 0; i < 60; i++) {
+    if (o.crank !== undefined) (v as unknown as { turn: number }).turn = o.crank;
+    v.update(s, 1 / 60);
+  }
   const a = o.view ?? 2.5;
   const c = view.camera;
   c.fov = 40;
