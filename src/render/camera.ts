@@ -100,10 +100,10 @@ export class RideCamera {
     this.focus.z += C.z * (1 - Math.exp(-k * 26));
     this.focus.y += C.y * (1 - Math.exp(-k * (air ? 13 : 17)));
 
-    const want = (far ? 6.2 : 3.75) + this.speedFeel * 0.65 + (s.boosting ? 0.5 : 0) + (down ? 1.6 : 0) + (air ? clamp01(s.airTime - 0.4) * 1.1 : 0);
+    const want = (far ? 6.2 : 3.75) + this.speedFeel * 0.65 + (s.boosting ? 0.5 : 0) + (down ? 1.6 : 0) + (air ? clamp01(s.airTime - 0.4) * 1.1 : 0) + (cam.aspect > 2.05 ? 1.15 : 0);
     this.dist += (want - this.dist) * (1 - Math.exp(-k * 3.2));
     const yaw = this.yaw + (back ? Math.PI : 0);
-    const up = (far ? 1.55 : 0.82) + (down ? 0.6 : 0);
+    const up = (far ? 1.55 : 0.82) + (down ? 0.6 : 0) + (cam.aspect > 2.05 ? 0.14 : 0);
     const p = (back ? -this.pitch : this.pitch) * 0.82;
     const cp = Math.cos(p);
     A.set(Math.sin(yaw) * cp, Math.sin(p), Math.cos(yaw) * cp); // forward
@@ -148,9 +148,11 @@ export class RideCamera {
     this.fov += (f - this.fov) * (1 - Math.exp(-k * 4.5));
     // tall, narrow split-screen views need a wider lens to see the same trail
     const a = cam.aspect;
-    const fix = a < 1.2 ? 1.12 : 1;
-    if (Math.abs(cam.fov - this.fov * fix) > 0.02) {
-      cam.fov = this.fov * fix;
+    let want = this.fov * (a < 1.2 ? 1.12 : 1);
+    // and in very wide ones everything at the sides would lean over: hold the width, not the height
+    if (a > 2.05) want = (Math.atan((Math.tan((want * Math.PI) / 360) * 2.05) / a) * 360) / Math.PI;
+    if (Math.abs(cam.fov - want) > 0.02) {
+      cam.fov = want;
       cam.updateProjectionMatrix();
     }
   }
