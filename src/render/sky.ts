@@ -151,10 +151,20 @@ export class Sky {
     const s = new THREE.Mesh(new THREE.SphereGeometry(10, 48, 24), m);
     scene.add(s);
     const p = new THREE.PMREMGenerator(gfx.renderer as never);
-    this.environment = p.fromScene(scene as never, 0, 0.1, 100).texture;
+    this.light = p.fromScene(scene as never, 0, 0.1, 100) as unknown as THREE.RenderTarget;
+    this.environment = this.light.texture;
     p.dispose();
     s.geometry.dispose();
     m.dispose();
+  }
+
+  private light: THREE.RenderTarget | null = null;
+  dispose() {
+    this.light?.dispose();
+    this.map.dispose();
+    (this.map.image as ImageBitmap | undefined)?.close?.();
+    this.sun.shadow.map?.dispose();
+    (this.sun as unknown as { dispose?: () => void }).dispose?.();
   }
 
   addTo(scene: THREE.Scene) {

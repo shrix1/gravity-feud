@@ -108,8 +108,10 @@ await Promise.all(
     report[i] = { ...L, mean: mean.map((v) => Math.round(v / size / size)) };
   }),
 );
+/** colour: strong ETC1S coding, not distinguishable in the game and a third of the size. Normals need every bit. */
+const how = (fmt) => (fmt.includes('SRGB') ? ['--encode', 'basis-lz', '--clevel', '2', '--qlevel', '255'] : ['--encode', 'uastc', '--uastc-quality', '1', '--uastc-rdo', '--uastc-rdo-l', '1.2', '--zstd', '19']);
 const enc = (list, file, fmt) =>
-  execFileSync('nice', ['-n', '10', KTX, 'create', '--format', fmt, ...(fmt.includes('SRGB') ? ['--assign-tf', 'srgb'] : ['--assign-tf', 'linear']), '--assign-primaries', 'bt709', '--layers', String(list.length), '--generate-mipmap', '--encode', 'uastc', '--uastc-quality', '1', '--uastc-rdo', '--uastc-rdo-l', '1.2', '--zstd', '19', '--threads', '4', ...list, file], { stdio: 'inherit' });
+  execFileSync('nice', ['-n', '10', KTX, 'create', '--format', fmt, ...(fmt.includes('SRGB') ? ['--assign-tf', 'srgb'] : ['--assign-tf', 'linear']), '--assign-primaries', 'bt709', '--layers', String(list.length), '--generate-mipmap', ...how(fmt), '--threads', '4', ...list, file], { stdio: 'inherit' });
 enc(a, `${out}${biome}_a.ktx2`, 'R8G8B8A8_SRGB');
 enc(n, `${out}${biome}_n.ktx2`, 'R8G8B8A8_UNORM');
 writeFileSync(`${out}${biome}.json`, JSON.stringify({ layers: report }, null, 1));

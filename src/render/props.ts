@@ -548,6 +548,12 @@ export class Props {
   }
 }
 
+/** painted for one mountain only, thrown away with it */
+const SIGNS: THREE.Texture[] = [];
+export function dropSigns() {
+  for (const t of SIGNS.splice(0)) t.dispose();
+}
+
 function sign(text: string, bg: string, fg: string) {
   const c = document.createElement('canvas');
   c.width = 1024;
@@ -561,6 +567,7 @@ function sign(text: string, bg: string, fg: string) {
   g.textBaseline = 'middle';
   g.fillText(text, 512, 70, 980);
   const t = new THREE.CanvasTexture(c);
+  SIGNS.push(t);
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 8;
   return t;

@@ -34,7 +34,12 @@ try {
   await p.waitForFunction('window.__ready', null, { timeout: 50000 });
   let i = 0;
   for (const s of JSON.parse(shots)) {
-    const r = await p.evaluate((q) => (q.pose ? window.__pose(q) : q.view === 'free' ? window.__view(q) : window.__shoot(q)), s);
+    const r = await p.evaluate((q) => (q.pose ? window.__pose(q) : q.view === 'free' ? window.__view(q) : q.strip ? window.__strip(q) : window.__shoot(q)), s);
+    if (r.strip) {
+      r.strip.forEach((q, k) => writeFileSync(`${out}_${i}_${String(k).padStart(2, '0')}.jpg`, Buffer.from(q.split(',')[1], 'base64')));
+      console.log(`${out}_${i++}`, r.strip.length, 'pictures');
+      continue;
+    }
     const f = `${out}_${i++}.png`;
     writeFileSync(f, Buffer.from(r.png.split(',')[1], 'base64'));
     delete r.png;

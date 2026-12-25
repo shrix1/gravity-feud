@@ -59,6 +59,8 @@ export class View {
   readonly target: THREE.CanvasTarget;
   readonly camera: THREE.PerspectiveCamera;
   private pipeline!: THREE.RenderPipeline;
+  /** everything of the present chain that owns memory on the graphics card */
+  private owned: N[] = [];
   private readonly gfx: Gfx;
   readonly u = {
     shutter: T.uniform(0.5),
@@ -96,9 +98,11 @@ export class View {
   async build(scene: THREE.Scene, sky: Sky, l: Level) {
     const { renderer } = this.gfx;
     renderer.setCanvasTarget(this.target);
+    this.release();
+    const own = <X>(n: X): X => (this.owned.push(n), n);
     const cam = this.camera;
     const u = this.u;
-    const scenePass = T.pass(scene, cam);
+    const scenePass = own(T.pass(scene, cam));
     const useAo = l.aoSamples > 0;
     scenePass.setMRT(T.mrt({ output: T.output, velocity: T.velocity }));
     const vt = scenePass.getTexture('velocity');
@@ -112,7 +116,7 @@ export class View {
     let c: N = colour.rgb;
     if (useAo) {
       // normals come from depth: a normal target would also be written by dust and water, which must not shade anything
-      const a = ao(depth, null as never, cam) as N;
+      const a = own(ao(depth, null as never, cam) as N);
       a.resolutionScale = 0.5;
       a.samples.value = l.aoSamples;
       a.radius.value = 0.55;
@@ -124,6 +128,7 @@ export class View {
     }
     if (l.shaftSteps > 0) {
       const s = cascadedShafts({ depth, camera: cam, light: sky.sun, cascades: cascadesOfSun(sky.sun), steps: l.shaftSteps, maxDistance: Math.min(180, l.shadowFar) });
+      own(s.node);
       this.shafts = s;
       s.density.value = 0.006;
       s.anisotropy.value = 0.62;
@@ -134,12 +139,12 @@ export class View {
     }
     let out: N = T.vec4(c, 1);
     if (l.aa) {
-      const aa = traa(out, depth, vel, cam) as N;
-      out = sharpen(aa.getTextureNode(), 0.75 as never) as N;
+      const aa = own(traa(out, depth, vel, cam) as N);
+      out = own(sharpen(aa.getTextureNode(), 0.75 as never) as N);
     }
-    if (l.blurTaps > 0) out = smear(T.convertToTexture(out), vel, depth, u.shutter, l.blurTaps);
-    const hdr = T.convertToTexture(out);
-    const glow = bloom(hdr, 0.16 as never, 0.62 as never, 1.6 as never) as N;
+    if (l.blurTaps > 0) out = smear(own(T.convertToTexture(out)), vel, depth, u.shutter, l.blurTaps);
+    const hdr = own(T.convertToTexture(out));
+    const glow = own(bloom(hdr, 0.16 as never, 0.62 as never, 1.6 as never) as N);
 
     const grade = T.Fn(() => {
       const uv = T.screenUV;
@@ -163,10 +168,26 @@ export class View {
       shown.mulAssign(u.fade.oneMinus());
       return T.vec4(shown.clamp(0, 1), 1);
     });
-    this.pipeline?.dispose();
     this.pipeline = new THREE.RenderPipeline(renderer);
     this.pipeline.outputColorTransform = false;
     this.pipeline.outputNode = grade();
+  }
+
+  /** Give back all buffers of the effect chain. The next build() makes new ones. */
+  release() {
+    for (const n of this.owned) {
+      n.dispose?.();
+      n.renderTarget?.dispose?.();
+      // the texture buffers behind effects that pass their input through one
+      n.textureNode?.renderTarget?.dispose?.();
+      n.beautyNode?.renderTarget?.dispose?.();
+    }
+    this.owned.length = 0;
+    this.shafts = null;
+    if (this.pipeline) {
+      this.pipeline.dispose();
+      this.pipeline.outputNode = null as never;
+    }
   }
 
   apply(g: Grade) {

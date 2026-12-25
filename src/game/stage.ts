@@ -10,7 +10,7 @@ import { type BiomeLook, LOOKS } from '../render/looks.ts';
 import type { Models } from '../render/models.ts';
 import { HazardView } from '../render/hazardview.ts';
 import { Particles } from '../render/particles.ts';
-import { Props } from '../render/props.ts';
+import { dropSigns, Props } from '../render/props.ts';
 import { Sky } from '../render/sky.ts';
 import { Terrain } from '../render/terrain.ts';
 import { loadWorld } from './loadworld.ts';
@@ -82,11 +82,19 @@ export class Stage {
     return i < 0 || j < 0 || i >= w.nx1 || j >= w.nz1 ? 0 : w.canopy[j * w.nx1 + i] / 255;
   }
 
+  /** Give everything back that belongs to this mountain alone. Photographs of stones, bark and cloth stay for the next one. */
   dispose() {
     this.scene.traverse((o) => {
       const m = o as THREE.Mesh;
-      if (m.isMesh) m.geometry.dispose();
+      if (!m.isMesh) return;
+      m.geometry.dispose();
+      for (const q of Array.isArray(m.material) ? m.material : [m.material]) q.dispose();
     });
-    for (const t of [this.terrain.heightTex, this.terrain.shapeTex, this.terrain.trailTex, this.terrain.coverTex]) t.dispose();
+    this.foliage.dispose();
+    this.terrain.dispose();
+    this.sky.dispose();
+    dropSigns();
+    this.scene.environment = null;
+    this.scene.clear();
   }
 }

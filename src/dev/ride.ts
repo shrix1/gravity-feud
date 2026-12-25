@@ -78,6 +78,25 @@ W.__shoot = async (o: Record<string, number | string>) => {
   const s = race.shown[0];
   return { ms: +ms.toFixed(2), ...info, kmh: Math.round(s.speed * 3.6), at: Math.round(s.progress), mode: s.mode, place: race.sim.place(0), stats, png: canvas.toDataURL('image/png') };
 };
+/** A film strip: from second t, one picture every `every` frames. */
+W.__strip = async (o: Record<string, number>) => {
+  view.u.shutter.value = o.blur ?? 0.6;
+  while (race.sim.time < o.t - 0.7) race.update(1 / 30);
+  race.cams[0].cut();
+  for (let i = 0; i < 42; i++) {
+    frame(1 / 60);
+    if (i % 3 === 2) await R.backend.device?.queue.onSubmittedWorkDone();
+  }
+  const out: string[] = [];
+  for (let k = 0; k < (o.count ?? 12); k++) {
+    for (let i = 0; i < (o.every ?? 9); i++) {
+      frame(1 / 60);
+      if (i % 3 === 2) await R.backend.device?.queue.onSubmittedWorkDone();
+    }
+    out.push(canvas.toDataURL('image/jpeg', 0.9));
+  }
+  return { strip: out };
+};
 /** Look at any place: camera s metres down the course, d to the left, h above the ground; target ts, td, th. `t` rides on first. */
 W.__view = async (o: Record<string, number>) => {
   while (o.t && race.sim.time < o.t) race.update(1 / 30);

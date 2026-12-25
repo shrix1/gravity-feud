@@ -264,12 +264,12 @@ export class Race3D {
         for (let k = 0; k < 10; k++) {
           const at = Math.min(L.length - 5, s.progress + 24 + Math.random() * 26);
           const hw = L.w[Math.round(at * 2)] / 2;
-          const p = g.point(0, at, sh.side * (hw + 1.1 + Math.random() * 1.6), { x: 0, y: 0, z: 0, yaw: 0 });
+          const p = g.point(0, at, sh.side * (hw - 0.1 + Math.random() * 0.5), { x: 0, y: 0, z: 0, yaw: 0 });
           let ok = true;
           g.eachSolid(p.x, p.z, (o) => {
             if ((o.x - p.x) ** 2 + (o.z - p.z) ** 2 < (o.r + 1) ** 2) ok = false;
           });
-          this.tvAt.set(p.x, p.y + 0.7 + Math.random() * 1.3, p.z);
+          this.tvAt.set(p.x, p.y + 1.25 + Math.random() * 1.1, p.z);
           if (ok) break;
           sh.side *= -1;
         }
@@ -299,6 +299,8 @@ export class Race3D {
       cam.fov += (fov - cam.fov) * (cut ? 1 : 1 - Math.exp(-dt * 4));
       cam.updateProjectionMatrix();
     }
+    // logo and menus stand on the left: the action belongs into the right third of the picture
+    if (cam.aspect > 1.2) cam.rotateY(Math.atan(0.44 * Math.tan((cam.fov * Math.PI) / 360) * cam.aspect));
     let near = 1e9;
     this.riders.forEach((r, i) => {
       const d = cam.position.distanceTo(D.set(this.shown[i].x, this.shown[i].y, this.shown[i].z));
@@ -352,8 +354,10 @@ export class Race3D {
   }
 
   dispose() {
-    for (const r of this.riders) this.stage.scene.remove(r.group);
+    for (const r of [...this.riders, ...(this.ghost ? [this.ghost.view] : [])]) {
+      this.stage.scene.remove(r.group);
+      r.dispose();
+    }
     for (const o of this.flying) this.stage.scene.remove(o);
-    if (this.ghost) this.stage.scene.remove(this.ghost.view.group);
   }
 }

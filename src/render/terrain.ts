@@ -42,6 +42,7 @@ export class Terrain {
   private readonly tints: GroundTint[];
   private readonly snow: boolean;
   private readonly farLook?: FarLook;
+  private readonly layers: GroundLayers;
   private readonly frustum = new THREE.Frustum();
   private readonly pv = new THREE.Matrix4();
   private readonly box = new THREE.Box3();
@@ -49,6 +50,7 @@ export class Terrain {
 
   constructor(w: World, maps: GroundMaps, layers: GroundLayers, tints: GroundTint[], snow = false, far?: FarLook) {
     this.w = w;
+    this.layers = layers;
     this.farLook = far;
     this.tints = tints;
     this.snow = snow;
@@ -103,6 +105,10 @@ export class Terrain {
     };
     this.group.add(this.mesh);
     this.buildBounds();
+  }
+
+  dispose() {
+    for (const t of [this.heightTex, this.shapeTex, this.trailTex, this.coverTex, this.layers.albedo, this.layers.normal]) t.dispose();
   }
 
   /** Height in the shader, bilinear, world metres in and out. */

@@ -197,12 +197,16 @@ export class Game implements GameApi {
     if (this.stageId === id && this.stage) return;
     this.dropRace();
     this.dropModel();
-    const old = this.stage;
-    this.stage = await Stage.load(this.gfx, this.load, this.models, this.base, id, this.level, (p, l) => progress(p * 0.9, l));
-    this.stageId = id;
-    old?.dispose();
+    // the effect chains hold on to the scene they were made for
+    for (const v of this.views) v.release();
     this.rebuild = true;
     this.built = 0;
+    const old = this.stage;
+    this.stage = null;
+    this.stageId = '';
+    old?.dispose();
+    this.stage = await Stage.load(this.gfx, this.load, this.models, this.base, id, this.level, (p, l) => progress(p * 0.9, l));
+    this.stageId = id;
     this.dresser.uDirt.value.set(this.stage.look.dirt);
   }
 
@@ -214,8 +218,20 @@ export class Game implements GameApi {
     this.showcase = null;
   }
 
+  /** A race could not be loaded: put something behind the menus again. */
+  private async recover() {
+    if (this.cup && this.cup.round > 1) return;
+    this.cup = null;
+    this.cfg = null;
+    this.audio.music('menu');
+    await this.demo().catch(() => {});
+    this.phase = 'menu';
+    this.last = performance.now();
+  }
+
   /** computer riders racing behind the menus */
   private async demo() {
+    if (!this.stage) await this.useStage(TRACKS[0].id, () => {});
     this.dropRace();
     const n = 6;
     const looks = ROSTER.slice(0, n);
@@ -332,7 +348,7 @@ export class Game implements GameApi {
 
   startRace(cfg: RaceConfig): Promise<void> {
     const run = this.busy.then(() => this.begin(cfg, null));
-    this.busy = run.catch(() => {});
+    this.busy = run.catch(() => this.recover());
     return run;
   }
 
@@ -515,6 +531,7 @@ export class Game implements GameApi {
     }
   }
   private dropModel() {
+    this.model?.view.dispose();
     if (this.model) this.stage?.scene.remove(this.model.view.group);
     this.model = null;
   }

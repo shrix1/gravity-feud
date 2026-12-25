@@ -82,6 +82,7 @@ export class Foliage {
   private readonly species: Species[] = [];
   private readonly materials = new Map<string, THREE.Material>();
   private passes: N[] = [];
+  private readonly owned: N[] = [];
   private instA!: N;
   private instB!: N;
   private visible!: N;
@@ -159,6 +160,7 @@ export class Foliage {
     const uS = T.uniformArray(tStart, 'vec4');
     const nC = nS * MAX_LODS;
     const counts = T.instancedArray(nC, 'uint').toAtomic();
+    this.owned.push(this.instA, this.instB, this.visible, counts);
     const drawData = new Uint32Array(draws.length * 5);
     draws.forEach((d, i) => drawData.set([d.geo.index!.count, 0, 0, 0, 0], i * 5));
     this.args = new THREE.IndirectStorageBufferAttribute(drawData, 5);
@@ -474,6 +476,16 @@ export class Foliage {
     }
     this.materials.set(key, m);
     return m;
+  }
+
+  dispose() {
+    for (const n of this.owned) (n.value as THREE.BufferAttribute).dispose();
+    this.args?.dispose();
+    for (const p of this.passes) p.dispose?.();
+    for (const m of this.materials.values()) m.dispose();
+    this.owned.length = this.passes.length = this.draws.length = this.species.length = 0;
+    this.materials.clear();
+    this.cells.clear();
   }
 
   /** How many instances of each level were drawn last time, for tuning. */

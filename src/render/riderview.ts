@@ -176,6 +176,11 @@ export class RiderView {
     for (const s of this.bodyHull) s.center.copy(body);
   }
 
+  /** bones have a little buffer of their own on the graphics card */
+  dispose() {
+    this.group.traverse((o) => (o as THREE.SkinnedMesh).skeleton?.dispose());
+  }
+
   setLod(l: number) {
     this.lod = l;
     // a shadow is a silhouette a few centimetres coarse: the simple versions throw it
