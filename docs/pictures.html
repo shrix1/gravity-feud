@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Gravity Feud: from the first hill to the finished game</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --ink: #0d0c0b;
+        --plate: #f1eee6;
+        --dim: #a7a597;
+        --hi: #ff4a1c;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--ink);
+        color: var(--plate);
+        font: 18px/1.55 system-ui, -apple-system, sans-serif;
+      }
+      main {
+        max-width: 1500px;
+        margin: 0 auto;
+        padding: clamp(24px, 4vw, 64px) clamp(16px, 4vw, 56px) 80px;
+      }
+      h1 {
+        margin: 0 0 8px;
+        font-size: clamp(32px, 4.6vw, 64px);
+        line-height: 1.04;
+        letter-spacing: -0.02em;
+      }
+      h2 {
+        margin: 72px 0 6px;
+        font-size: clamp(24px, 2.4vw, 34px);
+        line-height: 1.15;
+      }
+      p {
+        max-width: 68ch;
+        margin: 0 0 18px;
+        color: var(--dim);
+      }
+      .pair {
+        display: grid;
+        grid-template-columns: 2fr 3fr;
+        gap: 12px;
+        align-items: end;
+      }
+      .six {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 12px;
+      }
+      figure {
+        margin: 0;
+      }
+      img {
+        display: block;
+        width: 100%;
+        height: auto;
+      }
+      figcaption {
+        padding: 8px 0 0;
+        color: var(--dim);
+        font-size: 15px;
+      }
+      .now figcaption {
+        color: var(--plate);
+      }
+      .now img {
+        outline: 3px solid var(--hi);
+        outline-offset: -3px;
+      }
+      code {
+        color: var(--plate);
+      }
+      @media (max-width: 760px) {
+        .pair,
+        .six {
+          grid-template-columns: 1fr;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>From the first hill to the finished game</h1>
+      <p>Every picture comes out of the running game. Before on the left, now on the right.</p>
+
+      <h2>The forest</h2>
+      <div class="pair">
+        <figure><img src="shots/01-first-render.jpg" alt="A bare brown hill under a grey sky" /><figcaption>The very first picture: one hill, no trees, no rider</figcaption></figure>
+        <figure class="now"><img src="shots/31-blackpine.jpg" alt="A rider leans into a banked corner in a sunlit forest" /><figcaption>Now: Blackpine, a banked corner</figcaption></figure>
+      </div>
+
+      <h2>The riders</h2>
+      <div class="pair">
+        <figure><img src="shots/02-stand-ins.jpg" alt="Simple stand-in riders between distorted trees" /><figcaption>Stand-ins for riders and trees</figcaption></figure>
+        <figure class="now"><img src="shots/25-replay-portrait.jpg" alt="Close-up of a rider in full kit in the replay" /><figcaption>Now: a close-up from the replay</figcaption></figure>
+      </div>
+
+      <h2>The desert</h2>
+      <div class="pair">
+        <figure><img src="shots/04-rustback.jpg" alt="An early canyon with a white sky" /><figcaption>First canyon: white sky, no shadows, nobody to race</figcaption></figure>
+        <figure class="now"><img src="shots/31-rustback.jpg" alt="Riders in a slot canyon at dusk" /><figcaption>Now: Rustback, the slot canyon in the evening</figcaption></figure>
+      </div>
+
+      <h2>The high alps</h2>
+      <div class="pair">
+        <figure><img src="shots/04-highline.jpg" alt="An early snow ridge above empty grey land" /><figcaption>First ridge: the valley was grey and empty</figcaption></figure>
+        <figure class="now"><img src="shots/26-lake-windsock.jpg" alt="Riders on a snow ridge with a windsock, lake and pastures below" /><figcaption>Now: Highline, with a windsock for the gusts and a lake in the valley</figcaption></figure>
+      </div>
+
+      <h2>Your first race</h2>
+      <p>Nine seconds after the start, with W held down. This is exactly what the screen shows.</p>
+      <figure class="now"><img src="shots/32-first-race.jpg" alt="The game with its instruments: sixth place, 74 km/h, a hint about jumping" /></figure>
+
+      <h2>All six courses, final state</h2>
+      <div class="six">
+        <figure><img src="shots/31-blackpine.jpg" alt="Blackpine" /><figcaption>Blackpine</figcaption></figure>
+        <figure><img src="shots/31-millrace.jpg" alt="Millrace, a flip above the valley" /><figcaption>Millrace, a flip above the valley</figcaption></figure>
+        <figure><img src="shots/31-rustback.jpg" alt="Rustback in the evening" /><figcaption>Rustback, evening</figcaption></figure>
+        <figure><img src="shots/31-bonespur.jpg" alt="Bonespur" /><figcaption>Bonespur</figcaption></figure>
+        <figure><img src="shots/31-highline.jpg" alt="Highline" /><figcaption>Highline</figcaption></figure>
+        <figure><img src="shots/31-whiteout.jpg" alt="Whiteout in the evening" /><figcaption>Whiteout, evening</figcaption></figure>
+        <figure><img src="shots/19-rain-forest.jpg" alt="Rain in the forest" /><figcaption>Storm in the forest</figcaption></figure>
+        <figure><img src="shots/19-sandstorm.jpg" alt="Sandstorm in the desert" /><figcaption>Sandstorm</figcaption></figure>
+      </div>
+    </main>
+  </body>
+</html>
