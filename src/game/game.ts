@@ -72,6 +72,7 @@ export class Game implements GameApi {
   private overT = 0;
   private resultsShown = false;
   private showing: RiderLook | null = null;
+  private showBike = false;
   private showcase: Race3D | null = null;
   private readonly host: HTMLElement;
   private readonly base: string;
@@ -601,8 +602,9 @@ export class Game implements GameApi {
   /** the rider on the kit page; repainted in place whenever something changes */
   private model: { view: RiderView; kit: Kit; state: BikeState } | null = null;
   private modelWait = false;
-  preview(look: RiderLook | null) {
+  preview(look: RiderLook | null, bike = false) {
     this.showing = look;
+    this.showBike = bike;
     if (this.model) {
       this.model.view.group.visible = !!look;
       if (look) Object.assign(this.model.kit, kitOf(look), { dirt: 0.06 });
@@ -617,7 +619,11 @@ export class Game implements GameApi {
           const state = newBikeState(0);
           // on the start platform, under the arch
           const p = stage.ground.point(0, 22, 0, { x: 0, y: 0, z: 0, yaw: 0 });
-          Object.assign(state, { x: p.x, y: p.y - 0.05, z: p.z, yaw: p.yaw, mode: RiderMode.WAIT, crouch: 0.12, compF: 0.22, compR: 0.22 });
+          // both wheels on the ground, which slopes
+          const [fx, fz] = [Math.sin(p.yaw) * 0.63, Math.cos(p.yaw) * 0.63];
+          const front = stage.ground.height(p.x + fx, p.z + fz, p.y + 1);
+          const rear = stage.ground.height(p.x - fx, p.z - fz, p.y + 1);
+          Object.assign(state, { x: p.x, y: (front + rear) / 2 - 0.05, z: p.z, yaw: p.yaw, pitch: Math.atan2(front - rear, 1.26), mode: RiderMode.WAIT, crouch: 0.12, compF: 0.22, compR: 0.22 });
           setQuat(state);
           Object.assign(set.kit, kitOf(this.showing ?? look), { dirt: 0.06 });
           this.model = { view, kit: set.kit, state };
@@ -1005,7 +1011,7 @@ export class Game implements GameApi {
         m.state.steer = Math.sin(this.time * 0.43) * 0.09;
         m.state.crouch = 0.14 + 0.05 * Math.sin(this.time * 1.6);
         m.view.update(m.state, dt);
-        r.portrait(this.views[0], this.time, m.state);
+        r.portrait(this.views[0], this.time, m.state, dt, this.showBike);
       }
       else r.television(this.views[0], this.time, dt, () => attract(this.views[0].camera, st.ground, this.time));
     }

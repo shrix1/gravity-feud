@@ -1,6 +1,6 @@
 /** One race on screen: the simulation, a view of every rider, and one to four cameras. */
 import * as THREE from 'three/webgpu';
-import { smoothstep } from '../../shared/math.ts';
+import { smoothstep, lerp } from '../../shared/math.ts';
 import { newBrain, think, type Brain } from '../../shared/ai.ts';
 import { DT } from '../../shared/bike.ts';
 import { Sim } from '../../shared/race.ts';
@@ -355,12 +355,18 @@ export class Race3D {
     void near;
   }
 
-  /** Slow turn around one rider, for the kit screen. */
-  portrait(view: View, time: number, s: BikeState) {
+  /** 0 looking at the rider … 1 at the bike */
+  private closeUp = 0;
+  /** Slow turn around one rider, for the kit screen; for the bike page from the side, lower and nearer. */
+  portrait(view: View, time: number, s: BikeState, dt: number, bike: boolean) {
     const cam = view.camera;
-    const a = s.yaw + 2.4 + Math.sin(time * 0.21) * 1.25;
-    D.set(s.x, s.y + 0.95, s.z);
-    this.tvAt.set(s.x + Math.sin(a) * 3.1, s.y + 1.35, s.z + Math.cos(a) * 3.1);
+    this.closeUp += ((bike ? 1 : 0) - this.closeUp) * (1 - Math.exp(-dt * 4));
+    const b = this.closeUp;
+    // rider: from the front, past the side, to the name on the back
+    const a = s.yaw + lerp(1.55, 1.5, b) + Math.sin(time * 0.24) * lerp(1.3, 0.5, b);
+    const far = lerp(3.15, 3.3, b);
+    D.set(s.x, s.y + lerp(0.95, 0.62, b), s.z);
+    this.tvAt.set(s.x + Math.sin(a) * far, s.y + lerp(1.35, 0.8, b), s.z + Math.cos(a) * far);
     this.tvAt.y = Math.max(this.tvAt.y, this.stage.ground.height(this.tvAt.x, this.tvAt.z, s.y + 2) + 0.5);
     cam.position.copy(this.tvAt);
     cam.lookAt(D);

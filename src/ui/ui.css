@@ -249,6 +249,8 @@ nav .btn.on::after { right: .7rem; }
 .rider .row { min-height: 2.75rem; }
 .rider .lb { flex: 0 0 9.4rem; }
 .rider .slab { justify-content: flex-start; padding-top: 2.6rem; }
+.rider .hero { transition: opacity 180ms, translate 180ms; }
+.rider .hero.aside { opacity: 0; translate: 0 2rem; }
 .rider .tune { flex-wrap: wrap; min-height: 4.9rem; align-content: center; row-gap: .15rem; }
 .does { flex: 0 0 100%; font-size: 1.15rem; color: var(--dim); }
 .rider .row > .val { margin-left: auto; padding-right: 1.9rem; }

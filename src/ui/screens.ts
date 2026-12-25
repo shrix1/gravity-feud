@@ -449,10 +449,11 @@ export const rider = (c: Ctx): Make => () => {
     pl.querySelector('.num')!.textContent = String(look.number);
     pl.querySelector('.who')!.textContent = look.name;
     pl.style.setProperty('--paint', look.primary);
-    game.preview(look);
+    game.preview(look, page === 'bike');
     c.save();
   };
   type Page = 'kit' | 'bike';
+  let page: Page = 'kit';
   const pages: Record<Page, Row[]> = { kit: [], bike: [] };
   const all = () => ([...pages.kit, ...pages.bike].forEach((r) => r.sync()), show());
 
@@ -539,7 +540,6 @@ export const rider = (c: Ctx): Make => () => {
     all();
   };
   const mix = button('shuffle', 'Surprise me', shuffle, 'small');
-  let page: Page = 'kit';
   const items = (): Item[] => [...pages[page], mix];
   const tabs = (['kit', 'bike'] as const).map((k) => h('span.tab', { 'data-tab': k, onclick: () => turn(k) }, k === 'kit' ? 'Kit' : 'Bike'));
   const body = h('div.rows');
@@ -551,6 +551,9 @@ export const rider = (c: Ctx): Make => () => {
     if (k === page) return;
     page = k;
     game.sound('move');
+    game.preview(look, k === 'bike');
+    // the card would cover the back wheel
+    pl.classList.toggle('aside', k === 'bike');
     fill();
     s.setItems(items(), pages[k][0].id);
     s.drawPrompts();
@@ -585,13 +588,14 @@ const mixer = (c: Ctx, key: PaintKey, label: string, after: () => void): Make =>
   const look = game.profile.look;
   const old = look[key];
   let [hue, sat, lig] = toHsl(old);
+  const bike = PARTS.find((p) => p.key === key)?.page === 'bike';
   const chip = h('div.swatch');
   const put = () => {
     look[key] = toHex(hue, sat, lig);
     chip.style.background = look[key];
     rows[1].el.style.setProperty('--c', toHex(hue, 100, 50));
     rows[2].el.style.setProperty('--c', toHex(hue, sat, 50));
-    game.preview(look);
+    game.preview(look, bike);
   };
   const rows = [
     slider(s, 'hue', 'Hue', { min: 0, max: 355, step: 5, show: String }, () => hue, (v) => ((hue = v), put())),
@@ -610,7 +614,7 @@ const mixer = (c: Ctx, key: PaintKey, label: string, after: () => void): Make =>
   put();
   const back = () => {
     look[key] = old;
-    game.preview(look);
+    game.preview(look, bike);
     game.sound('back');
     s.pop();
     after();

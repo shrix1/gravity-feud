@@ -164,7 +164,7 @@ export interface GameApi {
   restart(): void;
   quitToMenu(): void;
   /** show this look on the 3D rider behind the menu; null = normal attract camera */
-  preview(look: RiderLook | null): void;
+  preview(look: RiderLook | null, bike?: boolean): void;
   sound(name: 'move' | 'ok' | 'back' | 'error' | 'start' | 'tick'): void;
 }
 
