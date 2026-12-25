@@ -828,9 +828,41 @@ function farColour(L: GroundLayers, look: FarLook, p: N, n: N): { colour: N; mas
   const open = T.smoothstep(0.1, 0.2, edge).mul(falloff(0.035, 0.1, lean)).toVar();
   const kind = T.mx_noise_float(p.xz.mul(0.0052).add(83)).mul(0.7).add(T.mx_noise_float(p.xz.mul(0.0019).add(29)).mul(0.6)).toVar();
   const hay = rgb(look.hay ?? 0x857c4c);
-  const meadow = T.mix(rgb(look.mid).mul(1.42).add(T.vec3(0.012, 0.009, 0)), hay, T.smoothstep(0.02, 0.42, kind).mul(0.72)).mul(b.mul(0.2).add(1)).mul(T.smoothstep(-0.55, -0.1, kind).mul(0.3).add(0.7));
+  const meadow = T.mix(rgb(look.mid).mul(1.42).add(T.vec3(0.012, 0.009, 0)), hay, T.smoothstep(0.02, 0.42, kind).mul(0.42)).mul(b.mul(0.2).add(1)).mul(T.smoothstep(-0.55, -0.1, kind).mul(0.2).add(0.8));
   const lone = falloff(0.1, 0.17, T.mx_worley_noise_float(p.xz.mul(0.021).add(b.mul(0.2)))).mul(look.crowns ?? 1);
-  const green = T.mix(wood, T.mix(meadow, rgb(look.low).mul(1.1), lone.mul(0.85)), open);
+  // People live down there. Where the valley is flat and open lie their fields, straight-edged, each region ploughed its own way,
+  // with a hedge between neighbours; that, a road, a river and a few roofs are what tells the eye how far away all this is.
+  const farmed = look.scrub === undefined && (look.crowns ?? 1) > 0.5 ? 1 : 0;
+  const lie = T.mx_noise_float(p.xz.mul(0.00031).add(5)).mul(3.1).floor().mul(0.63).add(0.4).toVar();
+  const fx = p.x.mul(T.cos(lie)).sub(p.z.mul(T.sin(lie))).add(b.mul(3)).toVar();
+  const fz = p.x.mul(T.sin(lie)).add(p.z.mul(T.cos(lie))).toVar();
+  const row = fz.div(96).floor().toVar();
+  const cell = T.vec2(fx.div(170).add(T.hash(row.add(lie.mul(97))).mul(7)), fz.div(96)).toVar();
+  const lot = T.hash(cell.x.floor().mul(127.1).add(row.mul(311.7)).add(lie.mul(53))).toVar();
+  const rim = T.min(cell.x.fract().min(cell.x.fract().oneMinus()).mul(170), cell.y.fract().min(cell.y.fract().oneMinus()).mul(96));
+  const crop = T.mix(T.mix(meadow, rgb(look.mid).mul(1.75), 0.6), T.select(lot.greaterThan(0.72), hay.mul(1.12), T.select(lot.greaterThan(0.55), rgb(0x5d5136), rgb(look.mid).mul(1.3).add(T.vec3(0.01, 0.014, 0)))), T.step(0.3, lot).mul(0.8));
+  const furrow = T.sin(fx.mul(0.9)).mul(0.05).add(1);
+  const tilled = T.smoothstep(0.02, 0.12, T.mx_noise_float(p.xz.mul(0.00072).add(41)).add(b.mul(0.03))).mul(falloff(0.02, 0.06, lean)).mul(open).mul(farmed).toVar();
+  const land = T.mix(meadow, T.mix(rgb(look.low).mul(1.05), crop.mul(furrow), T.smoothstep(2.5, 6, rim)), tilled);
+  const green = T.mix(wood, T.mix(land, rgb(look.low).mul(1.1), lone.mul(tilled.mul(0.7).oneMinus()).mul(0.85)), open).toVar();
+  if (farmed) {
+    const low = falloff(0.05, 0.12, lean).toVar();
+    const bend = T.vec2(T.mx_noise_float(p.xz.mul(0.0016)), T.mx_noise_float(p.xz.mul(0.0016).add(43))).mul(120);
+    const stream = T.mx_noise_float(p.xz.add(bend).mul(0.00034).add(2.7)).abs().toVar();
+    // meadows line the river, then gravel, then the water itself
+    green.assign(T.mix(green, meadow.mul(0.95), falloff(0.012, 0.03, stream).mul(low).mul(0.7)));
+    green.assign(T.mix(green, rgb(0x8b8672), falloff(0.0042, 0.0062, stream).mul(low).mul(0.8)));
+    green.assign(T.mix(green, rgb(look.water ?? 0x0f3a48).mul(1.7), falloff(0.0026, 0.0038, stream).mul(low)));
+    const way = T.mx_noise_float(p.xz.mul(0.00041).add(T.vec2(61, 17))).abs().toVar();
+    const road = falloff(0.0011, 0.0021, way).mul(low).mul(T.smoothstep(0.005, 0.0062, stream));
+    // farmsteads and villages along the road
+    const near = falloff(0.012, 0.026, way).mul(T.smoothstep(0.34, 0.46, T.mx_noise_float(p.xz.mul(0.0011).add(9)))).mul(T.smoothstep(0.008, 0.012, stream)).mul(low).toVar();
+    const plot = p.xz.div(24).toVar();
+    const roll = T.hash(plot.x.floor().mul(12.9).add(plot.y.floor().mul(78.2))).toVar();
+    const house = falloff(0.26, 0.34, plot.fract().sub(0.5).abs().mul(T.vec2(1, 1.35)).x.max(plot.fract().sub(0.5).abs().mul(T.vec2(1, 1.35)).y)).mul(T.step(0.52, roll)).mul(near);
+    green.assign(T.mix(green, rgb(0xa39c8c), road.mul(0.85)));
+    green.assign(T.mix(green, T.select(roll.greaterThan(0.8), rgb(0xb9b4a8), T.select(roll.greaterThan(0.66), rgb(0x7a3b2a), rgb(0x5c4a3c))), house));
+  }
   const bare = T.smoothstep(look.treeLine - 90, look.treeLine + 90, h).max(steep.mul(0.85)).toVar();
   const c = T.mix(green, rgb(look.rock).mul(rockTex), bare).toVar();
   const snow = T.smoothstep(look.snowLine - 60, look.snowLine + 120, h.add(b.mul(90))).mul(falloff(0.28, 0.5, lean)).toVar();
