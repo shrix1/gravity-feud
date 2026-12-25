@@ -54,9 +54,13 @@ export async function chrome(size = { width: 960, height: 600 }) {
   });
   return { ctx, close: async () => { await ctx.close().catch(() => {}); rmSync(dir, { recursive: true, force: true }); } };
 }
+/** on a machine that is busy with other things: PATIENCE=4 waits four times as long before it gives up; what is checked stays the same */
+const PATIENCE = Number(process.env.PATIENCE ?? 1);
 /** open the game and wait for its menu; collects everything that looks like an error */
 export async function open(ctx, url, { quality = 'low', init, film = false } = {}) {
   const p = await ctx.newPage();
+  const wait = p.waitForFunction.bind(p);
+  p.waitForFunction = (f, a, o) => wait(f, a, { ...o, timeout: (o?.timeout ?? 30000) * PATIENCE });
   p.errors = [];
   p.on('console', (m) => {
     if (m.type() === 'error' && !/favicon|404/.test(m.text())) p.errors.push(m.text().slice(0, 300));
