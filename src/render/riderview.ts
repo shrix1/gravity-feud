@@ -94,7 +94,7 @@ const q = () => new THREE.Quaternion();
 const X = new THREE.Vector3(1, 0, 0);
 const Y = new THREE.Vector3(0, 1, 0);
 const Z = new THREE.Vector3(0, 0, 1);
-const T1 = v(), T2 = v(), T3 = v(), T4 = v(), T5 = v();
+const T1 = v(), T2 = v(), T3 = v(), T4 = v(), T5 = v(), HIP = v();
 const Q1 = q(), Q2 = q(), Q3 = q(), QC = q(), QH = q();
 const M1 = new THREE.Matrix4(), M2 = new THREE.Matrix4();
 const BACK = new THREE.Vector3(0, 0, -1);
@@ -253,12 +253,12 @@ export class RiderView {
       const f = 1 - Math.exp(-k * 13);
       this.hip.lerp(T1, f);
     }
-    const hip = T3.copy(this.hip);
+    const hip = HIP.copy(this.hip);
     hip.y += this.bob;
 
     // ------------------------------------------------ torso
     const lean = clamp(s.roll, -0.9, 0.9);
-    let bend = 0.98 + 0.24 * cr + 0.1 * s.bodyZ - 0.22 * s.pedal + 0.1 * clamp01(s.speed / 26);
+    let bend = 1.04 + 0.22 * cr + 0.1 * s.bodyZ - 0.22 * s.pedal + 0.1 * clamp01(s.speed / 26);
     if (tr === Trick.NO_HANDER) bend = lerp(bend, 0.42, w);
     if (tr === Trick.SUPERMAN) bend = lerp(bend, 1.52, w);
     if (tr === Trick.TABLETOP) bend = lerp(bend, 0.8, w);
@@ -341,7 +341,7 @@ export class RiderView {
       }
       const wrist = T4.copy(at ? at.local : v0).applyQuaternion(hand.r).negate();
       const target = T5.copy(g).lerp(free, off).add(wrist);
-      const pole = T1.set(sd, lerp(0.22, -0.35, off), lerp(-0.42, -0.6, off));
+      const pole = T1.set(sd, lerp(0.02 - 0.12 * cr, -0.35, off), lerp(-0.55, -0.6, off));
       rig.limb(`upperarm_${n}` as BoneName, `forearm_${n}` as BoneName, `hand_${n}` as BoneName, target, pole, BACK);
       hand.q.copy(hand.r).multiply(hand.q0);
     }
@@ -357,12 +357,12 @@ export class RiderView {
       let point = 0;
       if (tr === Trick.NO_FOOTER) {
         off = w;
-        free.set(sd * 0.62, 0.72, -0.12);
-        point = 0.5;
+        free.set(sd * 0.58, 0.58, 0.16);
+        point = 0.35;
       } else if (tr === Trick.SUPERMAN) {
         off = w;
-        free.set(sd * 0.13, hip.y + 0.06, hip.z - 0.86);
-        point = 1.25;
+        free.set(sd * 0.11, hip.y - 0.02 + 0.03 * sd, hip.z - 0.84);
+        point = 1.3;
       } else if (tr === Trick.CAN_CAN && sd === 1) {
         off = w;
         free.set(-0.56, 0.86, 0.22);

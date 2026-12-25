@@ -6,7 +6,7 @@ import { Sim } from '../../shared/race.ts';
 import { type BikeState, emptyInput, type GameEvent, newBikeState, type RaceConfig, RiderMode, type RiderLook } from '../../shared/types.ts';
 import { RideCamera } from '../render/camera.ts';
 import type { Level } from '../render/gfx.ts';
-import type { Models } from '../render/models.ts';
+import { handProps, type Models } from '../render/models.ts';
 import { type Dresser, type Kit, kitOf } from '../render/dress.ts';
 import { RiderView, setLinkage } from '../render/riderview.ts';
 import type { View } from '../render/view.ts';
@@ -36,6 +36,8 @@ export class Race3D {
   slow = 1;
   readonly looks: RiderLook[];
   back: boolean[] = [];
+  /** bottles in the air */
+  private readonly flying: THREE.Object3D[] = [];
   private readonly kits: Kit[];
 
   constructor(stage: Stage, cfg: RaceConfig, looks: RiderLook[], kinds: ('human' | 'bot' | 'remote')[], seed: number, sets: RiderSet[]) {
@@ -47,6 +49,9 @@ export class Race3D {
     kinds.forEach((k, i) => {
       const v = new RiderView(stage.ground, sets[i].bikes, sets[i].bodies);
       this.riders.push(v);
+      const h = handProps();
+      v.stick = h.stick;
+      v.bottle = h.bottle;
       stage.scene.add(v.group);
       this.shown.push({ ...this.sim.riders[i].s });
       this.prev.push(newBikeState(i));
@@ -56,6 +61,13 @@ export class Race3D {
         this.back.push(false);
       }
     });
+    for (let i = 0; i < 6; i++) {
+      const b = handProps().bottle;
+      b.scale.setScalar(1.35);
+      b.visible = false;
+      this.flying.push(b);
+      stage.scene.add(b);
+    }
     if (!this.cams.length) {
       this.cams.push(new RideCamera(stage.ground));
       this.back.push(false);
@@ -118,6 +130,13 @@ export class Race3D {
       v.update(s, d);
       const p = this.stage.foliage.uPush.array[i] as THREE.Vector4;
       if (i < 8) p.set(s.x, s.y, s.z, s.mode === RiderMode.AIR ? 0 : 1);
+    });
+    this.flying.forEach((o, i) => {
+      const b = this.sim.bottles[i];
+      o.visible = !!b;
+      if (!b) return;
+      o.position.set(b.x, b.y, b.z);
+      o.rotation.set(b.t * 17, b.t * 5, i);
     });
     return out;
   }
@@ -302,5 +321,6 @@ export class Race3D {
 
   dispose() {
     for (const r of this.riders) this.stage.scene.remove(r.group);
+    for (const o of this.flying) this.stage.scene.remove(o);
   }
 }

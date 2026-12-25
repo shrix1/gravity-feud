@@ -232,6 +232,29 @@ interface ItemInfo {
   tint?: number;
 }
 
+/** What people hit and throw: a broken branch and a drinks bottle, origin where the hand holds it, long axis +Y. */
+export function handProps() {
+  const wood = new THREE.MeshStandardMaterial({ color: 0x5b4632, roughness: 0.95 });
+  const stick = new THREE.Group();
+  const main = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.021, 0.74, 7, 5).translate(0, 0.28, 0), wood);
+  const p = main.geometry.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const y = p.getY(i);
+    p.setX(i, p.getX(i) + Math.sin(y * 8) * 0.012);
+    p.setZ(i, p.getZ(i) + Math.cos(y * 6) * 0.01);
+  }
+  const twig = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.009, 0.16, 5).translate(0, 0.08, 0), wood);
+  twig.position.set(0.01, 0.4, 0);
+  twig.rotation.z = -0.8;
+  stick.add(main, twig);
+  const bottle = new THREE.Group();
+  const prof = [[0, -0.1], [0.034, -0.1], [0.037, -0.09], [0.037, 0.0], [0.032, 0.012], [0.032, 0.03], [0.037, 0.042], [0.037, 0.075], [0.022, 0.1], [0.022, 0.112], [0.012, 0.114], [0.011, 0.13], [0, 0.131]].map(([x, y]) => new THREE.Vector2(x, y));
+  bottle.add(new THREE.Mesh(new THREE.LatheGeometry(prof, 18), new THREE.MeshStandardMaterial({ color: 0xdfe8ea, roughness: 0.35 })));
+  bottle.add(new THREE.Mesh(new THREE.CylinderGeometry(0.0378, 0.0378, 0.05, 18, 1, true).translate(0, -0.05, 0), new THREE.MeshStandardMaterial({ color: 0xe8431a, roughness: 0.45 })));
+  for (const o of [stick, bottle]) o.traverse((m) => (m.castShadow = true));
+  return { stick, bottle };
+}
+
 /** A single prop or stone as an ordinary mesh, for things that move or stand alone. */
 export interface Item {
   geometry: THREE.BufferGeometry;

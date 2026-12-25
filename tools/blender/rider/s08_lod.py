@@ -137,10 +137,33 @@ def garment(name):
         garment.pants = (v, f)
     t = np.concatenate([f[:, [0, 1, 2]], f[:, [0, 2, 3]]])
     tuv = np.concatenate([uv[:, [0, 1, 2]], uv[:, [0, 2, 3]]])
+    nr = len(t)
+    if name == "pants":
+        # close the waist with a dark lid, so that the trousers never look hollow when the jersey lifts
+        be = L.boundary_edges(f)
+        be = be[body[be].mean(1)[:, 1] > 1.0]
+        ring = np.unique(be)
+        c = len(v)
+        add = lambda a, x: np.concatenate([a, x[None]])
+        lid = v[ring].mean(0) - 0.012 * unit(np.cross(v[be[0, 1]] - v[be[0, 0]], v[ring].mean(0) - v[be[0, 0]])) * 0
+        w = W[ring].mean(0)[None]
+        W = np.concatenate([W, prune4(w)])
+        v = add(v, lid)
+        rest = np.concatenate([rest, RG.lbs_inv(v[-1:], W[-1:], A, T)])
+        body = add(body, body[ring].mean(0))
+        s = dict(s); s["S"] = add(s["S"], np.zeros(s["S"].shape[1]))
+        # winding: same direction as the free edge seen from outside
+        ed = {(a, b) for q_ in t.tolist() for a, b in ((q_[0], q_[1]), (q_[1], q_[2]), (q_[2], q_[0]))}
+        fan = np.array([[b, a, c] if (a, b) in ed else [a, b, c] for a, b in be.tolist()])
+        k = np.where((t == ring[0]).any(1))[0][0]
+        spot = tuv[k].mean(0)
+        t = np.concatenate([t, fan])
+        tuv = np.concatenate([tuv, np.tile(spot, (len(fan), 3, 1))])
+        f = np.concatenate([f, np.stack([fan[:, 0], fan[:, 1], fan[:, 2], fan[:, 2]], 1)])
     vi, u, tf = split_uv(t, tuv)
     print(name, "fine", len(v), "split", len(vi), "det min", np.linalg.det(np.einsum("nb,bij->nij", W, A)).min().round(3))
-    return dict(vi=vi, uv=u, f=tf, drape=v[vi], rest=rest[vi], W=W[vi], body=body[vi], S=s["S"][vi], skeys=s["skeys"], nfine=L.vertex_normals(v, f)[vi],
-                isl=isl)
+    nf = smooth_normals(v[vi], tf, np.where(np.isin(np.arange(len(vi)), np.unique(tf[nr:])), len(v) + 1 + vi, vi) if nr < len(tf) else vi)
+    return dict(vi=vi, uv=u, f=tf, drape=v[vi], rest=rest[vi], W=W[vi], body=body[vi], S=s["S"][vi], skeys=s["skeys"], nfine=nf, isl=isl, nr=nr)
 
 
 def rigid(name):
@@ -209,6 +232,12 @@ def main():
     b, jobs = Bin(), []
     for n, p in lod[0].items():
         w = np.unique(p["vi"], return_inverse=True)[1]
+        if n == "pants":                                   # the lid keeps a hard edge against the waist band
+            d_ = np.abs(p["uv"][p["f"]] - p["uv"][p["f"]][:, :1]).max((1, 2)) < 1e-6
+            lv = np.unique(p["f"][d_])
+            print("waist lid", int(d_.sum()), "triangles")
+            w[lv] += w.max() + 1
+            w = np.unique(w, return_inverse=True)[1]
         p["n"] = smooth_normals(p["drape"], p["f"], w)
         jobs.append(dict(op="tangents", name=n, nv=len(p["uv"]), ni=int(p["f"].size), pos=b.put(p["drape"].astype(np.float32)), nrm=b.put(p["n"].astype(np.float32)),
                          uv=b.put(p["uv"].astype(np.float32)), idx=b.put(p["f"].astype(np.uint32))))
@@ -229,7 +258,10 @@ def main():
                 p[k] = p[k][old]
         p["uv"] = p["uv"][old]
         p["f"] = inv.reshape(-1, 3)
-        t = unit(tv - p["n"] * (tv * p["n"]).sum(1, keepdims=True))
+        t = tv - p["n"] * (tv * p["n"]).sum(1, keepdims=True)
+        bad = np.linalg.norm(t, axis=1) < 1e-4
+        alt = np.cross(p["n"], np.where(np.abs(p["n"][:, :1]) < 0.9, [[1.0, 0, 0]], [[0, 1.0, 0]]))
+        t = unit(np.where(bad[:, None], alt, t))
         p["t"] = np.concatenate([t, np.where(uk % 2 == 1, -1.0, 1.0)[:, None]], 1)
         # rest-pose normals/tangents such that three's skinning gives exactly the draped ones
         M = np.linalg.inv(np.einsum("nb,bij->nij", p["W"], A))
@@ -248,6 +280,8 @@ def main():
             for k in ("f", "uv", "rest", "drape", "W", "n", "t", "rn", "rt"):
                 out[f"{l}/{n}/{k}"] = p[k].astype(np.int32 if k == "f" else np.float32)
     for n in fine:
+        nr = fine[n]["nr"]
+        fine[n]["f"] = fine[n]["f"][:nr]
         out[f"fine/{n}/isl"] = np.concatenate([fine[n]["isl"]] * 2)
         for k in ("f", "uv", "drape", "nfine", "body", "S", "skeys", "W", "vi"):
             out[f"fine/{n}/{k}"] = fine[n][k]
