@@ -689,7 +689,8 @@ const fits = (size) => async () => {
     }
     await page.evaluate(() => ((window.dev.net.room = null), window.dev.say()));
     // instruments: every state at once, one to four viewports
-    for (const [n, side] of [[1], [2], [2, true], [3], [4]]) {
+    // nobody splits the picture of a phone
+    for (const [n, side] of size[1] < 480 ? [[1]] : [[1], [2], [2, true], [3], [4]]) {
       await page.evaluate(([n, side, long]) => {
         const d = window.dev;
         d.game.settings.graphics.showFps = true;
@@ -784,7 +785,7 @@ const cost = async () => {
   }
 };
 
-const tests = { 'xbox pad only': walk('xbox'), 'ps4 pad only': walk('ps4'), 'keyboard only': walk('keyboard'), 'cup, xbox pad': cup('xbox'), 'cup, ps4 pad': cup('ps4'), 'cup, keyboard': cup('keyboard'), 'times, ghost, cup for four': timesAndGhost, 'four devices': four, 'links, mouse, devices': odds, 'courses, bike by mouse': courses, 'fits 1280x720': fits([1280, 720]), 'fits 1512x982': fits([1512, 982]), 'fits 1920x1080': fits([1920, 1080]) };
+const tests = { 'xbox pad only': walk('xbox'), 'ps4 pad only': walk('ps4'), 'keyboard only': walk('keyboard'), 'cup, xbox pad': cup('xbox'), 'cup, ps4 pad': cup('ps4'), 'cup, keyboard': cup('keyboard'), 'times, ghost, cup for four': timesAndGhost, 'four devices': four, 'links, mouse, devices': odds, 'courses, bike by mouse': courses, 'fits 1280x720': fits([1280, 720]), 'fits 1512x982': fits([1512, 982]), 'fits 1920x1080': fits([1920, 1080]), 'fits a phone 844x390': fits([844, 390]) };
 const only = process.argv[2];
 const t0 = Date.now();
 let failed = 0;

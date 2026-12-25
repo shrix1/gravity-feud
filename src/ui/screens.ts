@@ -31,12 +31,16 @@ export const title = (c: Ctx): Make => () => {
   const room = roomFromUrl();
   const gl = h('span.g');
   const line = h('div.press', null, gl, h('span', null, room ? `Press any button to join room ${room}` : 'Press any button'));
-  const el = h('section.title', null, h('div.tapeline.t1'), h('div.tapeline.t2'), raw(logoSvg()), line);
+  // a phone or a tablet on its own: the menus answer to a finger, the bike does not
+  const bare = matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches;
+  const need = h('div.need', { hidden: '' }, 'To ride you need a game controller or a keyboard. Connect one to this device.');
+  const el = h('section.title', null, h('div.tapeline.t1'), h('div.tapeline.t2'), raw(logoSvg()), line, need);
   // before anything is touched, a connected pad is the better guess
   const guess = () => {
     const pad = game.input.devices().find((d) => d.kind !== 'keyboard');
     const untouched = !s.mouse && !touched && !game.input.lastDevice.startsWith('pad:');
     gl.innerHTML = menuGlyph(untouched && pad ? pad.kind : s.kind, 'ok');
+    need.hidden = !bare || !!pad;
   };
   let touched = false;
   const go = () => {
