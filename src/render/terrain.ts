@@ -546,7 +546,9 @@ export class Terrain {
       const n = T.normalWorldGeometry.normalize().toVar();
       const q = this.farAt(look, p, n, p.sub(T.cameraPosition).length());
       gN.assign(q.normal);
-      glow.assign(T.vec3(0));
+      // the picture is made for things that lie there; a light is seen from much farther away than it is large
+      if (sky?.look.night) glow.assign(rgb(0xffb260).mul(T.texture(this.valley!.rt.textures[1], p.xz.sub(T.vec2(this.valley!.lo.x, this.valley!.lo.y)).div(T.vec2(this.valley!.size.x, this.valley!.size.y))).bias(T.float(-2)).a.mul(14)));
+      else glow.assign(T.vec3(0));
       if (!wet) return q.colour;
       const c = q.colour.toVar();
       const deep = T.attribute('deep', 'float').toVar();
@@ -557,7 +559,7 @@ export class Terrain {
         c.assign(T.mix(c, rgb(look.shore ?? 0x8f8a7c), w.shore.mul(0.75)));
         c.assign(T.mix(c, w.colour, w.mask));
         gN.assign(T.mix(gN, T.vec3(0, 1, 0), w.mask).normalize());
-        glow.assign(w.light.mul(w.mask));
+        glow.assign(T.mix(glow, w.light, w.mask));
       });
       return c;
     })();
@@ -590,7 +592,7 @@ export class Terrain {
     const relief = T.property('vec4', 'paintRelief');
     const colour = T.Fn(() => {
       const q = farColour(L, look, T.positionWorld.toVar(), T.normalWorldGeometry.normalize().toVar());
-      relief.assign(T.vec4(q.rough.mul(0.5).add(0.5), q.fine.mul(0.5).add(0.5), 1));
+      relief.assign(T.vec4(q.rough.mul(0.5).add(0.5), q.fine.mul(0.5).add(0.5), q.lamp));
       // square roots, or eight bits would be too coarse for dark woods
       return T.vec4(q.colour.max(0).sqrt(), q.mask);
     })();
@@ -810,7 +812,10 @@ function dots(n: number, cells: number): THREE.DataTexture {
  * What a hillside looks like from a kilometre away: woods, clearings, rock and snow. Only used to paint the valley, never per frame.
  * `mask`: where crowns (or, in the desert, bushes) are added when it is drawn. `rough`: how much the surface leans to x and z.
  */
-function farColour(L: GroundLayers, look: FarLook, p: N, n: N): { colour: N; mask: N; rough: N; fine: N } {
+function farColour(L: GroundLayers, look: FarLook, p: N, n: N): { colour: N; mask: N; rough: N; fine: N; lamp: N } {
+  // Windows and street lamps: only seen at night. (An expression, not a var: it only leaves by the second picture, and three.js drops
+  // what is assigned to a var on the way there.)
+  let lamp: N = T.float(0);
   const a = T.mx_fractal_noise_float(p.xz.mul(0.0045), 4).toVar();
   const b = T.mx_fractal_noise_float(p.xz.mul(0.045), 3).toVar();
   const h = p.y.add(a.mul(120)).toVar();
@@ -832,13 +837,14 @@ function farColour(L: GroundLayers, look: FarLook, p: N, n: N): { colour: N; mas
   const lone = falloff(0.1, 0.17, T.mx_worley_noise_float(p.xz.mul(0.021).add(b.mul(0.2)))).mul(look.crowns ?? 1);
   // People live down there. Where the valley is flat and open lie their fields, straight-edged, each region ploughed its own way,
   // with a hedge between neighbours; that, a road, a river and a few roofs are what tells the eye how far away all this is.
+  // (the dice below only take numbers from zero up: hence the large offsets)
   const farmed = look.scrub === undefined && (look.crowns ?? 1) > 0.5 ? 1 : 0;
   const lie = T.mx_noise_float(p.xz.mul(0.00031).add(5)).mul(3.1).floor().mul(0.63).add(0.4).toVar();
   const fx = p.x.mul(T.cos(lie)).sub(p.z.mul(T.sin(lie))).add(b.mul(3)).toVar();
   const fz = p.x.mul(T.sin(lie)).add(p.z.mul(T.cos(lie))).toVar();
   const row = fz.div(96).floor().toVar();
-  const cell = T.vec2(fx.div(170).add(T.hash(row.add(lie.mul(97))).mul(7)), fz.div(96)).toVar();
-  const lot = T.hash(cell.x.floor().mul(127.1).add(row.mul(311.7)).add(lie.mul(53))).toVar();
+  const cell = T.vec2(fx.div(170).add(T.hash(row.add(lie.mul(97)).add(9e4)).mul(7)), fz.div(96)).toVar();
+  const lot = T.hash(cell.x.floor().mul(127.1).add(row.mul(311.7)).add(lie.mul(53)).add(4e5)).toVar();
   const rim = T.min(cell.x.fract().min(cell.x.fract().oneMinus()).mul(170), cell.y.fract().min(cell.y.fract().oneMinus()).mul(96));
   const crop = T.mix(T.mix(meadow, rgb(look.mid).mul(1.75), 0.6), T.select(lot.greaterThan(0.72), hay.mul(1.12), T.select(lot.greaterThan(0.55), rgb(0x5d5136), rgb(look.mid).mul(1.3).add(T.vec3(0.01, 0.014, 0)))), T.step(0.3, lot).mul(0.8));
   const furrow = T.sin(fx.mul(0.9)).mul(0.05).add(1);
@@ -858,11 +864,18 @@ function farColour(L: GroundLayers, look: FarLook, p: N, n: N): { colour: N; mas
     // farmsteads and villages along the road
     const near = falloff(0.012, 0.026, way).mul(T.smoothstep(0.34, 0.46, T.mx_noise_float(p.xz.mul(0.0011).add(9)))).mul(T.smoothstep(0.008, 0.012, stream)).mul(low).toVar();
     const plot = p.xz.div(24).toVar();
-    const roll = T.hash(plot.x.floor().mul(12.9).add(plot.y.floor().mul(78.2))).toVar();
+    const roll = T.hash(plot.x.floor().mul(12.9).add(plot.y.floor().mul(78.2)).add(4e5)).toVar();
     const house = falloff(0.26, 0.34, plot.fract().sub(0.5).abs().mul(T.vec2(1, 1.35)).x.max(plot.fract().sub(0.5).abs().mul(T.vec2(1, 1.35)).y)).mul(T.step(0.52, roll)).mul(near);
+    const lantern = p.xz.div(46).toVar();
+    lamp = falloff(0.16, 0.4, plot.fract().sub(0.5).length()).mul(T.step(0.7, roll)).mul(near).max(falloff(0.1, 0.22, lantern.fract().sub(0.5).length()).mul(falloff(0.003, 0.0044, way)).mul(near).mul(0.8));
     green.assign(T.mix(green, rgb(0xa39c8c), road.mul(0.85)));
     green.assign(T.mix(green, T.select(roll.greaterThan(0.8), rgb(0xb9b4a8), T.select(roll.greaterThan(0.66), rgb(0x7a3b2a), rgb(0x5c4a3c))), house));
   }
+  // and farms that stand alone; fewer of them in the desert
+  const ground = p.xz.div(420).toVar();
+  const who = T.hash(ground.x.floor().mul(41.3).add(ground.y.floor().mul(289.1)).add(9e4)).toVar();
+  const yard = ground.fract().sub(T.vec2(who.mul(13).fract(), who.mul(29).fract()).mul(0.7).add(0.15)).length().mul(420);
+  lamp = lamp.max(falloff(5, 11, yard).mul(T.step(look.scrub === undefined ? 0.62 : 0.86, who)).mul(falloff(0.05, 0.14, lean)).mul(look.scrub === undefined ? falloff(look.treeLine - 260, look.treeLine - 60, h) : 1));
   const bare = T.smoothstep(look.treeLine - 90, look.treeLine + 90, h).max(steep.mul(0.85)).toVar();
   const c = T.mix(green, rgb(look.rock).mul(rockTex), bare).toVar();
   const snow = T.smoothstep(look.snowLine - 60, look.snowLine + 120, h.add(b.mul(90))).mul(falloff(0.28, 0.5, lean)).toVar();
@@ -888,5 +901,5 @@ function farColour(L: GroundLayers, look: FarLook, p: N, n: N): { colour: N; mas
     mask.assign(T.smoothstep(-0.3, 0.5, a.add(T.mx_noise_float(p.xz.mul(0.009)).mul(0.7))).mul(0.55).add(banks.mul(0.75)).clamp(0, 1).mul(bed.mul(0.9).oneMinus()).mul(falloff(0.12, 0.3, lean)));
   } else mask.assign(open.oneMinus().mul(bare.oneMinus()).mul(snow.oneMinus()));
   const rough = T.vec2(b, T.mx_fractal_noise_float(p.xz.mul(0.045).add(31), 3)).mul(T.mix(0.42, 0.18, snow).mul(look.relief ?? 1));
-  return { colour: c, mask, rough, fine: T.mx_fractal_noise_float(p.xz.mul(0.02).add(3), 3) };
+  return { colour: c, mask, rough, fine: T.mx_fractal_noise_float(p.xz.mul(0.02).add(3), 3), lamp };
 }

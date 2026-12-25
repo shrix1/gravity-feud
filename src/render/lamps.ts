@@ -98,7 +98,7 @@ export class Lamps {
     // two lamps in one: the helmet throws far and narrow, the bar fills the foreground
     const far = T.smoothstep(0.82, 0.99, c).div(d.div(b.w).pow(2).add(1));
     // (and a little spills to all sides, or the ground right behind the rider would be a black hole)
-    const wide = T.smoothstep(-0.35, 0.97, c).mul(0.4).add(0.035).div(d.div(9).pow(2).add(1));
+    const wide = T.smoothstep(-0.55, 0.95, c).mul(0.42).add(0.055).div(d.div(9).pow(2).add(1));
     return a.w.mul(far.add(wide)).mul(falloff(95, 135, d)).mul(T.smoothstep(0.15, 0.9, d));
   }
   private each(f: (a: N, b: N) => void, most = MOST) {
