@@ -451,9 +451,9 @@ export class Dresser {
         const line = T.step(x, 0.021).max(T.step(0.029, x).mul(T.step(x, 0.036)));
         const paint = T.select(C.sub(H).abs().dot(T.vec3(1)).lessThan(0.25), S, C);
         // cloth of flat fibres, over two and under two
-        const u = T.atan(at.x, at.z).mul(0.13).div(0.0085).floor();
-        const over = u.add(at.y.div(0.0085).floor()).mod(4);
-        const weave = T.select(over.lessThan(2), T.float(0.05), T.float(0.012));
+        const u = T.atan(at.x, at.z).mul(0.13).div(0.0052).floor();
+        const over = u.add(at.y.div(0.0052).floor()).mod(4);
+        const weave = T.select(over.lessThan(2), T.float(0.042), T.float(0.014));
         c.assign(T.select(striped, T.mix(c, cloth.mul(paint), line), T.select(carbon, T.vec3(weave), T.mix(T.vec3(0.86), H.div(H.r.max(H.g).max(H.b).max(0.02)), 0.42))));
       });
       // one colour from the shoulder to the wrist, and gloves that stand out from it

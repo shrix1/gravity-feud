@@ -506,6 +506,7 @@ export class Game implements GameApi {
   }
 
   private async prepare(cfg: RaceConfig, net: RaceStart | null) {
+    this.photo.close();
     this.phase = 'loading';
     this.cfg = cfg;
     this.raceNet = net;
@@ -637,6 +638,7 @@ export class Game implements GameApi {
     if (this.cfg) void this.startRace(this.cfg).catch(() => this.quitToMenu());
   }
   quitToMenu() {
+    this.photo.close();
     writeSave(this.saved);
     this.replay = null;
     this.opening = 0;
