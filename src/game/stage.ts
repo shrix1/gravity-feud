@@ -46,11 +46,11 @@ export class Stage {
     try {
       st.terrain.addFar(gfx, maps, layers, look.far, sky, level.plants < 0.5 ? 1536 : 2560);
       await models.scatter(world, st.foliage, look);
-      st.foliage.finish();
+      st.foliage.finish((x, z) => st.openAt(x, z));
       st.foliage.setLevel(level);
       progress(0.8, 'Hanging the banners');
       st.props = await Props.build(world, st.ground, models, sky, base, look.ranges ?? 0xffffff, look.rangeFade ?? 0);
-      st.particles = new Particles(st.ground, sky, world.def.biome, (x, z) => st.canopyAt(x, z), look.dustLight ?? 1);
+      st.particles = new Particles(st.ground, sky, world.def.biome, (x, z) => st.canopyAt(x, z), (x, z) => st.openAt(x, z), look.dustLight ?? 1);
       st.hazards = await HazardView.build(world, models, look.dustLight ?? 1);
       st.tracks = new Tracks(st.ground, !!look.snow);
       uWet.value = look.weather?.wet ?? 0;
@@ -60,7 +60,7 @@ export class Stage {
         st.storm = new Storm(look.weather, sky, level.plants < 0.5 ? 0.5 : level.plants < 1 ? 0.75 : 1);
         st.scene.add(st.storm.mesh);
       }
-      st.scene.add(st.tracks.mesh);
+      st.scene.add(st.tracks.mesh, st.tracks.spots);
       st.props.group.name = 'props';
       st.particles.group.name = 'particles';
       st.hazards.group.name = 'hazards';
@@ -84,6 +84,7 @@ export class Stage {
     this.foliage.weather = look.weather ?? null;
     this.foliage.sunSlope = terrain.sunSlope = Math.tan(((look.sky.elevation ?? 40) * Math.PI) / 180);
     terrain.shadowFar = level.shadowFar;
+    terrain.uSun.value.copy(sky.sunDir);
     sky.setLevel(level);
     sky.bake(gfx);
     sky.addTo(this.scene);
@@ -110,6 +111,15 @@ export class Stage {
     const i = Math.round(x - w.hf.x0);
     const j = Math.round(z - w.hf.z0);
     return i < 0 || j < 0 || i >= w.nx1 || j >= w.nz1 ? 0 : w.canopy[j * w.nx1 + i] / 255;
+  }
+
+  /** How much of the sky a place sees, by the same measure as the ground there (gAo in terrain.ts): less in hollows, between walls and under trees. */
+  openAt(x: number, z: number) {
+    const h = this.world.hf;
+    const i = Math.round((x - h.x0) * 2);
+    const j = Math.round((z - h.z0) * 2);
+    const open = i < 0 || j < 0 || i >= h.nx || j >= h.nz ? 1 : this.maps.shape[(j * h.nx + i) * 4 + 2] / 255;
+    return (0.34 + 0.66 * open) * (1 - 0.66 * this.canopyAt(x, z));
   }
 
   /**

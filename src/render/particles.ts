@@ -87,22 +87,27 @@ export class Particles {
   private readonly carry: number[] = [];
   private time = 0;
   private readonly canopy: (x: number, z: number) => number;
+  /** share of the sky a place sees, and how much light comes from there */
+  private readonly openAt: (x: number, z: number) => number;
+  private readonly fill: number;
 
   /** 0 dry … 1 soaked: dust turns into spray */
   wet = 0;
 
   private readonly sun: THREE.Vector3;
-  /** brightness of a shadow; under a covered sky there is none */
+  /** 1: a covered sky, no shadows */
   private readonly dark: number;
   /** what the ground of this mountain is mostly made of */
   private readonly home: Surf;
 
-  constructor(g: Ground, sky: Sky, biome: string, canopy: (x: number, z: number) => number, light = 1) {
+  constructor(g: Ground, sky: Sky, biome: string, canopy: (x: number, z: number) => number, openAt: (x: number, z: number) => number, light = 1) {
+    this.openAt = openAt;
+    this.fill = sky.look.fill ?? 1;
     this.g = g;
     this.home = biome === 'canyon' ? Surf.SAND : biome === 'highline' ? Surf.GRAVEL : Surf.DIRT;
     this.canopy = canopy;
     this.sun = sky.sunDir.clone();
-    this.dark = sky.look.sunPower > 2.6 ? 0.07 + 0.03 * (sky.look.fill ?? 1) : 1;
+    this.dark = sky.look.sunPower > 2.6 ? 0 : 1;
     // fine dust is paler than the earth it comes from
     this.colours = (DUST_COLOUR[biome] ?? DUST_COLOUR.evergreen).map((c, i) => new THREE.Color(c).lerp(new THREE.Color(0xe9dccb), i === Surf.WATER || i === Surf.SNOW ? 0 : 0.26));
 
@@ -215,19 +220,20 @@ export class Particles {
     this.colours.forEach((c, i) => i !== Surf.WATER && i !== Surf.WOOD && c.lerp(w, i === Surf.SNOW ? 1 : k));
   }
 
-  /** how much light there is: less under trees, and in the shadow of the land itself */
+  /** how much light there is: from the sky as much as the ground gets there, and from the sun where the land does not stand in its way */
   private shade(x: number, z: number, y = -1e9) {
-    let s = 1 - 0.8 * this.canopy(x, z);
-    if (y > -1e8 && this.dark < 1) {
+    if (this.dark === 1) return 1 - 0.7 * this.canopy(x, z);
+    let sun = 1 - 0.75 * this.canopy(x, z);
+    if (y > -1e8) {
       const d = this.sun;
       // (from a little above the ground: dust rises out of the shadow of small bumps)
       for (let t = 3; t < 100; t *= 1.6)
         if (this.g.w.hf.h(x + d.x * t, z + d.z * t) > y + d.y * t + 0.55) {
-          s *= this.dark;
+          sun = 0;
           break;
         }
     }
-    return s;
+    return 0.84 * sun + 0.17 * this.fill * this.openAt(x, z);
   }
 
   puff(x: number, y: number, z: number, vx: number, vy: number, vz: number, size: number, life: number, surf: number, alpha: number) {
@@ -241,7 +247,8 @@ export class Particles {
   }
   clod(x: number, y: number, z: number, vx: number, vy: number, vz: number, size: number, life: number, surf: number) {
     const c = this.colours[surf];
-    const s = 0.42;
+    // (they catch no shadows of their own)
+    const s = 0.42 * Math.min(1, 0.08 + this.shade(x, z, y));
     this.hard.add(x, y, z, this.time, vx, vy, vz, life, size, size * 0.7, 9.81, 0.25, c.r * s, c.g * s, c.b * s, 1);
   }
 

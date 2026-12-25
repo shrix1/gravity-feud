@@ -47,7 +47,7 @@ export interface BiomeLook {
 export const LOOKS: Record<string, BiomeLook> = {
   evergreen: {
     sky: { image: 'assets/sky/sky_b.webp', sunU: 0.59509, sunV: 0.23413, azimuth: 34 * DEG, elevation: 42, sunColour: 0xfff0dc, sunPower: 9, fill: 1.25, ground: 0x2a2a1c, hazeDensity: 0.00009, hazeTint: 0xb9cbe0, mistHeight: 0, mistDensity: 0.00026, clouds: 0.72 },
-    grade: { exposure: 1.05, contrast: 1.45, saturation: 1.5, cool: 0x070d14, warm: 0xfff4e2, vignette: 0.14, grain: 0.03 },
+    grade: { exposure: 0.98, contrast: 1.5, saturation: 1.45, cool: 0x070d14, warm: 0xfff4e2, vignette: 0.14, grain: 0.03 },
     shafts: 0.0028,
     ground: [
       { tint: [0.5, 0.49, 0.5], sat: 0.72 }, // packed dirt
@@ -66,7 +66,7 @@ export const LOOKS: Record<string, BiomeLook> = {
   },
   canyon: {
     sky: { image: 'assets/sky/sky_canyon.webp', sunU: 0.60046, sunV: 0.26147, azimuth: -74 * DEG, elevation: 27, lift: -15.9, sunColour: 0xffe2ba, sunPower: 11.5, ground: 0x6e4a34, fill: 2.3, skySat: 1.6, skyTint: 0xe6f1ff, hazeDensity: 0.00007, hazeTint: 0xdfd3c8, mistHeight: -40, mistDensity: 0.00025, clouds: 0.45 },
-    grade: { exposure: 0.95, contrast: 1.35, saturation: 1.22, cool: 0x0a0a14, warm: 0xfff0da, vignette: 0.14, grain: 0.028 },
+    grade: { exposure: 0.86, contrast: 1.46, saturation: 1.24, cool: 0x0a0a14, warm: 0xfff0da, vignette: 0.14, grain: 0.028 },
     shafts: 0.0016,
     ground: [
       { tint: [0.82, 0.78, 0.76], sat: 0.95 }, // packed red dirt
@@ -85,7 +85,7 @@ export const LOOKS: Record<string, BiomeLook> = {
   },
   highline: {
     sky: { image: 'assets/sky/sky_ridge.webp', sunU: 0.59729, sunV: 0.34302, azimuth: 46 * DEG, elevation: 32, sunColour: 0xffeed4, sunPower: 9.5, ground: 0x5c6350, hazeDensity: 0.00008, hazeTint: 0xc2d6ee, mistHeight: 0, mistDensity: 0.0002, clouds: 0.62 },
-    grade: { exposure: 0.92, contrast: 1.5, saturation: 1.4, cool: 0x060d18, warm: 0xfff3e0, vignette: 0.14, grain: 0.028 },
+    grade: { exposure: 0.8, contrast: 1.52, saturation: 1.38, cool: 0x060d18, warm: 0xfff3e0, vignette: 0.14, grain: 0.028 },
     shafts: 0.0016,
     ground: [
       { tint: [0.66, 0.65, 0.64], sat: 0.7 }, // rocky trail
@@ -109,21 +109,21 @@ export const LOOKS: Record<string, BiomeLook> = {
 const EVENING: Record<string, Pick<BiomeLook, 'grade' | 'shafts' | 'ranges' | 'dustLight'> & { sky: Partial<BiomeLook['sky']> }> = {
   evergreen: {
     sky: { image: 'assets/sky/eve_clouds.webp', sunU: 0.63831, sunV: 0.45972, azimuth: 38 * DEG, elevation: 15, lift: 7.7, skySat: 1.35, sunColour: 0xffc48c, sunPower: 9, ground: 0x2e2a22, hazeDensity: 0.0001, hazeTint: 0xd9d2cc, mistHeight: 10, mistDensity: 0.00042, clouds: 0.4, glow: 0.12 },
-    grade: { exposure: 1.15, contrast: 1.45, saturation: 1.35, cool: 0x080d1c, warm: 0xfff0dc, vignette: 0.2, grain: 0.03 },
+    grade: { exposure: 1.05, contrast: 1.5, saturation: 1.34, cool: 0x080d1c, warm: 0xfff0dc, vignette: 0.2, grain: 0.03 },
     shafts: 0.0034,
     ranges: 0xe6c4ac,
     dustLight: 0.66,
   },
   canyon: {
     sky: { image: 'assets/sky/eve_desert.webp', sunU: 0.59998, sunV: 0.46606, azimuth: -40 * DEG, elevation: 14, lift: 7.9, skySat: 1.4, skyTint: 0xffffff, sunColour: 0xffb478, sunPower: 9.5, fill: 1.45, ground: 0x54342a, hazeDensity: 0.00009, hazeTint: 0xd8c8c4, mistHeight: -30, mistDensity: 0.00028, clouds: 0.25, glow: 0.1 },
-    grade: { exposure: 0.92, contrast: 1.45, saturation: 1.15, cool: 0x0c0c1e, warm: 0xffeeda, vignette: 0.2, grain: 0.03 },
+    grade: { exposure: 0.84, contrast: 1.5, saturation: 1.18, cool: 0x0c0c1e, warm: 0xffeeda, vignette: 0.2, grain: 0.03 },
     shafts: 0.0022,
     ranges: 0xecbca0,
     dustLight: 0.62,
   },
   highline: {
     sky: { image: 'assets/sky/eve_clouds.webp', sunU: 0.63831, sunV: 0.45972, azimuth: 48 * DEG, elevation: 14, lift: 6.7, skySat: 1.35, skyTint: 0xffffff, sunColour: 0xffc090, sunPower: 8.5, ground: 0x4a463e, hazeDensity: 0.00009, hazeTint: 0xd4d4dc, mistHeight: 0, mistDensity: 0.0003, clouds: 0.35, glow: 0.11 },
-    grade: { exposure: 1.05, contrast: 1.45, saturation: 1.3, cool: 0x0a1022, warm: 0xfff0de, vignette: 0.2, grain: 0.03 },
+    grade: { exposure: 0.94, contrast: 1.5, saturation: 1.28, cool: 0x0a1022, warm: 0xfff0de, vignette: 0.2, grain: 0.03 },
     shafts: 0.002,
     ranges: 0xf2c8b0,
     dustLight: 0.68,
@@ -133,7 +133,7 @@ const EVENING: Record<string, Pick<BiomeLook, 'grade' | 'shafts' | 'ranges' | 'd
 const STORM: Record<string, Pick<BiomeLook, 'grade' | 'shafts' | 'ranges' | 'rangeFade' | 'weather' | 'dustLight'> & { sky: Partial<BiomeLook['sky']>; far?: Partial<FarLook> }> = {
   evergreen: {
     sky: { image: 'assets/sky/storm_rain.webp', sunU: 0.46667, sunV: 0.30737, azimuth: 38 * DEG, elevation: 38, skySat: 1.1, skyTint: 0xc3cfdf, sunColour: 0xdde8f6, sunPower: 1.7, ground: 0x24251c, hazeDensity: 0.00042, hazeTint: 0x9db0c4, mistHeight: 20, mistDensity: 0.0012, clouds: 0, glow: 0.04 },
-    grade: { exposure: 2.1, contrast: 1.45, saturation: 1.3, cool: 0x060b13, warm: 0xf6f6fa, vignette: 0.24, grain: 0.034 },
+    grade: { exposure: 1.9, contrast: 1.5, saturation: 1.24, cool: 0x060b13, warm: 0xf6f6fa, vignette: 0.24, grain: 0.034 },
     shafts: 0,
     ranges: 0xa9b4c2,
     rangeFade: 0.7,
@@ -142,7 +142,7 @@ const STORM: Record<string, Pick<BiomeLook, 'grade' | 'shafts' | 'ranges' | 'ran
   },
   canyon: {
     sky: { image: 'assets/sky/storm_sand.webp', sunU: 0.60339, sunV: 0.23804, azimuth: -42 * DEG, elevation: 36, skySat: 0.6, skyTint: 0xf0c08c, sunColour: 0xffcfa0, sunPower: 4.6, ground: 0x7a4a30, hazeDensity: 0.0021, hazeTint: 0xf5f5f7, mistHeight: -40, mistDensity: 0.0009, clouds: 0, glow: 0.2 },
-    grade: { exposure: 1.75, contrast: 1.4, saturation: 1.05, cool: 0x100c0e, warm: 0xfff3e4, vignette: 0.24, grain: 0.034 },
+    grade: { exposure: 1.42, contrast: 1.5, saturation: 1.1, cool: 0x100c0e, warm: 0xfff3e4, vignette: 0.24, grain: 0.034 },
     shafts: 0.0018,
     ranges: 0xe0b088,
     rangeFade: 1,
@@ -151,7 +151,7 @@ const STORM: Record<string, Pick<BiomeLook, 'grade' | 'shafts' | 'ranges' | 'ran
   },
   highline: {
     sky: { image: 'assets/sky/storm_snow.webp', sunU: 0.25696, sunV: 0.14331, azimuth: 46 * DEG, elevation: 44, skySat: 0.9, skyTint: 0xe6ebf2, sunColour: 0xfff6ec, sunPower: 2.3, ground: 0x8d97a6, hazeDensity: 0.0021, hazeTint: 0xc9d5e4, mistHeight: 0, mistDensity: 0.0007, clouds: 0, glow: 0.05 },
-    grade: { exposure: 1.95, contrast: 1.5, saturation: 1.2, cool: 0x070d16, warm: 0xfff8f0, vignette: 0.24, grain: 0.03 },
+    grade: { exposure: 1.6, contrast: 1.54, saturation: 1.14, cool: 0x070d16, warm: 0xfff8f0, vignette: 0.24, grain: 0.03 },
     shafts: 0,
     ranges: 0xb4c0d0,
     rangeFade: 0.9,

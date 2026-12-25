@@ -20,8 +20,98 @@ interface Trace {
   on: boolean;
 }
 
+/** quads under a rider: one below each tyre, a wide faint one below the whole bike */
+const SPOTS = [[1, 0.21, 0.1, 0.62], [-1, 0.21, 0.1, 0.62], [0, 0.95, 0.4, 0.24]] as const;
+
+/**
+ * The dark wedge between a tyre and the ground, the first thing the eye looks for when it wants to know whether something has
+ * weight. No shadow map is fine enough for it, and under a grey sky there is no shadow at all. In a jump it comes loose and fades.
+ */
+class Spots {
+  readonly mesh: THREE.Mesh;
+  private readonly at: THREE.InstancedBufferAttribute;
+  private readonly lie: THREE.InstancedBufferAttribute;
+  private readonly was: THREE.InstancedBufferAttribute;
+  private readonly g: Ground;
+  constructor(g: Ground, snow: boolean) {
+    this.g = g;
+    const geo = new THREE.InstancedBufferGeometry();
+    const p = new THREE.PlaneGeometry(2, 2, 2, 2).rotateX(-Math.PI / 2);
+    geo.setIndex(p.index);
+    for (const k of ['position', 'normal', 'uv']) geo.setAttribute(k, p.attributes[k]);
+    const mk = (n: string) => {
+      const a = new THREE.InstancedBufferAttribute(new Float32Array(9 * 3 * 4), 4);
+      a.setUsage(THREE.DynamicDrawUsage);
+      geo.setAttribute(n, a);
+      return a;
+    };
+    this.at = mk('spotA'); // place, strength
+    this.lie = mk('spotB'); // direction, slope along and across
+    this.was = mk('spotC'); // place in the last picture, which of the three
+    geo.instanceCount = 0;
+    const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false });
+    m.polygonOffset = true;
+    m.polygonOffsetFactor = -4;
+    m.polygonOffsetUnits = -4;
+    const a = T.attribute('spotA', 'vec4');
+    const b = T.attribute('spotB', 'vec4');
+    const c = T.attribute('spotC', 'vec4');
+    const vK = T.varyingProperty('float', 'vK');
+    m.positionNode = T.Fn((builder: N) => {
+      const size = T.select(c.w.greaterThan(1.5), T.vec2(SPOTS[2][1], SPOTS[2][2]), T.vec2(SPOTS[0][1], SPOTS[0][2]));
+      const u = T.positionGeometry.z.mul(size.x).toVar();
+      const v = T.positionGeometry.x.mul(size.y).toVar();
+      vK.assign(a.w);
+      const off = T.vec3(b.x.mul(u).add(b.y.mul(v)), u.mul(b.z).add(v.mul(b.w)).add(0.014), b.y.mul(u).sub(b.x.mul(v))).toVar();
+      if (builder.needsPreviousData?.()) T.positionPrevious.assign(c.xyz.add(off));
+      return a.xyz.add(off);
+    })();
+    const r = T.uv().sub(0.5).mul(2).length();
+    m.colorNode = rgb(snow ? 0x1c2633 : 0x0a0806);
+    m.opacityNode = vK.mul(T.exp(r.mul(r).mul(-3.6))).mul(falloff(0.85, 1, r));
+    this.mesh = new THREE.Mesh(geo, m);
+    this.mesh.name = 'spots';
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = 2;
+  }
+  update(riders: BikeState[]) {
+    const { g } = this;
+    let n = 0;
+    for (const s of riders) {
+      const fx = Math.sin(s.yaw);
+      const fz = Math.cos(s.yaw);
+      SPOTS.forEach(([end, half, , strong], k) => {
+        const x = s.x + fx * REACH * end;
+        const z = s.z + fz * REACH * end;
+        const foot = s.y + Math.sin(s.pitch) * REACH * end;
+        const y = g.height(x, z, foot + 0.4);
+        const up = Math.max(0, foot - y);
+        const gone = s.mode === RiderMode.CRASH || up > 0.9 ? 0 : 1 - Math.min(1, up / (k === 2 ? 0.9 : 0.55));
+        const e = Math.min(half, 0.3);
+        const i = n++;
+        if (i >= this.at.count) return;
+        // where the ground jumps (the edge of a plank) the spot lies flat
+        const lean = (dx: number, dz: number) => {
+          const q = (g.height(x + dx * e, z + dz * e, foot + 0.4) - g.height(x - dx * e, z - dz * e, foot + 0.4)) / (2 * e);
+          return Math.abs(q) < 1.6 ? q : 0;
+        };
+        const jump = Math.hypot(this.at.getX(i) - x, this.at.getZ(i) - z) > 3;
+        this.was.setXYZW(i, jump ? x : this.at.getX(i), jump ? y : this.at.getY(i), jump ? z : this.at.getZ(i), k);
+        this.at.setXYZW(i, x, y, z, strong * gone * gone);
+        this.lie.setXYZW(i, fx, fz, gone > 0 ? lean(fx, fz) : 0, gone > 0 ? lean(fz, -fx) : 0);
+      });
+    }
+    (this.mesh.geometry as THREE.InstancedBufferGeometry).instanceCount = Math.min(n, this.at.count);
+    for (const q of [this.at, this.lie, this.was]) q.needsUpdate = true;
+  }
+}
+
 export class Tracks {
   readonly mesh: THREE.Mesh;
+  private readonly under: Spots;
+  get spots() {
+    return this.under.mesh;
+  }
   private readonly from: THREE.InstancedBufferAttribute;
   private readonly to: THREE.InstancedBufferAttribute;
   private readonly how: THREE.InstancedBufferAttribute;
@@ -33,6 +123,7 @@ export class Tracks {
 
   constructor(g: Ground, snow: boolean) {
     this.g = g;
+    this.under = new Spots(g, snow);
     const geo = new THREE.InstancedBufferGeometry();
     const p = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
     geo.setIndex(p.index);
@@ -123,6 +214,7 @@ export class Tracks {
   update(dt: number, riders: BikeState[]) {
     this.time += dt;
     this.uNow.value = this.time;
+    this.under.update(riders);
     riders.forEach((s, i) => {
       const off = s.mode !== RiderMode.RIDE && s.mode !== RiderMode.FINISHED;
       const fx = Math.sin(s.yaw) * REACH;

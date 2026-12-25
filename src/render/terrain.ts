@@ -9,6 +9,7 @@ import type { Gfx } from './gfx.ts';
 import type { Sky } from './sky.ts';
 import type { World } from '../../shared/world.ts';
 import type { Weather } from './looks.ts';
+import { split } from './lib/split.js';
 import { falloff, matte, type N, rgb, T } from './tsl.ts';
 
 const Q = 32;
@@ -205,8 +206,11 @@ export class Terrain {
       const n2 = T.mx_noise_float(xz.mul(1.9)).toVar();
       const n0 = T.mx_noise_float(xz.mul(0.045)).toVar();
 
-      const trail = T.smoothstep(-0.35, 0.3, edge.add(n2.mul(0.22)).add(n1.mul(0.2))).toVar();
-      const shoulder = T.smoothstep(-2.6, -0.1, edge.add(n1.mul(0.9))).mul(trail.oneMinus()).toVar();
+      // the meadow, the needles or the sand creep in from both sides, in bays and tongues, as far as nobody rides
+      const creep = T.smoothstep(-0.25, 0.55, n0.add(n1.mul(0.6))).mul(2.5).mul(falloff(0.02, 0.14, tr.g));
+      const bare = edge.sub(creep).toVar();
+      const trail = T.smoothstep(-0.35, 0.3, bare.add(n2.mul(0.22)).add(n1.mul(0.2))).toVar();
+      const shoulder = T.smoothstep(-2.6, -0.1, bare.add(n1.mul(0.9))).mul(trail.oneMinus()).toVar();
       const rock = T.smoothstep(0.23, 0.36, slope.add(n1.mul(0.05)).add(n2.mul(0.03))).toVar();
       const canopy = cv.r;
       const grass = cv.g.mul(shoulder.mul(0.75).oneMinus()).toVar();
@@ -326,7 +330,10 @@ export class Terrain {
       const stoneT = T.vec2(0).toVar();
       const stoneK = T.float(0).toVar();
       T.If(dist.lessThan(52).and(trail.greaterThan(0.05)), () => {
-        for (const [cell, rMin, rMax, share, seed] of [[0.36, 0.06, 0.19, 0.42, 3.1], [1.25, 0.05, 0.13, 0.4, 17.7]] as const) {
+        // (never larger than a fist: whatever is bigger is a real stone. Their grain comes from the photo of the gravel)
+        const lin = info[6].mean.map((v) => (v / 255) ** 2.2);
+        const grain = T.texture(A, xz.mul(2.3)).depth(T.int(6)).grad(dx.xz.mul(2.3), dy.xz.mul(2.3)).rgb.div(T.vec3(lin[0], lin[1], lin[2])).clamp(0.35, 1.9).toVar();
+        for (const [cell, rMin, rMax, share, seed] of [[0.3, 0.07, 0.17, 0.42, 3.1], [0.7, 0.05, 0.095, 0.3, 17.7]] as const) {
           const g = xz.div(cell).toVar();
           const id = g.floor().toVar();
           const h = (k: number) => T.hash(id.x.mul(127.1).add(id.y.mul(311.7)).add(seed + k * 57.3));
@@ -342,11 +349,12 @@ export class Terrain {
           const tone = h(7).mul(0.62).add(0.62);
           const s6 = info[6].mean;
           const t6 = this.tints[6].tint;
-          const stone = T.vec3((s6[0] / 255) ** 2.2 * t6[0], (s6[1] / 255) ** 2.2 * t6[1], (s6[2] / 255) ** 2.2 * t6[2]).mul(0.98).mul(tone).mul(n2.mul(0.35).add(1));
-          // a dark rim of shade, then the dome
-          col.mulAssign(T.float(1).sub(T.step(h(6), T.float(share).mul(thick.clamp(0.1, 1.4))).mul(falloff(1, 1.35, q)).mul(0.4)));
-          col.assign(T.mix(col, stone, on));
-          stoneT.assign(T.mix(stoneT, v.div(rr).mul(q.mul(q)).mul(0.95), on));
+          const stone = T.vec3((s6[0] / 255) ** 2.2 * t6[0], (s6[1] / 255) ** 2.2 * t6[1], (s6[2] / 255) ** 2.2 * t6[2]).mul(tone).mul(grain);
+          // shade on the side away from the sun, then the dome
+          const lee = T.smoothstep(-0.2, 0.8, v.div(v.length().max(0.001)).dot(this.uSun.xz.normalize().negate()));
+          col.mulAssign(T.float(1).sub(T.step(h(6), T.float(share).mul(thick.clamp(0.1, 1.4))).mul(falloff(1, 1.6, q)).mul(lee).mul(0.5)));
+          col.assign(T.mix(col, stone, on.mul(0.8)));
+          stoneT.assign(T.mix(stoneT, v.div(rr).mul(1.1), on));
           stoneK.assign(stoneK.max(on));
         }
         const near = falloff(20, 52, dist).mul(trail).mul(pud.oneMinus());
@@ -363,16 +371,16 @@ export class Terrain {
       const lat = tr.g.oneMinus().mul(2.6).add(n0.mul(0.55)).add(n1.mul(0.07)).add(n2.mul(0.02)).toVar();
       const rut = T.float(0).toVar();
       const rutD = T.float(0).toVar();
-      for (const [c, wd, a] of [[0.34, 0.085, 1], [0.86, 0.075, 0.8], [1.42, 0.09, 0.6], [2.02, 0.08, 0.4]] as const) {
+      for (const [c, wd, a] of [[0.8, 0.11, 1], [1.55, 0.1, 0.6]] as const) {
         const q = lat.sub(c).div(wd).toVar();
         const e = T.exp(q.mul(q).negate()).mul(a).toVar();
         rut.addAssign(e);
         rutD.addAssign(e.mul(q));
       }
       const rutK = trail.mul(T.smoothstep(0.035, 0.09, sl)).mul(rock.oneMinus()).mul(falloff(22, 85, dist)).mul(T.smoothstep(-0.45, 0.35, n0.add(n1.mul(0.5)).add(0.2))).mul(T.smoothstep(0.05, 0.3, tr.g)).toVar();
-      col.mulAssign(T.float(1).sub(rut.mul(rutK).mul(0.3)));
+      col.mulAssign(T.float(1).sub(rut.mul(rutK).mul(0.13)));
       rough.mulAssign(T.float(1).sub(rut.mul(rutK).mul(0.12)));
-      const rutN = side.div(sl).mul(rutD.mul(rutK).mul(0.42)).toVar();
+      const rutN = side.div(sl).mul(rutD.mul(rutK).mul(1.05)).toVar();
       const fade = falloff(8, 70, dist).mul(0.55).add(0.75).mul(worn.mul(0.35).oneMinus());
       const t = nrm.mul(2).sub(1).mul(fade).mul(pud.oneMinus()).mul(stoneK.mul(0.6).oneMinus()).add(T.vec2(rutN.x, rutN.y.negate())).add(T.vec2(stoneT.x, stoneT.y.negate())).toVar();
       const bump = T.float(1).toVar();
@@ -429,7 +437,7 @@ export class Terrain {
         t.addAssign(T.vec2(ripple, ripple.mul(0.3)));
         // hollows gather blue shade, crests are swept clean
         col.mulAssign(T.mix(T.vec3(1), T.vec3(0.8, 0.87, 0.97), falloff(-0.4, 0.1, d0).mul(sn).mul(0.75)));
-        const spark = wx ? T.float(0) : T.smoothstep(0.965, 0.995, T.mx_cell_noise_float(xz.mul(95))).mul(falloff(3, 14, dist)).mul(sn);
+        const spark = wx ? T.float(0) : T.smoothstep(0.965, 0.995, T.mx_cell_noise_float(xz.mul(95))).mul(falloff(1.5, 4.5, dist)).mul(sn);
         rough.subAssign(spark.mul(0.6));
         gShine.assign(T.mix(gShine, T.float(0.4).add(spark.mul(2)), sn));
       }
@@ -467,6 +475,19 @@ export class Terrain {
     m.aoNode = gAo;
     m.normalNode = T.cameraViewMatrix.transformDirection(gNormal);
     m.shadowSide = THREE.FrontSide;
+    // Beyond the last shadow map the woods still throw their shade: the map of the crowns, looked up along the way to the sun
+    const run = this.uSun.xz.div(this.uSun.y.max(0.15));
+    m.receivedShadowNode = T.Fn(([shadow]: [N]) => {
+      const p = T.positionWorld;
+      const k = T.smoothstep(this.uShadowFar.mul(0.8), this.uShadowFar, p.sub(T.cameraPosition).length()).toVar();
+      const out = T.vec3(shadow).toVar();
+      T.If(k.greaterThan(0.001), () => {
+        const c = T.float(0).toVar();
+        for (const [h, w] of [[4, 0.95], [9, 0.85], [15, 0.6], [22, 0.35]]) c.assign(c.max(T.texture(this.coverTex, this.uvTrail(p.xz.add(run.mul(h)))).level(1).r.mul(w)));
+        out.assign(T.mix(out, out.min(T.vec3(T.float(1).sub(c.mul(0.78)))), k));
+      });
+      return out;
+    }) as never;
     return m;
   }
 
@@ -662,9 +683,9 @@ export class Terrain {
     const corner = Math.sqrt(1 + t * t * (1 + cam.aspect * cam.aspect));
     const near = cam.near;
     const far = this.shadowFar;
+    this.uShadowFar.value = far;
     for (let c = 0; c < 3; c++) {
-      const q = (c + 1) / 3;
-      const end = c === 2 ? far : (near + (far - near) * q + near * (far / near) ** q) / 2;
+      const end = split(near, far, c + 1);
       // hills up to 30 m high may stand between the sun and the last thing this map covers
       const reach = end * corner + 30 / this.sunSlope;
       let n = 0;
@@ -675,6 +696,9 @@ export class Terrain {
     this.patches.needsUpdate = true;
   }
   shadowFar = 190;
+  private readonly uShadowFar: { value: number } & N = T.uniform(190);
+  /** where the sun stands */
+  readonly uSun: { value: THREE.Vector3 } & N = T.uniform(new THREE.Vector3(0, 1, 0));
   sunSlope = 1;
   private readonly order: number[] = [];
   private readonly raw = new Float32Array(MAX_PATCH * 4);

@@ -9,7 +9,7 @@ export type LessonId = 'pedal' | 'steer' | 'hop' | 'trick' | 'hit' | 'boost' | '
 const TEXT: Record<LessonId, string> = {
   pedal: 'Hold {pedal} to pedal',
   steer: 'Steer with {steer}',
-  hop: 'Hold {hop}, let go at the edge',
+  hop: 'Hold {hop} and let go at the edge',
   trick: '{trick} for a trick. Let go before you land',
   hit: 'Rival beside you: hit with {attackL} or {attackR}',
   boost: '{boost} to sprint',

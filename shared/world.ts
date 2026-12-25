@@ -892,7 +892,8 @@ function scatterAll(w: World) {
         // nothing but loose bits lies on the trail itself, and a few tufts and small stones where it is wide and nobody rides
         const inside = w.edge[k] > 134;
         if (inside && kind !== 'debris' && !((kind === 'grass' || kind === 'rockS') && w.centre[k] < 6)) continue;
-        const d = (dens[w.zone[k]]?.[kind] ?? 0) * (inside && kind !== 'debris' ? MARGIN[kind as 'grass' | 'rockS'] : 1);
+        // (tufts hug the edge and thin out towards the line)
+        const d = (dens[w.zone[k]]?.[kind] ?? 0) * (inside && kind !== 'debris' ? MARGIN[kind as 'grass' | 'rockS'] * (kind === 'grass' && w.def.biome !== 'canyon' ? 4.2 * Math.exp((128 - w.edge[k]) / 42) : 1) : 1);
         if (d <= 0) continue;
         if (free[k] && (big || kind === 'rockL' || kind === 'rockM' || kind === 'stump' || kind === 'log')) continue;
         let p = d / max;

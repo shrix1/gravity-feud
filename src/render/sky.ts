@@ -228,7 +228,7 @@ export class Sky {
     this.sun.shadow.mapSize.setScalar(l.shadow);
     this.sun.shadow.camera.far = l.shadowFar;
     this.sun.shadow.camera.near = 0.5;
-    this.sun.shadow.normalBias = 0.035;
+    this.sun.shadow.normalBias = 0.024;
     this.sun.shadow.bias = -0.00012;
     this.sun.shadow.radius = 1.6;
   }
@@ -238,7 +238,9 @@ export class Sky {
     const scene = new THREE.Scene();
     const m = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, fog: false });
     const dir = T.positionLocal.normalize();
-    const sky = this.colour(dir, 3).min(T.vec3(5));
+    // at noon some of the blue of the sky comes back from the clouds and the ground: without that every stone in the shade is blue
+    const blue = this.colour(dir, 3).min(T.vec3(5)).toVar();
+    const sky = T.mix(blue, T.vec3(blue.dot(T.vec3(0.3, 0.59, 0.11))), this.look.weather || this.sunDir.y < 0.42 ? 0.08 : 0.3);
     const ground = rgb(this.look.ground);
     m.colorNode = T.mix(ground, sky, T.smoothstep(-0.06, 0.05, dir.y));
     const s = new THREE.Mesh(new THREE.SphereGeometry(10, 48, 24), m);

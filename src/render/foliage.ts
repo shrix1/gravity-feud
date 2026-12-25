@@ -3,8 +3,10 @@
  * per camera what is visible and at which level of detail and fills the draw commands itself. The CPU never touches them.
  */
 import * as THREE from 'three/webgpu';
+import { clamp01, TAU } from '../../shared/math.ts';
 import type { Gfx, Level } from './gfx.ts';
 import type { Weather } from './looks.ts';
+import { split } from './lib/split.js';
 import { falloff, matte, type N, rgb, T } from './tsl.ts';
 
 export interface PartMaterial {
@@ -114,7 +116,7 @@ export class Foliage {
   }
 
   /** Upload everything and build the compute passes and meshes. Call once, after all add()s. */
-  finish() {
+  finish(openAt: (x: number, z: number) => number = () => 1) {
     const n = this.species.reduce((a, s) => a + s.instances.length / 8, 0);
     this.total = n;
     if (n === 0) return;
@@ -142,7 +144,9 @@ export class Foliage {
         cell.lo = Math.min(cell.lo, s.instances[q + 1]);
         cell.hi = Math.max(cell.hi, s.instances[q + 1] + s.height * s.instances[q + 4]);
         if (cell.sp[cell.sp.length - 1] !== k) cell.sp.push(k);
-        B.set([s.instances[q + 3], s.instances[q + 5], s.instances[q + 6], k + Math.min(0.999, s.instances[q + 7])], at * 4);
+        // and so do the way it faces and how much of the sky it sees, in 64 steps
+        const yaw = ((s.instances[q + 3] % TAU) + TAU) % TAU + 8 * Math.round(63 * clamp01(openAt(s.instances[q], s.instances[q + 2])));
+        B.set([yaw, s.instances[q + 5], s.instances[q + 6], k + Math.min(0.999, s.instances[q + 7])], at * 4);
         at++;
       }
       let far = 0;
@@ -292,8 +296,7 @@ export class Foliage {
     // where the three shadow maps end, same rule as SunLightShadow3
     const a = cam.near;
     const f = this.shadowFar;
-    const split = (q: number) => (a + (f - a) * q + a * (f / a) ** q) / 2;
-    const ends = [split(1 / 3), split(2 / 3), f];
+    const ends = [split(a, f, 1), split(a, f, 2), f];
     const t = Math.tan((cam.fov * Math.PI) / 360);
     // the corners of the picture are further away than its middle
     const corner = Math.sqrt(1 + t * t * (1 + cam.aspect * cam.aspect));
@@ -350,6 +353,7 @@ export class Foliage {
     const vAo = T.varyingProperty('float', 'vAo');
     const vUv = T.varyingProperty('vec2', 'vUv');
     const vUp = T.varyingProperty('vec3', 'vUp');
+    const vOpen = T.varyingProperty('float', 'vOpen');
     const hasColor = p.kind === 'leaf' || p.kind === 'bark';
 
     m.positionNode = T.Fn((builder: N) => {
@@ -357,6 +361,8 @@ export class Foliage {
       const a = this.instA.element(id).toVar();
       const b = this.instB.element(id).toVar();
       const rnd = b.w.fract().toVar();
+      const open = b.x.div(8).floor().toVar();
+      b.x.subAssign(open.mul(8));
       // the same distance the culling uses: to the middle of the plant, not its foot
       const d = a.xyz.add(T.vec3(0, mid.mul(a.w), 0)).sub(this.uCam).length().toVar();
       vRnd.assign(rnd);
@@ -364,6 +370,8 @@ export class Foliage {
       vUv.assign(T.uv());
       const col = hasColor ? T.attribute('color', 'vec4').toVar() : T.vec4(0, 0, 1, 1);
       vAo.assign(col.z);
+      // the foot of a plant stands in the same light as the ground, its crown in the open
+      vOpen.assign(p.views ? T.float(1) : T.mix(open.div(63), T.float(1), T.smoothstep(1, 9, T.positionGeometry.y.mul(a.w))));
       const out = T.vec3(0).toVar();
       const tilt = b.yz;
       vUp.assign(T.vec3(tilt.x, 1, tilt.y).normalize());
@@ -441,6 +449,8 @@ export class Foliage {
     const vary = T.vec3(1).add(T.vec3(0.22, 0.13, 0.05).mul(vRnd.sub(0.5)));
     const ao = T.mix(T.float(0.32), T.float(1), vAo).toVar();
     let base: N = tex.rgb.mul(tint).mul(vary);
+    // far trees are pictures, taken in even light: give them back the depth of a crown, dark at the foot, or they stand on the meadow like toys
+    if (p.views) base = base.mul(T.vec3(0.66, 0.73, 0.82)).mul(T.mix(T.float(1.1), T.float(0.45), vUv.y));
     if (p.stone !== undefined) {
       const mean = T.texture(p.map, T.vec2(0.5)).level(9).rgb.max(0.015);
       const grey = tex.rgb.dot(T.vec3(0.3, 0.59, 0.11)).div(mean.dot(T.vec3(0.3, 0.59, 0.11)));
@@ -471,7 +481,7 @@ export class Foliage {
     const orm = p.orm ? T.texture(p.orm, vUv) : null;
     const dry = orm ? orm.g.mul(0.95).clamp(0.2, 1) : T.float(p.roughness ?? 0.75);
     m.roughnessNode = wx?.wet ? dry.mul(1 - (p.kind === 'rock' ? 0.45 : p.kind === 'card' ? 0 : 0.2) * wx.wet) : dry;
-    m.aoNode = orm ? orm.r.mul(ao) : ao;
+    m.aoNode = (orm ? orm.r.max(0.35).mul(ao) : ao).mul(vOpen);
     if (p.kind === 'card' && p.normalMap) {
       // atlas normals are stored in the space of the card: x right, y up, z towards the viewer
       const n = T.texture(p.normalMap, vUv).xyz.mul(2).sub(1).toVar();
@@ -497,7 +507,7 @@ export class Foliage {
       s.thicknessAmbientNode = T.float(0.02);
       s.thicknessAttenuationNode = T.float(0.55);
       s.thicknessPowerNode = T.float(p.views ? 3 : 4.5);
-      s.thicknessScaleNode = T.float(p.views ? 1.4 : 2.6);
+      s.thicknessScaleNode = T.float(p.views ? 0.85 : 2.6);
       s.specularIntensity = 0.35;
     }
     this.materials.set(key, m);

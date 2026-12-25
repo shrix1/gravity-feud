@@ -1,3 +1,4 @@
+import { split } from './split.js';
 import {
 	Frustum,
 	LightShadow,
@@ -182,10 +183,7 @@ class SunLightShadow extends LightShadow {
 
 		for ( let i = 1; i < _cascadeCount; i ++ ) {
 
-			const amount = i / _cascadeCount;
-			const uniform = cameraNear + ( cameraFar - cameraNear ) * amount;
-			const logarithmic = cameraNear > 0 ? cameraNear * Math.pow( cameraFar / cameraNear, amount ) : uniform;
-			splits[ i ] = ( uniform + logarithmic ) * 0.5;
+			splits[ i ] = split( cameraNear, cameraFar, i, _cascadeCount );
 
 		}
 

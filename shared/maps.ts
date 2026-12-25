@@ -62,7 +62,8 @@ export function buildMaps(w: World): GroundMaps {
       // meadow 0, forest 1, oldgrowth 2, burn 3, cliff 4, ravine 5, arena 6, canyon 7, ridge 8, scree 9, village 10, orchard 11
       const open = z === 7 ? 0.45 : z === 0 || z === 6 ? 1 : z === 3 ? 0.62 : z === 4 ? 0.42 : z === 8 ? 0.8 : z === 10 || z === 11 ? 0.9 : 0.08;
       const n = 0.5 + 0.5 * fbm2(x / 23, zz / 23, 3, seed + 301);
-      const grass = clamp01(open * 1.25 * smoothstep(0.12, 0.55, n + open * 0.3)) * smoothstep(0.1, 1.6, d[k]);
+      // (also on the outer metres of the trail, for where the meadow creeps in; the shader decides how far)
+      const grass = clamp01(open * 1.25 * smoothstep(0.12, 0.55, n + open * 0.3)) * (w.edge[k] > 128 && w.centre[k] < 8 ? 0.8 : smoothstep(0.1, 1.6, d[k]));
       cover[k * 4] = w.canopy[k];
       cover[k * 4 + 1] = Math.round(255 * grass);
       cover[k * 4 + 2] = Math.round(255 * clamp01(0.5 + 0.75 * noise2(x / 14, zz / 14, seed + 311) + (z === 2 || z === 5 ? 0.3 : 0)));
