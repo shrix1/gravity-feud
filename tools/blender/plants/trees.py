@@ -34,13 +34,13 @@ def grow(S):
     while h < tip:
         f = (h - hc) / (H - hc); n = r.integers(S['per'][0], S['per'][1] + 1); az0 += r.uniform(.4, 1.2)
         for i in range(n):
-            az = az0 + i * 2 * math.pi / n + r.normal(0, .2); hh = h + r.normal(0, .18) * S['gap']; q = rag(az, hh)
+            az = az0 + i * 2 * math.pi / n + r.normal(0, .2); hh = h + r.normal(0, .36) * S['gap']; q = rag(az, hh)
             L = S['Lm'] * prof(np.clip(f, 0, 1)) * (1 + .26 * q) * r.uniform(.82, 1.14)
             if r.random() < .07 + .10 * max(0, .25 - f): L *= r.uniform(.35, .6)
             if r.random() < (.10 if S['fam'] == 'fir' else .06): continue
             b = Bough(); b.h = min(max(hh, hc * .97), tip); b.az = az; b.L = max(L, .55); b.f = f
-            b.pitch = math.radians(S['pitch'][0] + (S['pitch'][1] - S['pitch'][0]) * f ** 1.1 + r.normal(0, 5)); b.droop = S['droop'] * r.uniform(.6, 1.4) * (1.1 - .7 * f); b.hook = r.uniform(.0, .10)
-            b.roll = r.normal(0, .16); b.ph = r.random(); b.kind = int(r.integers(0, 2)); b.mir = r.random() < .5; b.rnd = r.random(6); b.r = trad(b.h); b.sweep = r.normal(0, .12); out.append(b)
+            b.pitch = math.radians(S['pitch'][0] + (S['pitch'][1] - S['pitch'][0]) * f ** 1.1 + r.normal(0, 9)); b.droop = S['droop'] * r.uniform(.5, 1.9) * (1.15 - .7 * f); b.hook = r.uniform(.0, .16)
+            b.roll = r.normal(0, .30); b.ph = r.random(); b.kind = int(r.integers(0, 2)); b.mir = r.random() < .5; b.rnd = r.random(6); b.r = trad(b.h); b.sweep = r.normal(0, .12); out.append(b)
         h += S['gap'] * r.uniform(.8, 1.2) * (1 - .38 * f)
     # short inner shoots that hide the stem
     for i in range(S.get('inner', 0)):
@@ -104,7 +104,7 @@ def build(id_, S, at):
             ll = L * (.50 if fam == 'fir' else .46) * (1.12 - .55 * t) * r.uniform(.82, 1.15); nm = pick(); g = r.uniform(.04, .20) if fam == 'fir' else -r.uniform(0, .15)
             roof(leaf, at, nm, lambda x: base + dd * x - UP * g * x * x / ll, nrm(up + s * r.normal(0, .22) + d * r.normal(0, .15)), 2 if ll > 1.45 else 1, ll / at.length(nm), .25 + .3 * r.random(), 1.12, col, nf, r.random() < .5); sd = -sd
         if L > 1.15:          # hanging curtain / vertical spray under the stem
-            nm = 'spr0_side'; lc = L * .80; xs = L * .16; curtain(leaf, at, nm, lambda x: c(xs + x) + UP * (.07 if fam == 'fir' else -.10) * x * x / lc, up, 2 if L > 2.2 else 1, lc / at.length(nm), 1.05, col, nf, b.roll * .8)
+            nm = 'spr0_side'; lc = L * .80; xs = L * .16; curtain(leaf, at, nm, lambda x: c(xs + x) + UP * (.07 if fam == 'fir' else -.10) * x * x / lc, up, 2 if L > 2.2 else 1, lc / at.length(nm), 1.30 if fam == 'fir' else 1.05, col, nf, b.roll * .8)
     tipb = axis(H - (2.05 if fam == 'fir' else 1.62)); lc = 'leader'
     upright(leaf, at, lc, tipb, UP, .4, 3, 1., colf(.5), nf, 3)
     lods.append((bark, leaf))
@@ -125,7 +125,7 @@ def build(id_, S, at):
             if b.L < 1.3 and k == 1: nm = 'spr0_top' if i == 0 else 'spr1_top'; sc = b.L * lsc / at.length(nm)
             if k == 1: roof(leaf, at, nm, g, up, seg if b.L > 1.3 else 1, sc, .42 + .25 * b.rnd[0], wsc, col, nf, b.mir)
             else: strip(leaf, at, nm, g, nrm(up + s * (.45 if b.mir else -.45)), 1, sc, wsc, col, nf, b.mir)
-            if cs and (b.L > .9 or k == 2): nm = f'big{i}_side'; sc = b.L * lsc / at.length(nm); curtain(leaf, at, nm, lambda x: g(x) + UP * (.10 if fam == 'fir' else -.16) * x * x / b.L, up, cs, sc, wsc * 1.0, col, nf, b.roll * .8)
+            if cs and (b.L > .9 or k == 2): nm = f'big{i}_side'; sc = b.L * lsc / at.length(nm); curtain(leaf, at, nm, lambda x: g(x) + UP * (.10 if fam == 'fir' else -.16) * x * x / b.L, up, cs, sc, wsc * (1.35 if fam == 'fir' else 1.), col, nf, b.roll * .8)
         upright(leaf, at, lc, tipb, UP, .4, 2 if k == 1 else 1, 1., colf(.5), nf, 3 if k == 1 else 2, 1. if k == 1 else 1.1)
         return bark, leaf
     # ---------------- solve the width of LOD1 / LOD2 for equal sky coverage

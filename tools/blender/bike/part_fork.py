@@ -76,7 +76,7 @@ def build():
     add(lo, lathe([(0, -.0995), (.0070, -.0995), (.0118, -.0978), (.0118, -.0560)], 12, 'metal_dark').xf(np.array([[0, 1, 0], [-1, 0, 0], [0, 0, 1.]]), (0, 0, FO)))
     add(lo, lathe([(.0118, .0560), (.0118, .0980), (.0106, .0995), (.0062, .0995), (.0055, .0930), (0, .0930)], 12, 'metal_dark').xf(np.array([[0, 1, 0], [-1, 0, 0], [0, 0, 1.]]), (0, 0, FO)))
     # race fender: thin shell that follows the tyre, bolted under the arch
-    a = np.radians(np.array([9, 0, -11, -23, -35, -46])); wd = np.array([.020, .032, .037, .036, .031, .015]); xs = np.array([-1, -.62, 0, .62, 1.])
+    a = np.radians(np.array([9, 1, -7, -15, -23, -31, -39, -46])); wd = np.array([.020, .031, .0355, .037, .036, .033, .027, .015]); xs = np.array([-1, -.62, 0, .62, 1.])
     v = []; f = []
     for i, (an, w) in enumerate(zip(a, wd)):
         for x in xs:

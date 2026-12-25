@@ -1,6 +1,9 @@
-import { afterAll, beforeAll, expect, test } from 'vitest';
+import { afterAll, beforeAll, expect, test, vi } from 'vitest';
 import type { BoardEntry } from '../../shared/protocol.ts';
 import { startServer, type TestServer } from './server.ts';
+
+// several builders share this machine
+vi.setConfig({ testTimeout: 25000, hookTimeout: 40000 });
 
 let srv: TestServer;
 beforeAll(async () => {

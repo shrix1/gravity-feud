@@ -65,11 +65,10 @@ export class View {
     const u = this.u;
     const scenePass = T.pass(scene, cam);
     const useAo = l.aoSamples > 0;
-    scenePass.setMRT(T.mrt(useAo ? { output: T.output, velocity: T.velocity, normal: T.packNormalToRGB(T.normalView) } : { output: T.output, velocity: T.velocity }));
+    scenePass.setMRT(T.mrt({ output: T.output, velocity: T.velocity }));
     const vt = scenePass.getTexture('velocity');
     vt.format = THREE.RGFormat;
     vt.type = THREE.HalfFloatType;
-    if (useAo) scenePass.getTexture('normal').type = THREE.UnsignedByteType;
     const colour = scenePass.getTextureNode();
     const depth = scenePass.getTextureNode('depth');
     const vel = scenePass.getTextureNode('velocity');
@@ -77,8 +76,8 @@ export class View {
 
     let c: N = colour.rgb;
     if (useAo) {
-      const nrm = T.sample((uv: N) => T.unpackRGBToNormal(scenePass.getTextureNode('normal').sample(uv)));
-      const a = ao(depth, nrm, cam) as N;
+      // normals come from depth: a normal target would also be written by dust and water, which must not shade anything
+      const a = ao(depth, null as never, cam) as N;
       a.resolutionScale = 0.5;
       a.samples.value = l.aoSamples;
       a.radius.value = 0.55;

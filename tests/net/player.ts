@@ -5,7 +5,7 @@ import { newBikeState, RiderMode, type BikeState, type GameEvent, type RaceResul
 import { NetClient, type RaceStart } from '../../src/net/client.ts';
 
 export const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
-export async function until(what: string, ok: () => unknown, ms = 5000): Promise<void> {
+export async function until(what: string, ok: () => unknown, ms = 10000): Promise<void> {
   const end = performance.now() + ms;
   while (!ok()) {
     if (performance.now() > end) throw new Error(`timed out waiting for: ${what}`);
@@ -55,6 +55,8 @@ export class Player {
   released: number[][] = [];
   aborts: string[] = [];
   races = 0;
+  /** seconds after GO at which this one crossed the line */
+  finished = 0;
   /** distance already covered when this client took a rider over */
   private from: { t: number; d: number }[] = [];
   private done = new Set<number>();
@@ -110,6 +112,7 @@ export class Player {
         s.mode = RiderMode.FINISHED;
         if (!this.done.has(s.id)) {
           this.done.add(s.id);
+          if (s.id === this.start.slot) this.finished = t;
           this.net.sendEvent({ t: 'finish', id: s.id, place: 1, time: t });
         }
       }

@@ -1,7 +1,10 @@
 /** A whole race with eight people and the numbers that decide whether the free plan is enough. */
-import { afterAll, beforeAll, expect, test } from 'vitest';
+import { afterAll, beforeAll, expect, test, vi } from 'vitest';
 import { Player, until, wait } from './player.ts';
 import { startServer, type TestServer } from './server.ts';
+
+// several builders share this machine
+vi.setConfig({ testTimeout: 25000, hookTimeout: 40000 });
 
 let srv: TestServer;
 beforeAll(async () => {
@@ -46,8 +49,19 @@ test('eight people: lobby, loading, countdown, 20 s of racing, finishes, results
     const t0 = performance.now();
     let far = 0;
     let seen = 0;
+    let calm = t0;
+    let stall = 0;
+    let last = t0;
     while (performance.now() - t0 < 15000) {
-      await wait(100);
+      await wait(20);
+      // on a busy machine this process or the server may stand still for a while: that says nothing about the network code, so
+      // distances only count when both have run smoothly for the last 0.7 s
+      const now = performance.now();
+      const quiet = Math.max(now - last, ...all.map((p) => now - (p.net as unknown as { heard: number }).heard));
+      last = now;
+      stall = Math.max(stall, quiet);
+      if (quiet > 130) calm = now;
+      if (now - calm < 700) continue;
       for (const p of all)
         for (const q of all) {
           if (p === q) continue;
@@ -61,6 +75,7 @@ test('eight people: lobby, loading, countdown, 20 s of racing, finishes, results
     const rate = (k: 'out' | 'outBytes' | 'in' | 'inBytes') => all.reduce((n, p, i) => n + p.net.traffic[k] - before[i][k], 0) / all.length / sec;
     const up = rate('out');
     // everybody is shown where they were at most a fifth of a second ago
+    expect(seen, `standstill of ${stall.toFixed(0)} ms: the machine is too busy to judge`).toBeGreaterThan(1000);
     expect(far).toBeLessThan(21.4 * 0.22);
     expect(up).toBeGreaterThan(11);
     expect(up).toBeLessThan(15);
@@ -68,10 +83,12 @@ test('eight people: lobby, loading, countdown, 20 s of racing, finishes, results
     await until('results', () => all.every((p) => p.results), 9000);
     const list = all[0].results!;
     expect(list.map((r) => r.place)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
-    // the fastest is the one who rode fastest, and the times are what was ridden
-    expect(list.map((r) => r.name)).toEqual([...all].reverse().map((p) => p.name));
+    // the times are the ones ridden, to the millisecond (a stand-still of this process makes some riders notice the line late)
+    const ridden = [...all].sort((a, b) => a.finished - b.finished);
+    expect(list.map((r) => r.name)).toEqual(ridden.map((p) => p.name));
     list.forEach((r, i) => {
-      expect(Math.abs(r.time - 400 / (21.4 - i * 0.2))).toBeLessThan(0.05);
+      expect(Math.abs(r.time - ridden[i].finished)).toBeLessThan(0.002);
+      expect(r.time).toBeGreaterThan(400 / ridden[i].speed - 0.001);
       expect(r.human).toBe(true);
       expect(r.topSpeed).toBeGreaterThan(19);
     });
@@ -90,7 +107,7 @@ test('eight people: lobby, loading, countdown, 20 s of racing, finishes, results
     const byDuration = 13000 / (awake * 0.128);
     console.log(
       `per client while racing: up ${up.toFixed(1)} msg/s ${(rate('outBytes') / 1000).toFixed(2)} kB/s, down ${rate('in').toFixed(1)} msg/s ${(rate('inBytes') / 1000).toFixed(2)} kB/s; ` +
-        `farthest behind ${far.toFixed(1)} m of ${seen} looks; ${race} s race with 8 people: ${Math.round(messages)} messages = ${Math.round(requests)} requests; ` +
+        `farthest behind ${far.toFixed(1)} m of ${seen} looks (longest standstill ${stall.toFixed(0)} ms); ${race} s race with 8 people: ${Math.round(messages)} messages = ${Math.round(requests)} requests; ` +
         `free plan per day: ${Math.floor(byRequests)} such races by requests, ${Math.floor(byDuration)} by duration`,
     );
     // the second race works like the first

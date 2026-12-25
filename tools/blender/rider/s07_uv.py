@@ -220,6 +220,22 @@ def islands(f, uv):
     return np.unique([find(i) for i in range(len(f))], return_inverse=True)[1]
 
 
+def analytic(name, v, f):
+    """Metric UVs from the part's own coordinates: lens = arc length x height, tubes = girth x height."""
+    if name == "goggle_lens":
+        a = np.arctan2(v[:, 0], np.maximum(v[:, 2] - H.LZ, 1e-4)) * H.LR
+        q = np.stack([a, v[:, 1]], 1)
+        return q[f] * [1, 1]
+    c = v.mean(0)
+    k = np.arctan2(v[:, 0] - c[0], v[:, 2] - c[2])
+    r = np.hypot(v[:, 0] - c[0], v[:, 2] - c[2]).mean()
+    kf = k[f]
+    kf = kf[:, :1] + np.angle(np.exp(1j * (kf - kf[:, :1])))
+    lo = kf.min(1, keepdims=True) < -np.pi + 1e-3        # faces that cross the back seam go to one side
+    kf = np.where((kf.max(1, keepdims=True) > np.pi + 1e-6), kf - 2 * np.pi, kf)
+    return np.stack([kf * r, v[:, 1][f]], -1)
+
+
 def main():
     B.clear()
     obs, meta = [], {}
@@ -227,9 +243,14 @@ def main():
         d = np.load(L.WORK + f"/lp_{name}.npz")
         ob = B.mesh_obj(name, d["v"], d["f"])
         f = d["f"]
-        unwrap(ob, name, d["v"], f)
-        uv = loops_uv(ob.data).reshape(-1, 3, 2)
-        isl = islands(f, uv)
+        if name == "goggle_lens" or name.startswith(("skin", "sock")):
+            uv = analytic(name, d["v"], f)
+            isl = np.zeros(len(f), int)
+            ob.data.uv_layers.new(name="UVMap")
+        else:
+            unwrap(ob, name, d["v"], f)
+            uv = loops_uv(ob.data).reshape(-1, 3, 2)
+            isl = islands(f, uv)
         # every island at its true metric scale times the density
         P = d["v"][f]
         for k in range(isl.max() + 1):
@@ -239,8 +260,8 @@ def main():
             a2 = 0.5 * np.abs(e1[:, 0] * e2[:, 1] - e1[:, 1] * e2[:, 0]).sum()
             k_ = 1.0
             if name == "helmet":                          # hidden pockets get few texels
-                cc = P[m].reshape(-1, 3).mean(0)
-                k_ = 0.45 if H.base(abs(cc[0]), cc[1], cc[2]) < -0.022 else 1.0
+                cc = P[m].mean(1)
+                k_ = 0.45 if np.median(H.base(np.abs(cc[:, 0]), cc[:, 1], cc[:, 2])) < -0.0150 else 1.0
             uv[m] *= np.sqrt(a3 / max(a2, 1e-12)) * dens * k_
         ob.data.uv_layers.active.data.foreach_set("uv", uv.astype(np.float32).ravel())
         meta[name] = dict(isl=isl, uv0=uv.copy(), f=f)

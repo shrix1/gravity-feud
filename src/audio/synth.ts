@@ -505,8 +505,20 @@ const MAKERS: Maker[] = [
   }],
 ];
 
-/** Stand-ins for the tyre recordings: two seconds of ground each. */
+/** Stand-ins for the tyre recordings, two seconds of ground each, exactly as loud as the recordings. */
 export function makeTexture(id: Texture): Float32Array {
+  const x = ground(id);
+  let lp = 0, sum = 0;
+  for (let i = 0; i < x.length; i++) {
+    lp += (x[i] - lp) * 0.013;
+    sum += (x[i] - lp) ** 2;
+  }
+  const g = { dirt: 0.049, gravel: 0.0475, road: 0.058, squeal: 0.054 }[id] / Math.sqrt(sum / x.length);
+  for (let i = 0; i < x.length; i++) x[i] *= g;
+  return x;
+}
+
+function ground(id: Texture): Float32Array {
   const r = random(id.length * 77 + id.charCodeAt(0));
   const n = RATE * 2;
   const pad = 4800;

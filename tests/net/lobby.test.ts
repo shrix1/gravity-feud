@@ -1,6 +1,9 @@
-import { afterAll, afterEach, beforeAll, expect, test } from 'vitest';
+import { afterAll, afterEach, beforeAll, expect, test, vi } from 'vitest';
 import { Player, Raw, newRoom, until, wait } from './player.ts';
 import { startServer, type TestServer } from './server.ts';
+
+// several builders share this machine
+vi.setConfig({ testTimeout: 25000, hookTimeout: 40000 });
 
 let srv: TestServer;
 let all: Player[] = [];

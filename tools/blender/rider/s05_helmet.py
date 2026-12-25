@@ -65,6 +65,24 @@ def grad(a, org, h, p, e=0.8):
     return g / (2 * h * e)
 
 
+def lens_grid(nu, nv):
+    """Front surface of the lens as a clean grid inside its outline (the frame hides the edge)."""
+    a = 0.0930 * np.sin(np.linspace(-1, 1, nu) * np.pi / 2 * 0.98) / np.sin(np.pi / 2 * 0.98)
+    yy = np.linspace(1.650, 1.765, 2000)
+    P = []
+    for q in a:
+        ok = yy[H.lens_outline(np.full(2000, abs(q)), yy) < 0.0014]
+        for y in np.linspace(ok.min(), ok.max(), nv):
+            r = H.LR - (y - 1.711) ** 2 / (2 * 0.22) + 0.0008
+            P.append([r * np.sin(q / H.LR), y, H.LZ + r * np.cos(q / H.LR)])
+    f = []
+    for i in range(nu - 1):
+        for j in range(nv - 1):
+            k = i * nv + j
+            f += [[k, k + nv, k + nv + 1], [k, k + nv + 1, k + 1]]
+    return np.array(P), np.array(f)
+
+
 def main():
     B.clear()
     only = L.argv()
@@ -91,6 +109,14 @@ def main():
             q = q[:, ::-1]
         t = np.concatenate([q[:, [0, 1, 2]], q[:, [0, 2, 3]]])
         np.savez(L.WORK + f"/hp_{name}.npz", v=p.astype(np.float32), f=t.astype(np.int32), n=n.astype(np.float32))
+        if name == "goggle_lens":
+            lv, lf = lens_grid(17, 7)
+            hv, hf = lens_grid(65, 33)
+            np.savez(L.WORK + f"/hp_{name}.npz", v=hv.astype(np.float32), f=hf.astype(np.int32), n=L.vertex_normals(hv, hf).astype(np.float32))
+            w = np.zeros((len(lv), 20)); w[:, L.BI["head"]] = 1
+            np.savez(L.WORK + f"/lp_{name}.npz", v=lv, f=lf, W=w)
+            print(name, "low", len(lf))
+            continue
         if name == "strap":                              # the light strap leaves its fine ribs to the normal map
             a, org = field(H.strap_plain, lo, hi, h)
             a[[0, -1]] = np.maximum(a[[0, -1]], h); a[:, [0, -1]] = np.maximum(a[:, [0, -1]], h); a[:, :, [0, -1]] = np.maximum(a[:, :, [0, -1]], h)

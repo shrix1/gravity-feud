@@ -1,5 +1,5 @@
 /** The real simulation on both ends, wired up the way src/net/client.ts tells the game to do it. */
-import { afterAll, beforeAll, expect, test } from 'vitest';
+import { afterAll, beforeAll, expect, test, vi } from 'vitest';
 import { newBrain } from '../../shared/ai.ts';
 import { placeRider } from '../../shared/bike.ts';
 import { Ground } from '../../shared/ground.ts';
@@ -10,6 +10,9 @@ import { buildWorld, type World } from '../../shared/world.ts';
 import { NetClient } from '../../src/net/client.ts';
 import { look, until, wait } from './player.ts';
 import { startServer, type TestServer } from './server.ts';
+
+// several builders share this machine
+vi.setConfig({ testTimeout: 25000, hookTimeout: 40000 });
 
 let srv: TestServer;
 let world: World;

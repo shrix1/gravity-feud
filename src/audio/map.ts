@@ -93,7 +93,7 @@ export const SURFACES: readonly SurfaceSound[] = [
   /* DIRT   */ S('dirt', 1.0, 0.85, 2200, 7000, 0.05, 1500, 1200, 0.6, 1.0, 'stone', 0.55, 0.16, 0.9, 0.05, 1150, 0.7, 0.42),
   /* LOAM   */ S('dirt', 0.8, 0.7, 1300, 2600, 0.045, 700, 500, 0.6, 1.1, 'twig', 0.5, 0.16, 0.8, 0.015, 700, 0.6, 0.42),
   /* GRASS  */ S('dirt', 0.42, 0.75, 1500, 2500, 0.16, 3600, 2200, 0.7, 0.7, 'twig', 0.7, 0.1, 1.25, 0.01, 2600, 0.6, 0.4),
-  /* ROCK   */ S('road', 0.85, 0.8, 2600, 6500, 0.03, 2400, 1500, 0.8, 1.7, 'stone', 0.9, 0.3, 0.5, 0.11, 1500, 1.4, 0.42),
+  /* ROCK   */ S('road', 0.85, 0.8, 2600, 6500, 0.03, 2400, 1500, 0.8, 1.7, 'stone', 0.9, 0.3, 0.5, 0.09, 1500, 1.4, 0.42),
   /* GRAVEL */ S('gravel', 1.25, 0.9, 4500, 11000, 0.07, 4200, 2500, 0.7, 0.85, 'stone', 2.6, 0.24, 1.15, 0.02, 2300, 0.6, 0.42),
   /* MUD    */ S('dirt', 0.5, 0.55, 700, 900, 0.16, 420, 260, 0.8, 0.9, 'mud', 1.5, 0.34, 1.0, 0, 480, 0.7, 0.5),
   /* WOOD   */ S('road', 0.6, 0.65, 1100, 2200, 0.02, 900, 400, 1.2, 0.9, 'twig', 0.1, 0.08, 1.1, 0.06, 1300, 1.8, 0.4, 0.2),
@@ -187,7 +187,7 @@ export function riderSound(out: Float32Array, o: number, s: BikeState, m: Motion
   out[o + RP.skidQ] = q.skidQ;
 
   // discs howl when dragged hard and hot, not on every touch
-  out[o + RP.squealGain] = m.howl * smooth(brake, 0.45, 0.9) * smooth(v, 3, 9) * 0.32;
+  out[o + RP.squealGain] = m.howl * smooth(brake, 0.45, 0.9) * smooth(v, 3, 9) * 0.5;
   out[o + RP.squealRate] = 1.32 + 0.16 * brake + (hub & 7) * 0.035 - 0.12 * Math.min(1, k);
   const move = Math.max(m.dF, m.dR);
   out[o + RP.dampGain] = (riding ? 0.09 * smooth(move, 1.2, 9) : 0) + 0.05 * brake * smooth(v, 2, 8);

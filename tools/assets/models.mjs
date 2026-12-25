@@ -61,17 +61,17 @@ export const ASSETS = {
     prop('pier_post', 'modular_wooden_pier', 'wood', { pick: /pier_poles$/, part: 1, lods: [830, 200, 40], col: 'cylinder', ...PIER }),
     prop('pier_beam', 'modular_wooden_pier', 'wood', { pick: /section_01$/, mat1: /poles/, part: 1, lods: [900, 200, 40], ...PIER }),
     prop('pier_section', 'modular_wooden_pier', 'wood', { pick: /section_02$/, lods: [5000, 1100, 300], col: 'none', ...PIER }),
-    prop('tyre_old', 'old_tyre', 'plastic', { lods: [2880, 800, 160] }),
+    prop('tyre_old', 'old_tyre', 'plastic', { lods: [2880, 900, 300] }),
     prop('crate_a', 'wooden_crate_01', 'wood'),
     prop('crate_b', 'wooden_crate_02', 'wood'),
-    prop('barrel_steel', 'barrel_03', 'metal', { lods: [1473, 500, 120], col: 'cylinder' }),
-    prop('barrel_wood', 'wine_barrel_01', 'wood', { col: 'cylinder' }),
+    prop('barrel_steel', 'barrel_03', 'metal', { lods: [1473, 600, 320], col: 'cylinder' }),
+    prop('barrel_wood', 'wine_barrel_01', 'wood', { col: 'cylinder', lathe: { 1: [24, 11], 2: [16, 7] } }),
     prop('picnic_table', 'wooden_picnic_table', 'wood'),
     prop('bench_painted', 'painted_wooden_bench', 'wood', { lods: [630, 400, 120] }),
     prop('barrier_concrete', 'concrete_road_barrier_02', 'rock'),
     prop('ladder_wood', 'wooden_ladder', 'wood'),
-    prop('megaphone', 'Megaphone_01', 'plastic', { col: 'none' }),
-    prop('generator', 'portable_generator', 'metal'),
+    prop('megaphone', 'Megaphone_01', 'plastic', { col: 'none', prune: true, lods: [5000, 1600, 500] }),
+    prop('generator', 'portable_generator', 'metal', { sloppy: true, lods: [5000, 1600, 400] }),
   ],
   canyon: [],
   highline: [],
@@ -211,13 +211,14 @@ function weld(tris) {
   return { pos: new Float32Array(verts.flatMap((v) => v.p)), nrm: new Float32Array(verts.flatMap((v) => v.n)), uv: new Float32Array(verts.flatMap((v) => v.t)), idx };
 }
 
-function simplify(g, target) {
+function simplify(g, target, prune) {
   if (g.idx.length <= target * 3) return g.idx;
   const attr = new Float32Array((g.pos.length / 3) * 5);
   for (let i = 0; i < g.pos.length / 3; i++) attr.set([g.nrm[i * 3], g.nrm[i * 3 + 1], g.nrm[i * 3 + 2], g.uv[i * 2], g.uv[i * 2 + 1]], i * 5);
   const run = (flags) => MeshoptSimplifier.simplifyWithAttributes(g.idx, g.pos, 3, attr, 5, [0.5, 0.5, 0.5, 0.4, 0.4], null, target * 3, 1.0, flags)[0];
   // seams are kept when the target is reachable that way, otherwise let the simplifier cross them
-  let out = run([]);
+  let out = run(prune ? ['Prune'] : []);
+
   if (out.length > target * 3 * 1.2) out = run(['Permissive']);
   if (out.length > target * 3 * 1.2) out = run(['Permissive', 'Prune']);
   return out;
@@ -270,18 +271,8 @@ function renormal(g, keep = 0.3) {
  * smears), so give every triangle a local flat projection fitted to the biggest nearby UV island of the full mesh.
  */
 function reproject(lod, full) {
-  const parent = Int32Array.from({ length: full.pos.length / 3 }, (_, i) => i);
-  const find = (a) => {
-    while (parent[a] !== a) a = parent[a] = parent[parent[a]];
-    return a;
-  };
-  for (let t = 0; t < full.idx.length; t += 3) for (const j of [1, 2]) parent[find(full.idx[t + j])] = find(full.idx[t]);
   const islands = new Map();
-  for (let i = 0; i < full.pos.length / 3; i++) {
-    const r = find(i);
-    if (!islands.has(r)) islands.set(r, []);
-    islands.get(r).push(i);
-  }
+  islandIds(full).forEach((r, i) => (islands.get(r) ?? islands.set(r, []).get(r)).push(i));
   const P = (g, i) => [g.pos[i * 3], g.pos[i * 3 + 1], g.pos[i * 3 + 2]];
   const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
   const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -344,6 +335,95 @@ function reproject(lod, full) {
   const w = weld(tris);
   if (w.pos.length / 3 <= 65535) w.idx = new Uint16Array(w.idx);
   return w;
+}
+
+/** barrels are loose staves that no simplifier can merge: replace coarse LODs with a turned profile of the same shape */
+function lathe(g, segments, rings) {
+  let top = 0;
+  for (let i = 1; i < g.pos.length; i += 3) top = Math.max(top, g.pos[i]);
+  const radius = Array.from({ length: rings }, (_, k) => {
+    const y = (k / (rings - 1)) * top;
+    const rs = [];
+    // widen the band until it holds some vertices (long flat walls have none halfway up)
+    for (let reach = top / (rings - 1) / 2; !rs.length; reach *= 1.5) for (let i = 0; i < g.pos.length; i += 3) if (Math.abs(g.pos[i + 1] - y) < reach) rs.push(Math.hypot(g.pos[i], g.pos[i + 2]));
+    rs.sort((a, b) => a - b);
+    return rs[Math.floor(rs.length * 0.95)];
+  });
+  const at = (k, j) => {
+    const a = (j / segments) * Math.PI * 2;
+    return [Math.cos(a) * radius[k], (k / (rings - 1)) * top, Math.sin(a) * radius[k]];
+  };
+  const islandOf = islandIds(g);
+  /** fit uv = affine(a, b) over the largest island among the vertices that pass `keep`, evaluate at the corners */
+  const skin = (keep, coords, corners) => {
+    const by = new Map();
+    for (let i = 0; i < g.pos.length / 3; i++)
+      if (keep(i)) (by.get(islandOf[i]) ?? by.set(islandOf[i], []).get(islandOf[i])).push(i);
+    const verts = [...by.values()].sort((x, y) => y.length - x.length)[0];
+    const fit = [0, 1].map((k) => affine(verts.map((i) => [...coords([g.pos[i * 3], g.pos[i * 3 + 1], g.pos[i * 3 + 2]]), 1, g.uv[i * 2 + k]])));
+    return corners.map((p) => {
+      const [u, v] = coords(p);
+      return fit.map((c, k) => {
+        const all = verts.map((i) => g.uv[i * 2 + k]);
+        return Math.min(Math.max(...all), Math.max(Math.min(...all), c[0] * u + c[1] * v + c[2]));
+      });
+    });
+  };
+  const tris = [];
+  const add = (p, n, t) => tris.push(p.map((q, i) => ({ p: q, n: n[i], t: t[i] })));
+  const side = (q) => [q[0] / Math.hypot(q[0], q[2]), 0, q[2] / Math.hypot(q[0], q[2])];
+  const R = Math.max(...radius);
+  for (let j = 0; j < segments; j++) {
+    const mid = ((j + 0.5) / segments) * Math.PI * 2;
+    const turn = (p) => Math.atan2(Math.sin(Math.atan2(p[2], p[0]) - mid), Math.cos(Math.atan2(p[2], p[0]) - mid));
+    for (let k = 0; k < rings - 1; k++) {
+      const q = [at(k, j), at(k + 1, j), at(k + 1, j + 1), at(k, j + 1)];
+      const uv = skin(
+        (i) => Math.abs(turn([g.pos[i * 3], 0, g.pos[i * 3 + 2]])) < Math.PI / segments && Math.hypot(g.pos[i * 3], g.pos[i * 3 + 2]) > R * 0.75 && g.nrm[i * 3] * Math.cos(mid) + g.nrm[i * 3 + 2] * Math.sin(mid) > 0.7,
+        (p) => [turn(p) * R, p[1]],
+        q,
+      );
+      add([q[0], q[1], q[2]], [q[0], q[1], q[2]].map(side), [uv[0], uv[1], uv[2]]);
+      add([q[0], q[2], q[3]], [q[0], q[2], q[3]].map(side), [uv[0], uv[2], uv[3]]);
+    }
+  }
+  for (const [k, up] of [[rings - 1, 1], [0, -1]]) {
+    const ring = Array.from({ length: segments }, (_, j) => at(k, j));
+    const y = (k / (rings - 1)) * top;
+    const uv = skin((i) => g.nrm[i * 3 + 1] * up > 0.8 && Math.abs(g.pos[i * 3 + 1] - y) < top * 0.12, (p) => [p[0], p[2]], ring);
+    for (let j = 1; j < segments - 1; j++) {
+      const c = up > 0 ? [0, j + 1, j] : [0, j, j + 1];
+      add(c.map((x) => ring[x]), Array(3).fill([0, up, 0]), c.map((x) => uv[x]));
+    }
+  }
+  const w = weld(tris);
+  w.idx = new Uint16Array(w.idx);
+  return w;
+}
+
+/** least squares a, b, c for value = a*x + b*y + c; rows are [x, y, 1, value] */
+function affine(rows) {
+  const M = [[1e-9, 0, 0], [0, 1e-9, 0], [0, 0, 1e-9]];
+  const r = [0, 0, 0];
+  for (const f of rows)
+    for (let a = 0; a < 3; a++) {
+      for (let b = 0; b < 3; b++) M[a][b] += f[a] * f[b];
+      r[a] += f[a] * f[3];
+    }
+  const det = (m) => m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
+  const D = det(M);
+  return [0, 1, 2].map((c) => det(M.map((row, a) => row.map((v, b) => (b === c ? r[a] : v)))) / D);
+}
+
+/** UV island of every welded vertex */
+function islandIds(g) {
+  const parent = Int32Array.from({ length: g.pos.length / 3 }, (_, i) => i);
+  const find = (a) => {
+    while (parent[a] !== a) a = parent[a] = parent[parent[a]];
+    return a;
+  };
+  for (let t = 0; t < g.idx.length; t += 3) for (const j of [1, 2]) parent[find(g.idx[t + j])] = find(g.idx[t]);
+  return parent.map((_, i) => find(i));
 }
 
 async function writeGlb(file, mat, lods) {
@@ -442,7 +522,8 @@ async function build(a) {
   const g = weld(tris);
   const targets = a.lods ?? (a.kind === 'prop' ? PROP_LODS : ROCK_LODS[a.kind]);
   const lods = targets.map((t, i) => {
-    let l = compact(g, simplify(g, t));
+    let l = i && a.lathe?.[i] ? lathe(g, ...a.lathe[i]) : compact(g, i && a.sloppy ? MeshoptSimplifier.simplifySloppy(g.idx, g.pos, 3, null, t * 3, 1)[0] : simplify(g, t, a.prune));
+    if (i && a.sloppy) l = reproject(l, g);
     if (i && a.kind !== 'prop') l = renormal(l);
     if (a.reproject?.includes(i)) l = reproject(l, g);
     return l;

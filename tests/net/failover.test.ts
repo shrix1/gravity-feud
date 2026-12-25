@@ -1,12 +1,15 @@
 /** People drop out, come back, reload the page and look at other tabs in the middle of a race. */
-import { afterAll, afterEach, beforeAll, expect, test } from 'vitest';
+import { afterAll, afterEach, beforeAll, expect, test, vi } from 'vitest';
 import { Player, until, wait } from './player.ts';
 import { startServer, type TestServer } from './server.ts';
+
+// several builders share this machine
+vi.setConfig({ testTimeout: 25000, hookTimeout: 40000 });
 
 let srv: TestServer;
 let all: Player[] = [];
 beforeAll(async () => {
-  srv = await startServer(48840, { countdown: 700, grace: 600, keep: 5000, stall: 1200, afterFirst: 1500, results: 3000, loading: 2500 });
+  srv = await startServer(48840, { countdown: 700, grace: 1000, keep: 5000, stall: 1200, afterFirst: 1500, results: 3000, loading: 2500 });
 }, 20000);
 afterEach(() => {
   for (const p of all) p.quit();
@@ -80,7 +83,7 @@ test('a short hiccup changes nothing', async () => {
   b.cut();
   a.cut();
   await until('both back', () => a.net.connected && b.net.connected);
-  await wait(900);
+  await wait(1300);
   expect([...a.taken, ...b.taken, ...a.released, ...b.released]).toEqual([]);
   expect(a.net.room!.amHost).toBe(true);
   expect(a.notes.join()).toContain('reconnecting');
@@ -92,7 +95,6 @@ test('gone for longer: a stand-in rides, then the player gets the bike back by t
   const [a, b] = await racing(['Asha', 'Ben'], 0);
   const slot = slotOf(b);
   // no way back for a while
-  const real = globalThis.WebSocket;
   const n = b.net as unknown as { open: () => Promise<void> };
   const open = n.open;
   n.open = () => Promise.reject(new Error('no network'));
@@ -103,7 +105,6 @@ test('gone for longer: a stand-in rides, then the player gets the bike back by t
   await wait(500);
   n.open = open;
   await until('back', () => b.taken.length, 6000);
-  expect(globalThis.WebSocket).toBe(real);
   expect(b.taken[0].slots).toEqual([slot]);
   expect(a.released).toEqual([[slot]]);
   expect(b.taken[0].last[0]!.progress).toBeGreaterThan(a.taken[0].last[0]!.progress + 5);

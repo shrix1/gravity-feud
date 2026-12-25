@@ -156,7 +156,7 @@ export function bankCore(sr: number, L: Layout): Bank {
     tex: -1, pos: 0, pos2: 0, old: -1, oldPos: 0, oldPos2: 0, xf: 1,
     sqPos: 0, ni: (i * 15013) & NM,
     fRoll: svf(), fSide: svf(), fNz: svf(), fSkid: svf(), fDamp: svf(), fBoost: svf(), fAir: svf(),
-    r1: 0, r2: 0, r3: 0, am: 0, amT: 0, bz: 0, bzA: 0.8, bs: 0,
+    r1: 0, r2: 0, r3: 0, am: 0, amT: 0, bz: 0, bzA: 0.8, bzS: 1, bs: 0,
     ringL: new Float32Array(RING), ringR: new Float32Array(RING), rp: 0,
     dly: new Float32Array(DLY), dp: 0, dNow: 0, dip: 1,
     grain: 1, slap: 1, tick: rnd(), tooth: 0, drive: 0, plank: 0, tickErr: 0,
@@ -412,10 +412,12 @@ export function bankCore(sr: number, L: Layout): Bank {
       const dp = b[RP.buzzFreq] / sr;
       let p = v.bz;
       for (let i = 0; i < n; i++) {
-        p += dp;
+        p += dp * v.bzS;
         if (p >= 1) {
           p -= 1;
           v.bzA = 0.35 + 0.65 * rnd();
+          // tread is laid out unevenly, exactly so that it does not whistle
+          v.bzS = 0.82 + 0.36 * rnd();
         }
         const e = 1 - p;
         const e2 = e * e;

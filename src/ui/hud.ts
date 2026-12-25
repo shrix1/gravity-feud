@@ -109,6 +109,7 @@ class View {
     private input: InputManager,
     private bestSplits: number[] | null,
     mph: boolean,
+    best: number,
   ) {
     this.kmh = mph ? 2.23694 : 3.6;
     const many = players > 1;
@@ -147,7 +148,7 @@ class View {
     this.down.append(h('b', null, 'Down'), h('p', null, 'Mash ', this.downGlyph, ' to get up'), h('div', null, this.downFill));
     this.fpsEl.append(this.fps, h('small', null, 'fps'));
     const tag = many ? h('div.hname', null, h('b', null, player.look.number), h('span', null, player.look.name || `Player ${index + 1}`)) : null;
-    this.el.append(this.bar, h('div.c-tl', null, this.place, tag ?? ''), h('div.c-tr', null, this.clockEl, this.ptsEl, this.split, this.fpsEl), h('div.c-bl', null, this.toast, this.lad), h('div.c-br', null, this.feed, this.air, this.spd), this.bal, this.tgt, this.wrong, this.call, this.count, this.down, this.fin);
+    this.el.append(this.bar, h('div.c-tl', null, this.place, tag ?? ''), h('div.c-tr', null, this.clockEl, trial && best ? h('div.ref', null, h('small', null, 'Best'), clock(best)) : '', this.ptsEl, this.split, this.fpsEl), h('div.c-bl', null, this.toast, this.lad), h('div.c-br', null, this.feed, this.air, this.spd), this.bal, this.tgt, this.wrong, this.call, this.count, this.down, this.fin);
     for (let i = 0; i < 3; i++) this.speed[i].set(i === 2 ? 0 : BLANK);
     this.time[0].set(BLANK);
     for (let i = 1; i < 5; i++) this.time[i].set(0);
@@ -425,7 +426,7 @@ export class Hud {
     this.rects = rects;
     this.run = [];
     this.ref = players.length === 1 ? readSplits(cfg.track) : null;
-    this.views = players.map((p, i) => new View(p, i, players.length, cfg, this.game.input, this.ref, this.game.settings.graphics.units === 'mph'));
+    this.views = players.map((p, i) => new View(p, i, players.length, cfg, this.game.input, this.ref, this.game.settings.graphics.units === 'mph', this.game.tracks.find((t) => t.id === cfg.track)?.bestTime ?? 0));
     this.el.replaceChildren(...this.views.map((v) => v.el));
     this.el.dataset.n = String(players.length);
     this.fit();

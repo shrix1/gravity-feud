@@ -1,9 +1,12 @@
 /** What a client can do that is not playing: claims, forgeries, floods and noise, over a bare socket. */
-import { afterAll, beforeAll, expect, test } from 'vitest';
+import { afterAll, beforeAll, expect, test, vi } from 'vitest';
 import { writeStateFrame } from '../../shared/protocol.ts';
 import { newBikeState, Weapon, type GameEvent } from '../../shared/types.ts';
 import { Player, Raw, newRoom, ride, until, wait } from './player.ts';
 import { startServer, type TestServer } from './server.ts';
+
+// several builders share this machine
+vi.setConfig({ testTimeout: 25000, hookTimeout: 40000 });
 
 let srv: TestServer;
 beforeAll(async () => {

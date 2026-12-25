@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { setQuat } from '../../shared/bike.ts';
 import { mulberry32, wrapAngle } from '../../shared/math.ts';
 import {
@@ -6,6 +6,9 @@ import {
   parseClientMsg, readRecord, readSnapshot, readStateFrame, REC, toBase64, unpackQuat, validRecord, writeRecord, writeSnapshot, writeStateFrame,
 } from '../../shared/protocol.ts';
 import { newBikeState, RiderMode, Trick, type BikeState, type GameEvent } from '../../shared/types.ts';
+
+// several builders share this machine
+vi.setConfig({ testTimeout: 25000, hookTimeout: 40000 });
 
 const rnd = mulberry32(42);
 const between = (a: number, b: number) => a + rnd() * (b - a);

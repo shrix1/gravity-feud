@@ -37,7 +37,14 @@ const R = gfx.renderer as unknown as { frameAutoUpdate: boolean; updateFrame(d: 
 gfx.renderer.setAnimationLoop(null);
 R.frameAutoUpdate = false;
 const frame = (dt: number) => {
-  race.update(dt);
+  for (const e of race.update(dt)) {
+    stage.particles.event(e, race.shown);
+    if ('id' in e && e.id === 0) {
+      if (e.t === 'land') race.cams[0].hit(e.impact);
+      if (e.t === 'crash' || (e.t === 'hit' && !e.down)) race.cams[0].hit(7);
+    }
+  }
+  stage.particles.update(dt, race.shown);
   race.frame([view], dt);
   stage.foliage.tick(race.time);
   stage.props.update(race.time, race.sim.pickupT);

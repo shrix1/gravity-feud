@@ -8,6 +8,7 @@ import type { Gfx, Level } from '../render/gfx.ts';
 import type { Loaders } from '../render/loaders.ts';
 import { type BiomeLook, LOOKS } from '../render/looks.ts';
 import type { Models } from '../render/models.ts';
+import { Particles } from '../render/particles.ts';
 import { Props } from '../render/props.ts';
 import { Sky } from '../render/sky.ts';
 import { Terrain } from '../render/terrain.ts';
@@ -23,6 +24,7 @@ export class Stage {
   readonly foliage: Foliage;
   readonly look: BiomeLook;
   props!: Props;
+  particles!: Particles;
 
   static async load(gfx: Gfx, load: Loaders, models: Models, base: string, id: string, level: Level, progress: (p: number, what: string) => void): Promise<Stage> {
     progress(0.02, 'Shaping the mountain');
@@ -38,7 +40,8 @@ export class Stage {
     st.foliage.setLevel(level);
     progress(0.8, 'Hanging the banners');
     st.props = await Props.build(world, st.ground, models, sky, base);
-    st.scene.add(st.props.group);
+    st.particles = new Particles(st.ground, sky, world.def.biome, (x, z) => st.canopyAt(x, z));
+    st.scene.add(st.props.group, st.particles.group);
     return st;
   }
 

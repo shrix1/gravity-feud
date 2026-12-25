@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { setQuat } from '../../shared/bike.ts';
 import { mulberry32 } from '../../shared/math.ts';
 import { REC, writeRecord } from '../../shared/protocol.ts';
@@ -6,6 +6,9 @@ import { newBikeState, RiderMode, type BikeState } from '../../shared/types.ts';
 import { ClockSync } from '../../src/net/clock.ts';
 import { RemoteRider } from '../../src/net/remote.ts';
 import { ride } from './player.ts';
+
+// several builders share this machine
+vi.setConfig({ testTimeout: 25000, hookTimeout: 40000 });
 
 type Packet = { t: number; at: number; d: DataView };
 interface Net {
