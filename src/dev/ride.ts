@@ -35,6 +35,13 @@ race.frame([view], 1 / 60);
 stage.aim(view.camera);
 await view.build(stage.scene, stage.sky, level);
 if (view.shafts) view.shafts.density.value = stage.look.shafts;
+// try out a look: grade=exposure,contrast,saturation
+if (q.get('grade')) {
+  const [e, c, s] = q.get('grade')!.split(',').map(Number);
+  Object.assign(view.u.exposure, { value: e });
+  Object.assign(view.u.contrast, { value: c });
+  Object.assign(view.u.saturation, { value: s });
+}
 const R = gfx.renderer as unknown as { frameAutoUpdate: boolean; updateFrame(d: number): void; backend: { device?: GPUDevice }; info: { render: { drawCalls: number; triangles: number } } };
 gfx.renderer.setAnimationLoop(null);
 R.frameAutoUpdate = false;
