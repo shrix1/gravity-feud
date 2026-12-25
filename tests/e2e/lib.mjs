@@ -6,6 +6,8 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { chromium } from 'playwright-core';
 
+/** on a machine that is busy with other things: PATIENCE=4 waits four times as long before it gives up; what is checked stays the same */
+const PATIENCE = Number(process.env.PATIENCE ?? 1);
 export const ROOT = new URL('../../', import.meta.url).pathname;
 export const free = () => new Promise((res) => {
   const s = net.createServer().listen(0, '127.0.0.1', () => {
@@ -13,7 +15,7 @@ export const free = () => new Promise((res) => {
     s.close(() => res(port));
   });
 });
-const up = async (url, proc, ms = 20000) => {
+const up = async (url, proc, ms = 20000 * PATIENCE) => {
   const t = Date.now();
   while (Date.now() - t < ms) {
     if (proc.exitCode !== null) throw new Error(`server stopped with ${proc.exitCode}: ${proc.log.slice(-600)}`);
@@ -54,8 +56,6 @@ export async function chrome(size = { width: 960, height: 600 }) {
   });
   return { ctx, close: async () => { await ctx.close().catch(() => {}); rmSync(dir, { recursive: true, force: true }); } };
 }
-/** on a machine that is busy with other things: PATIENCE=4 waits four times as long before it gives up; what is checked stays the same */
-const PATIENCE = Number(process.env.PATIENCE ?? 1);
 /** open the game and wait for its menu; collects everything that looks like an error */
 export async function open(ctx, url, { quality = 'low', init, film = false } = {}) {
   const p = await ctx.newPage();
