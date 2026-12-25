@@ -30,6 +30,17 @@ for (const def of TRACKS)
     it('puts nothing in the way of what rolls across', () => {
       for (const p of w.spots) for (const h of w.hazards) for (const q of h.path) for (const [x, z] of outline(p)) if (Math.hypot(q.x - x, q.z - z) < h.r + 1) expect.fail(`${p.k} at ${p.s.toFixed(0)} m stands in the way of ${h.kind} ${h.s.toFixed(0)}`);
     });
+    it('hides no part of the trail 30 to 70 m ahead', () => {
+      const side = (p: readonly number[], q: readonly number[], r: readonly number[]) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
+      const boxes = w.spots.filter((p) => SIZE[p.k][2] === 1 || p.k === 'shed').map((p) => ({ p, c: corners(p) }));
+      for (const L of w.lines)
+        for (let i = 0; i < L.n; i += 4)
+          for (const j of [60, 80, 100, 120, 140].map((n) => i + n).filter((n) => n < L.n)) {
+            const a = [L.x[i], L.z[i]];
+            const b = [L.x[j], L.z[j]];
+            for (const { p, c } of boxes) for (let k = 0; k < 4; k++) if (side(a, b, c[k]) * side(a, b, c[(k + 1) % 4]) < 0 && side(c[k], c[(k + 1) % 4], a) * side(c[k], c[(k + 1) % 4], b) < 0) expect.fail(`${p.k} at ${p.s.toFixed(0)} m hides ${j / 2} m of ${L.name} from ${i / 2} m`);
+          }
+    });
     it('builds where a foundation can reach the ground', () => {
       for (const p of w.spots) if (SIZE[p.k][2]) expect(p.hi - p.lo, `${p.k} at ${p.s.toFixed(0)} m`).toBeLessThan(p.k === 'barrier' ? 6 : 4);
     });

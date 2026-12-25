@@ -93,7 +93,7 @@ export const highline: TrackDef = {
     { k: 'barrier', at: 'scree+152', side: 1, room: 5, turn: 35 },
     { k: 'hut', at: 'the hut+146', side: -1, room: 7, turn: 50 },
     { k: 'hay', at: 'fence line+36', side: 1, room: 4 },
-    { k: 'hay', at: 'fence line+70', side: -1, room: 5, turn: 20 },
+    { k: 'hay', at: 'fence line+62', side: 1, room: 5, turn: 30 },
     { k: 'chalet', at: 'the pasture+154', side: -1, room: 8, turn: 35 },
     { k: 'chalet', at: 'arena+148', side: 1, room: 9, turn: 35 },
     { k: 'chalet', at: 'arena+142', side: -1, room: 10, turn: 30 },

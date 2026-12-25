@@ -112,7 +112,7 @@ export const rustback: TrackDef = {
     { k: 'tank', at: 'big drop+168', side: 1, room: 6, turn: 45, sign: 'WATER' },
     { k: 'front', at: 'ghost camp+24', side: -1, room: 5, turn: 30, sign: 'SALOON' },
     { k: 'front', at: 'ghost camp+42', side: -1, room: 4.5, turn: 20, sign: 'ASSAY OFFICE' },
-    { k: 'front', at: 'ghost camp+50', side: 1, room: 4, turn: 30, sign: 'GENERAL STORE' },
+    { k: 'front', at: 'ghost camp+50', side: 1, room: 6.5, turn: 30, sign: 'GENERAL STORE' },
     { k: 'front', at: 'ghost camp+84', side: -1, room: 5, turn: 25, sign: 'HOTEL' },
     { k: 'tank', at: 'ghost camp+102', side: 1, room: 5, turn: 30, sign: 'WATER' },
   ],
