@@ -260,6 +260,7 @@ export class Race3D {
   readonly shot = { kind: -1, until: 0, who: 0, side: 1 };
   private readonly tvAt = new THREE.Vector3();
   private readonly tvLook = new THREE.Vector3();
+  private readonly tvWas = new THREE.Vector3();
   /** Like a live broadcast: trackside, chase and drone shots, cutting every few seconds. */
   /** `star`: whoever the cameras follow most of the time; `centre`: nothing stands on the left of the picture */
   television(view: View, time: number, dt: number, fallback: () => void, star = -1, centre = false) {
@@ -309,6 +310,9 @@ export class Race3D {
       this.cams[0].update(cam, s, v, dt, false);
     } else {
       D.set(s.x, s.y + 1, s.z);
+      // whoever films this has done it before: the camera swings ahead by as much as it would otherwise trail behind
+      if (!cut && dt > 0.001 && this.tvWas.distanceToSquared(D) < 9) D.addScaledVector(this.tvWas.subVectors(D, this.tvWas), 1 / (12 * dt) - 0.5);
+      this.tvWas.set(s.x, s.y + 1, s.z);
       this.tvLook.lerp(D, 1 - Math.exp(-dt * (cut ? 1e3 : 12)));
       if (sh.kind === 2) {
         const yaw = Math.atan2(s.vx, s.vz) + sh.side * (0.7 + 0.25 * Math.sin(time * 0.3));

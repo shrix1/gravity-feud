@@ -521,6 +521,8 @@ export class Game implements GameApi {
   }
   private setPaused(on: boolean, by?: DeviceId) {
     if (this.phase !== 'race' || on === this.paused) return;
+    // the film would swallow every press meant for the pause page
+    if (on) this.endOpening();
     this.paused = on;
     // an online race goes on without you; only the menu opens
     this.audio.pause(on && !this.cfg?.online);
