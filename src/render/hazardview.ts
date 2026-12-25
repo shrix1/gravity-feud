@@ -3,7 +3,7 @@ import * as THREE from 'three/webgpu';
 import type { HazardPose } from '../../shared/hazards.ts';
 import type { World } from '../../shared/world.ts';
 import type { Item, Models } from './models.ts';
-import { type N, rgb, T } from './tsl.ts';
+import { falloff, matte, type N, rgb, T } from './tsl.ts';
 
 const X = new THREE.Vector3(1, 0, 0);
 const Y = new THREE.Vector3(0, 1, 0);
@@ -25,7 +25,7 @@ export class HazardView {
     const biome = w.def.biome;
     const pick = biome === 'canyon' ? ['canyon_med_b', 'canyon_med_a', 'canyon_med_d'] : biome === 'highline' ? ['stone_med_a', 'stone_med_b'] : ['stone_med_a', 'stone_med_b', 'stone_med_c'];
     const [stones, crateA, crateB, barrelW, barrelS, tyre] = await Promise.all([Promise.all(pick.map((i) => models.item(i))), models.item('crate_a'), models.item('crate_b'), models.item('barrel_wood'), models.item('barrel_steel'), models.item('old_tyre')]);
-    const bark = barkMaterial();
+    const bark = await logMaterials(models, biome);
     w.hazards.forEach((h, i) => {
       let o: THREE.Object3D | null = null;
       if (h.kind === 'gust') v.wind(i);
@@ -35,7 +35,7 @@ export class HazardView {
       else if (h.model === 'tyre') o = standing(tyre, h.r);
       else if (h.kind === 'swing') o = v.swingLog(h.path[0], h.a, h.r, h.yaw, bark);
       else {
-        const g = new THREE.CylinderGeometry(h.r, h.r * 1.06, 3.4, 18, 6).rotateZ(Math.PI / 2);
+        const g = trunk(h.r, h.r * 1.06, 3.4, i).rotateZ(Math.PI / 2);
         o = new THREE.Group();
         o.add(new THREE.Mesh(g, bark));
       }
@@ -65,7 +65,7 @@ export class HazardView {
     this.w = w;
   }
 
-  private swingLog(at: { x: number; y: number; z: number }, rope: number, r: number, yaw: number, bark: THREE.Material) {
+  private swingLog(at: { x: number; y: number; z: number }, rope: number, r: number, yaw: number, bark: THREE.Material[]) {
     // the frame it hangs from: two trunks and a beam across the trail
     const frame = new THREE.Group();
     const wide = 5.4;
@@ -74,11 +74,11 @@ export class HazardView {
       const z = at.z - Math.sin(yaw) * sd * wide;
       const y = this.w.hf.h(x, z);
       const h = at.y - y + 1.2;
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.2, h + 0.6, 12).translate(0, h / 2 - 0.3, 0), bark);
+      const post = new THREE.Mesh(trunk(0.15, 0.2, h + 0.6, sd).translate(0, h / 2 - 0.3, 0), bark);
       post.position.set(x, y, z);
       frame.add(post);
     }
-    const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.16, wide * 2 + 1.2, 12).rotateZ(Math.PI / 2), bark);
+    const beam = new THREE.Mesh(trunk(0.15, 0.16, wide * 2 + 1.2, 4).rotateZ(Math.PI / 2), bark);
     beam.position.set(at.x, at.y + 0.15, at.z);
     beam.rotation.y = yaw;
     frame.add(beam);
@@ -88,7 +88,7 @@ export class HazardView {
     o.position.set(at.x, at.y, at.z);
     o.rotation.y = yaw;
     const arm = new THREE.Group();
-    const log = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.86, r, 2.3, 18).rotateX(Math.PI / 2).translate(0, -rope, 0), bark);
+    const log = new THREE.Mesh(trunk(r * 0.86, r, 2.3, 7).rotateX(Math.PI / 2).translate(0, -rope, 0), bark);
     arm.add(log);
     const line = new THREE.MeshStandardNodeMaterial({ color: 0xb8a37a, roughness: 0.95 });
     for (const z of [0.85, -0.85]) {
@@ -315,12 +315,60 @@ const standing = (i: Item | null, r: number) =>
     g.scale(k, k, k);
   });
 
-function barkMaterial() {
+/** A felled trunk: the photographed bark of the trees around, and growth rings where the saw went through. Side, top, bottom. */
+async function logMaterials(models: Models, biome: string): Promise<THREE.Material[]> {
+  const k = `assets/plants/${biome === 'canyon' ? 'desert' : 'fir'}_bark`;
+  const [c, n] = await Promise.all([models.texture(`${k}_color.ktx2`, true), models.texture(`${k}_normal.ktx2`, false)]);
   const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.95 });
-  const p = T.positionGeometry;
-  const long = T.mx_fractal_noise_float(T.vec3(p.x.mul(1.4), p.y.mul(1.4), p.z.mul(1.4)).add(T.uv().x.mul(9)), 3).mul(0.5).add(0.5);
-  const ridge = T.mx_worley_noise_float(T.vec2(T.uv().x.mul(16), T.uv().y.mul(5))).toVar();
-  m.colorNode = T.mix(rgb(0x2b2119), rgb(0x7a6550), ridge.mul(0.75).add(long.mul(0.3)));
-  m.normalNode = T.bumpMap(ridge.mul(0.03));
-  return m;
+  matte(m, T.float(0.35));
+  // three quarters of a metre of bark per picture; every log is a little different
+  const uv = T.uv().mul(T.attribute('girth', 'vec2')).toVar();
+  const photo = T.texture(c, uv).rgb;
+  m.colorNode = photo.mul(T.mx_noise_float(T.positionGeometry.mul(2.1)).mul(0.25).add(1.05));
+  m.normalNode = T.normalMap(T.texture(n, uv), T.vec2(1.3, -1.3));
+  const cut = new THREE.MeshStandardNodeMaterial({ roughness: 0.85 });
+  matte(cut, T.float(0.4));
+  const q = T.uv().sub(0.5).mul(2).toVar();
+  const r = q.length().toVar();
+  const wob = T.mx_noise_float(q.mul(2.2).add(5)).mul(0.07).toVar();
+  const ring = T.sin(r.add(wob).mul(74)).mul(0.5).add(0.5).mul(T.mx_noise_float(T.vec2(r.add(wob).mul(9), 2)).mul(0.5).add(0.6));
+  const a = T.atan(q.y, q.x);
+  // it dried and split, in two places, from the heart outwards
+  const split = (at: number, from: number, to: number, w: number) => {
+    const d = a.sub(at).add(T.mx_noise_float(T.vec2(r.mul(5), at)).mul(0.16));
+    return falloff(0.004, w, T.sin(d).abs().mul(r)).mul(T.step(0, T.cos(d))).mul(T.smoothstep(from, from + 0.08, r)).mul(falloff(to - 0.2, to, r));
+  };
+  const crack = split(0.7, 0.02, 0.95, 0.035).max(split(3.6, 0.1, 0.6, 0.022)).mul(0.75);
+  const wood = T.mix(rgb(0xc79f68), rgb(0x8a6238), ring.mul(0.62)).mul(T.mx_noise_float(q.mul(6)).mul(0.12).add(1)).mul(crack.oneMinus());
+  // a dark rim of bark around it
+  cut.colorNode = T.mix(wood, rgb(0x2f241a), T.smoothstep(0.9, 0.95, r.add(wob.mul(0.5))));
+  return [m, cut, cut];
+}
+/** A trunk along y, not quite round and not quite straight, with the stumps of a few branches. */
+function trunk(r0: number, r1: number, len: number, seed: number): THREE.BufferGeometry {
+  const g = new THREE.CylinderGeometry(r0, r1, len, 28, 10);
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i);
+    const y = p.getY(i);
+    const z = p.getZ(i);
+    const a = Math.atan2(z, x);
+    const f = 1 + 0.035 * Math.sin(a * 3 + seed) + 0.03 * Math.sin(a * 5 + y * 2.6 + seed * 3) + 0.03 * Math.sin(y * 3.7 + seed * 5);
+    p.setXYZ(i, x * f, y, z * f);
+  }
+  g.computeVertexNormals();
+  // both sides of the seam look the same way
+  const nn = g.attributes.normal;
+  for (let j = 0; j <= 10; j++) {
+    const u = j * 29;
+    const v = u + 28;
+    const x = nn.getX(u) + nn.getX(v);
+    const y = nn.getY(u) + nn.getY(v);
+    const z = nn.getZ(u) + nn.getZ(v);
+    const l = Math.hypot(x, y, z) || 1;
+    for (const k of [u, v]) nn.setXYZ(k, x / l, y / l, z / l);
+  }
+  const around = Math.max(1, Math.round((6.283 * r1) / 0.75));
+  g.setAttribute('girth', new THREE.BufferAttribute(new Float32Array(p.count * 2).map((_, i) => (i % 2 ? len / 0.95 : around)), 2));
+  return g;
 }
