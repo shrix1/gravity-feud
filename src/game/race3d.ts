@@ -230,7 +230,9 @@ export class Race3D {
       this.aim(i, replay || this.sim.remote[i]);
       const kit = this.kits[i];
       if (kit) kit.dirt = soil(kit.dirt, s, d, this.rain);
-      if (kit) kit.sky += (this.skyAt(s.x, s.z) - kit.sky) * (1 - Math.exp(-d * 6));
+      // a lamp lights the trail, not the back of whoever wears it: at night the players get more of the moon than nature gives them
+      const moon = !this.stage.look.sky.night ? 1 : this.sim.opts.riders[i] === 'human' ? 2.7 : 1.5;
+      if (kit) kit.sky += (this.skyAt(s.x, s.z) * moon - kit.sky) * (1 - Math.exp(-d * 6));
       const fin = s.mode === RiderMode.FINISHED && this.sim.place(i) <= 3 ? 1 : 0;
       v.celebrate += (fin - v.celebrate) * (1 - Math.exp(-d * 4));
       v.ready = this.sim.phase === 'grid' ? 0 : 1;
