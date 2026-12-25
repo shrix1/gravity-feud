@@ -389,7 +389,7 @@ nav .btn.on::after { right: .7rem; }
 
 .page.ride { flex: 1; display: flex; flex-direction: column; justify-content: space-evenly; gap: 1.6rem; }
 .cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: .8rem 2.2rem; }
-.how-to { display: grid; grid-template-columns: 9.6rem 1fr; gap: 1.1rem; align-items: center; min-height: 8.4rem; border-top: .16rem solid var(--ink3); padding-top: .7rem; }
+.how-to { display: grid; grid-template-columns: 9.6rem 1fr; gap: 1.1rem; align-items: center; min-height: 7.7rem; border-top: .16rem solid var(--ink3); padding-top: .7rem; }
 .how-to .kb > span { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .25rem; font-size: 1.85rem; }
 .how-to .kb svg.wake { width: 3.4rem; height: 2.6rem; }
 .how-to em { font-style: normal; font-weight: 700; font-size: 1.4rem; }

@@ -35,7 +35,7 @@ export interface Brain {
 
 /** pace: share of the possible corner speed they dare; wind: extra air drag; legs: strength on the pedals */
 const LEVEL = [
-  { skill: 0.7, aggr: 0.2, pace: 0.765, wind: 1.85, legs: 0.72 },
+  { skill: 0.7, aggr: 0.2, pace: 0.765, wind: 1.9, legs: 0.72 },
   { skill: 0.82, aggr: 0.42, pace: 0.81, wind: 1.55, legs: 0.8 },
   { skill: 0.93, aggr: 0.62, pace: 0.88, wind: 1.27, legs: 0.92 },
   { skill: 1.06, aggr: 0.85, pace: 1.01, wind: 0.9, legs: 1.16 },

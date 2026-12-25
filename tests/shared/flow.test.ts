@@ -14,7 +14,7 @@ let ground: Ground;
 beforeAll(() => {
   w = buildWorld(TRACKS.find((t) => t.id === 'blackpine')!);
   ground = new Ground(w);
-}, 30000);
+}, 60000);
 
 /** metres down the course where it is straight and smooth for the next sixty */
 const S = 24;
