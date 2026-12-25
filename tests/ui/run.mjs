@@ -305,7 +305,7 @@ const cup = (kind) => async () => {
   await page.evaluate(() => window.dev.cupResults(1));
   await d.frames();
   await d.expect('results');
-  assert((await ids()) === 'standings,leave', `${kind}: results in a cup offer ${await ids()}`);
+  assert((await ids()) === 'standings,watch,leave', `${kind}: results in a cup offer ${await ids()}`);
   await d.press('ok');
   await d.expect('standings');
   await d.glyphs();
@@ -333,7 +333,7 @@ const cup = (kind) => async () => {
   // the last one: podium, own place, new cup, main menu
   await page.evaluate(() => window.dev.cupResults(3));
   await d.frames();
-  assert((await ids()) === 'standings', `${kind}: after the last race`);
+  assert((await ids()) === 'standings,watch', `${kind}: after the last race`);
   await d.press('ok');
   await d.expect('podium');
   const end = await page.evaluate(() => ({ first: document.querySelector('.s1 .who span').textContent, yours: document.querySelector('.yours').textContent, rows: document.querySelectorAll('.srow.me').length, steps: document.querySelectorAll('.step').length }));
@@ -400,7 +400,7 @@ const timesAndGhost = async () => {
   await page.evaluate(() => ((window.dev.board = 'long'), window.dev.trialResults()));
   await sleep(1300);
   assert((await screen()) === 'results' && (await page.evaluate(() => document.querySelector('.t.me b').textContent)) === '12' && (await list()).n === 10, 'own place below the first ten');
-  assert((await page.evaluate(() => [...document.querySelectorAll('.acts [data-i]')].map((e) => e.dataset.i).join())) === 'again,course,menu', 'trial result actions');
+  assert((await page.evaluate(() => [...document.querySelectorAll('.acts [data-i]')].map((e) => e.dataset.i).join())) === 'again,watch,course,menu', 'trial result actions');
 
   // the gap to the ghost: right colour, at most five changes a second, gone without a ghost
   await page.evaluate(() => { const d = window.dev; d.startHud(d.cfg(1, { mode: 'trial', bots: 0, fighting: false })); d.over = { delta: -1.24 }; });
