@@ -581,8 +581,10 @@ export class Terrain {
     const b = T.texture(v.rt.textures[1], at).toVar();
     const c = a.rgb.mul(a.rgb).toVar();
     if (look.scrub !== undefined) {
-      const bush = falloff(0.2, 0.32, T.texture(v.dots, p.xz.div(139)).r);
-      c.assign(T.mix(c, rgb(look.scrub), bush.mul(a.a).mul(falloff(1400, 4200, dist)).mul(0.8)));
+      // single bushes, whole thickets, and from very far only the shade they give the land
+      const bush = falloff(0.3, 0.5, T.texture(v.dots, p.xz.div(150)).r).mul(falloff(700, 1800, dist));
+      const copse = falloff(0.34, 0.66, T.texture(v.dots, p.xz.div(690).add(0.37)).r).mul(T.smoothstep(0.3, 0.75, a.a)).mul(falloff(3000, 7500, dist)).mul(0.85);
+      c.assign(T.mix(c, rgb(look.scrub), bush.mul(T.smoothstep(0.1, 0.7, a.a)).max(copse).max(a.a.mul(T.smoothstep(600, 2600, dist)).mul(0.24)).mul(0.88)));
     } else c.mulAssign(T.mix(T.float(1), T.float(1.35).sub(T.texture(v.dots, p.xz.div(188)).r.mul(0.95)), a.a.mul(look.crowns ?? 1)));
     // relief too fine for the distance only turns into a carpet pattern
     const rough = T.vec3(b.r.mul(2).sub(1), 0, b.g.mul(2).sub(1)).mul(falloff(500, 2600, dist).mul(0.85).add(0.15));
@@ -790,9 +792,23 @@ function farColour(L: GroundLayers, look: FarLook, p: N, n: N): { colour: N; mas
   c.assign(T.mix(c, rgb(look.snow), snow));
   const mask = T.float(0).toVar();
   if (look.scrub !== undefined) {
-    // single bushes, thick in the washes and thin on the flats
-    mask.assign(T.smoothstep(-0.25, 0.35, a.add(T.mx_noise_float(p.xz.mul(0.012)).mul(0.6))).mul(falloff(0.12, 0.3, lean)));
-    c.mulAssign(T.mx_noise_float(p.xz.mul(0.0022)).mul(0.22).add(1));
+    // A desert is drawn by water: pale dry beds wind through it, scrub follows them, and between them the rock lies bare in all its colours
+    const flat = falloff(0.05, 0.16, lean).toVar();
+    const bend = T.vec2(T.mx_noise_float(p.xz.mul(0.0019)), T.mx_noise_float(p.xz.mul(0.0019).add(43))).mul(190).add(T.vec2(b, a).mul(26));
+    const q = p.xz.add(bend).toVar();
+    const river = T.mx_noise_float(q.mul(0.00095)).abs().toVar();
+    const arm = T.mx_noise_float(q.mul(0.0031).add(19)).abs().toVar();
+    // nothing of it is even: wide and narrow by turns, and most side arms peter out
+    const wide = T.mx_noise_float(p.xz.mul(0.0024).add(71)).mul(0.75).add(0.95).max(0.2).toVar();
+    const runs = T.smoothstep(0.0, 0.4, T.mx_noise_float(p.xz.mul(0.0014).add(29)).add(b.mul(0.25))).toVar();
+    const bed = falloff(T.float(0.004).mul(wide), T.float(0.03).mul(wide), river).max(falloff(T.float(0.004).mul(wide), T.float(0.03).mul(wide), arm).mul(runs).mul(0.6)).mul(flat).toVar();
+    const tone = T.mx_noise_float(p.xz.mul(0.00085).add(7)).mul(0.7).add(T.mx_noise_float(p.xz.mul(0.0043).add(3)).mul(0.5)).add(b.mul(0.12)).toVar();
+    c.assign(T.mix(c, rgb(0xc98a62), T.smoothstep(0.05, 0.42, tone).mul(0.62)));
+    c.assign(T.mix(c, rgb(0x6e3626), T.smoothstep(0.02, 0.45, tone.negate()).mul(0.6)));
+    c.mulAssign(T.mx_fractal_noise_float(p.xz.mul(0.017).add(61), 3).mul(0.24).add(1));
+    c.assign(T.mix(c, rgb(0xd9ab84).mul(b.mul(0.14).add(1)), bed.mul(0.85)));
+    const banks = falloff(0.03, 0.12, river).max(falloff(0.04, 0.13, arm).mul(runs).mul(0.85));
+    mask.assign(T.smoothstep(-0.3, 0.5, a.add(T.mx_noise_float(p.xz.mul(0.009)).mul(0.7))).mul(0.55).add(banks.mul(0.75)).clamp(0, 1).mul(bed.mul(0.9).oneMinus()).mul(falloff(0.12, 0.3, lean)));
   } else mask.assign(open.oneMinus().mul(bare.oneMinus()).mul(snow.oneMinus()));
   const rough = T.vec2(b, T.mx_fractal_noise_float(p.xz.mul(0.045).add(31), 3)).mul(T.mix(0.42, 0.18, snow).mul(look.relief ?? 1));
   return { colour: c, mask, rough, fine: T.mx_fractal_noise_float(p.xz.mul(0.02).add(3), 3) };
