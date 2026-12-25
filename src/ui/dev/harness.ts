@@ -1,12 +1,13 @@
 /**
  * Runs the whole interface without the game: a fake GameApi, a fake room server, fake riders and, when asked, fake gamepads.
  * Open /ui-dev.html. Options: ?bg=forest|snow|dark|white  ?room=ABCD  ?pads=xbox,ps4,...  
- *   ?go=cup|cupresults|standings|cupover|podium|trial|trialresults  ?board=ok|slow|empty|none|long  ?players=1..4 (cup pages)  ?pics  ?tracks=1
+ *   ?go=cup|cupresults|standings|cupover|podium|trial|trialresults|report|challenges  ?board=ok|slow|empty|none|long  ?players=1..4 (cup pages)  ?pics  ?tracks=1
  * Everything is on window.dev so that tests can drive it.
  */
 import { defaultControls, InputManager } from '../../input/input.ts';
 import type { GameEvent, LocalPlayer, RaceConfig, RaceResult, RiderLook, Weapon } from '../../../shared/types.ts';
-import type { BoardRow, CupState, GameApi, HudFrame, NetApi, NetPlayer, RoomView, TrackInfo } from '../api.ts';
+import type { BoardRow, CupState, GameApi, HudFrame, NetApi, NetPlayer, RaceReport, RoomView, TrackInfo } from '../api.ts';
+import { CHALLENGES } from '../../game/challenges.ts';
 import { KITS } from '../data.ts';
 import { createUi } from '../ui.ts';
 import forest from './bg-forest.jpg';
@@ -32,6 +33,8 @@ const tracks: TrackInfo[] = [
   { id: 'redwall', name: 'Redwall Canyon', place: 'High desert', blurb: 'Sandstone fins with air on both sides. The wind has opinions.', lengthM: 3120, dropM: 640, path: wiggle(3.3), profile: falls(2), image: pic(1) },
   { id: 'highline', name: 'Highline', place: 'Alpine ridge, 2 900 m', blurb: 'Snow at the top, village at the bottom.', lengthM: 3860, dropM: 905, path: wiggle(5.1), profile: falls(4), locked: true, image: pic(2) },
 ].slice(0, Number(q.get('tracks') ?? 3));
+/** ?tracks=6: all the mountains there really are */
+if (q.get('tracks') === '6') tracks.splice(0, 9, ...['Blackpine', 'Rustback', 'Highline', 'Millrace', 'Bonespur', 'Whiteout'].map((name, i) => ({ id: name.toLowerCase(), name, place: 'Somewhere steep', blurb: 'Down.', lengthM: 2300 + i * 90, dropM: 500, path: wiggle(i), profile: falls(i), bestTime: 130 + i, image: q.has('pics') ? forest : undefined })));
 const look = (i: number, name: string, number: number): RiderLook => {
   const { name: _n, ...k } = KITS[i];
   return { name, number, tyres: 1, suspension: 1, ...k };
@@ -125,7 +128,7 @@ let t0 = 0;
 const game: GameApi = {
   tracks,
   settings: {
-    graphics: { quality: 'auto', scale: 1, motionBlur: 0.5, shake: 0.6, fov: 78, units: 'kmh', showFps: false, drops: true },
+    graphics: { quality: 'auto', scale: 1, motionBlur: 0.5, shake: 0.6, fov: 78, units: 'kmh', showFps: false, drops: true, camera: 'normal', hud: 'all', hudSize: 1 },
     audio: { master: 0.8, sfx: 1, music: 0.6, ambience: 0.7 },
     controls: input.controls,
     assist: 0.4,
@@ -149,6 +152,23 @@ const game: GameApi = {
     startHud(cfg);
   },
   canWatch: true,
+  photo: {
+    can: true,
+    set: { lens: 20, tilt: 0, focus: 0, light: 0, look: 'plain', sign: true },
+    open: (by) => void (calls.push(['photo.open', by]), (input.roam = true)),
+    close: () => void (calls.push(['photo.close']), (input.roam = false)),
+    turn: (x, y) => void calls.push(['photo.turn', [x, y]]),
+    closer: (k) => void calls.push(['photo.closer', k]),
+    again: () => void (calls.push(['photo.again']), Object.assign(game.photo.set, { lens: 20, tilt: 0, focus: 0, light: 0, look: 'plain' })),
+    async save() {
+      calls.push(['photo.save']);
+      await wait(120);
+      if (dev.failRace) throw new Error(dev.failRace);
+      return 'gravity-feud-blackpine-1.png';
+    },
+  },
+  report: null,
+  challenges: {},
   watch: (on) => void calls.push(['watch', on]),
   watchNext: (what) => void calls.push(['watchNext', what]),
   watching: () => ({ name: 'Sorrel', time: 61.4, slow: false }),
@@ -264,6 +284,24 @@ function cupTable(cfg: RaceConfig, done: number, races = PLACES): CupState {
   };
   return (game.cup = cup);
 }
+/** a race told in detail: places that change now and then, falls, a knock-down, sector times */
+const story = (n: number, field = 8): RaceReport => {
+  const P = 96;
+  const names = ['Sorrel', 'Tundra', 'Mags', 'Oleander', ...bots].map((q, i) => (i < n ? ((running ?? last)?.players[i]?.look.name ?? q) : bots[i - n]));
+  const at = Array.from({ length: field }, (_, i) => Array.from({ length: P }, (_, k) => i + 2.4 * Math.sin(k * 0.05 + i * 2.1) + 1.2 * Math.sin(k * 0.11 + i)));
+  const place = at.map((q, i) => q.map((v, k) => at.filter((o, j) => o[k] < v || (o[k] === v && j < i)).length + 1));
+  const colour = (i: number) => (i < n ? ((running ?? last)?.players[i]?.look.primary ?? KITS[i].primary) : KITS[(i + 2) % KITS.length].primary);
+  return {
+    gates: [0.19, 0.38, 0.55, 0.81],
+    lines: place.map((p, i) => ({ name: names[i], colour: colour(i), me: i < n, place: p })),
+    riders: Array.from({ length: n }, (_, i) => ({
+      name: names[i], colour: colour(i), topSpeed: 27.4 - i, flight: { secs: 2.9 - i * 0.3, metres: 71 - i * 6 }, trick: i === 2 ? null : { name: 'Double Backflip + No Hander', points: 3420 }, given: 6, taken: 4, downs: 2, falls: 1,
+      marks: [{ kind: 'down', at: 0.24 }, { kind: 'fall', at: 0.47 }, { kind: 'down', at: 0.7 + i * 0.05 }], speeds: Array.from({ length: P }, (_, k) => 15 + 8 * Math.sin(k * 0.2) + 4 * Math.sin(k * 0.47)),
+      sectors: [28.41, 33.9, 27.02, 41.77, 32.32].map((time, k) => ({ time, best: i ? null : time + [0.42, -1.1, 0.03, -0.35, 2.6][k] })),
+    })),
+    done: n > 1 ? [] : ['Win without a fall', 'Knock three rivals down in one race'],
+  };
+};
 const times = (track: string): BoardRow[] => {
   const names = ['Isolde', 'gravelpit', 'Tundra', 'Mr Whippy', 'Kestrel', 'No Brakes', 'Hollis', 'Sorrel', 'Bram', 'Ferro', 'Juniper', 'Ottoline', 'Pim'];
   return names.map((name, i) => ({ rank: i + 1, name: dev.board === 'long' ? 'WWWWWWWWWWWW' : name, time: 141.07 + track.length + i * 2.813 + (i % 3) * 0.41, me: i === (dev.board === 'long' ? 11 : 7) }));
@@ -273,7 +311,7 @@ const ui = createUi(document.getElementById('ui')!, game);
 let cost = 0;
 let costN = 0;
 const dev = {
-  ui, game, input, net, calls, sounds, rumbles, say, frames: () => frames, startHud, results, look, layouts, setBg,
+  ui, game, input, net, calls, sounds, rumbles, say, frames: () => frames, startHud, results, look, layouts, setBg, story,
   bg: q.get('bg') ?? 'forest',
   holdLoading: false,
   /** message of the error the next start fails with */
@@ -297,6 +335,9 @@ const dev = {
     running = null;
     ui.results(results(1).slice(0, 1).map((r) => ({ ...r, place: 1 })), cfg, { time: isNew ? 164.79 : 163.42, isNew });
   },
+  tell: (r: RaceReport | null) => void ((game as { report: RaceReport | null }).report = r),
+  /** the first n challenges are done */
+  did: (n: number) => void ((game as { challenges: Record<string, number> }).challenges = Object.fromEntries(CHALLENGES.slice(0, n).map((c, i) => [c.id, 1.7966e12 + i * 4e7]))),
   /** press a thing on the open page, as a click would */
   click: (id: string) => void document.querySelector(`.screen:last-child [data-i=${id}]`)?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 })),
   quitCallsMenu: true,
@@ -366,5 +407,17 @@ const goTo: Record<string, () => void> = {
   standings: () => (dev.cupResults(2, n), dev.click('standings')),
   cupover: () => dev.cupResults(3, n),
   podium: () => (dev.cupResults(3, n), dev.click('standings')),
+  report: () => {
+    const c = dev.cfg(n);
+    startHud(c);
+    dev.tell(story(n));
+    ui.results(results(n), c, { time: 163.42, isNew: true });
+    dev.click('report');
+  },
+  challenges: () => {
+    dev.did(11);
+    ui.menu();
+    dev.click('challenges');
+  },
 };
 goTo[q.get('go') ?? '']?.();

@@ -265,7 +265,11 @@ export interface RiderLook {
   suspension: SuspensionId;
   /** bare metal instead of paint on the frame, earned with medals; looks only */
   frame?: FrameId;
+  /** finish of the helmet, earned with challenges; looks only */
+  shell?: ShellId;
 }
+/** 0 paint, 1 racing stripe, 2 carbon, 3 chrome */
+export type ShellId = 0 | 1 | 2 | 3;
 /** 0 paint, 1 bronze, 2 silver, 3 gold */
 export type FrameId = 0 | 1 | 2 | 3;
 /** 0 mud spikes: bite in soft ground, roll slower. 1 all-round. 2 semi-slick: fast, nervous on loose ground. */

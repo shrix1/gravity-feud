@@ -27,6 +27,8 @@ export interface Kit {
   inside: number;
   /** 1: the frame is bare metal in the colour bikeA */
   metal: number;
+  /** finish of the helmet: 0 paint, 1 racing stripe, 2 carbon, 3 chrome */
+  shell: number;
   /** how much of the sky reaches this rider: 1 in the open, a third under thick trees or between high walls */
   sky: number;
   /** hands are what the eye looks for first: the main colour, or the accent when that is nearly black */
@@ -65,6 +67,7 @@ export const kitOf = (l: RiderLook): Kit => ({
   clear: 0,
   inside: 0,
   metal: l.frame ? 1 : 0,
+  shell: l.shell ?? 0,
   sky: 1,
   gloves: new THREE.Color(lum(new THREE.Color(l.primary)) > 0.04 ? l.primary : l.accent),
   blurF: 0,
@@ -428,6 +431,11 @@ export class Dresser {
     const soak = value('soak', 0).toVar();
     const mud = this.uDirt.mul(T.mix(1.18, 0.6, soak));
     const lens = is('goggle_lens').toVar();
+    // what challenges have earned, on the shell of the helmet only: visor, straps and goggles stay as they are
+    const shell = T.select(is('helmet'), value('shell', 0), T.float(0)).add(0.5).floor().toVar();
+    const striped = shell.equal(1).toVar();
+    const carbon = shell.equal(2).toVar();
+    const chrome = shell.equal(3).toVar();
     m.colorNode = T.Fn(() => {
       const main = T.select(L.x.lessThan(0.5), P, T.select(L.x.lessThan(1.5), H, T.select(L.x.lessThan(2.5), S, C)));
       const c = b.rgb.toVar();
@@ -436,6 +444,18 @@ export class Dresser {
       c.assign(T.mix(c, cloth.mul(main), k.r));
       c.assign(T.mix(c, cloth.mul(S), k.g));
       c.assign(T.mix(c, cloth.mul(C), k.b));
+      T.If(shell.greaterThan(0.5), () => {
+        const at = T.positionGeometry.toVar();
+        // a broad line over the top with a thin one on either side; a stripe in the colour of the helmet would be none
+        const x = at.x.abs().toVar();
+        const line = T.step(x, 0.021).max(T.step(0.029, x).mul(T.step(x, 0.036)));
+        const paint = T.select(C.sub(H).abs().dot(T.vec3(1)).lessThan(0.25), S, C);
+        // cloth of flat fibres, over two and under two
+        const u = T.atan(at.x, at.z).mul(0.13).div(0.0085).floor();
+        const over = u.add(at.y.div(0.0085).floor()).mod(4);
+        const weave = T.select(over.lessThan(2), T.float(0.05), T.float(0.012));
+        c.assign(T.select(striped, T.mix(c, cloth.mul(paint), line), T.select(carbon, T.vec3(weave), T.mix(T.vec3(0.86), H.div(H.r.max(H.g).max(H.b).max(0.02)), 0.42))));
+      });
       // one colour from the shoulder to the wrist, and gloves that stand out from it
       c.assign(T.mix(c, S.mul(0.9), sleeve.mul(k.b.oneMinus())));
       c.assign(T.mix(c, G.mul(0.9), T.select(is('gloves'), T.float(0.85), T.float(0))));
@@ -455,8 +475,8 @@ export class Dresser {
       c.assign(T.select(lens, T.mix(T.mix(rgb(0x18306a), C, 0.5), rgb(0xff9a3c), view.mul(1.4).clamp(0, 1)), c));
       return T.mix(c, mud, d);
     })();
-    m.roughnessNode = T.mix(T.select(lens, T.float(0.07), o.g), T.float(0.95), d).mul(uWet.max(soak).mul(0.48).oneMinus()).clamp(0.04, 1);
-    m.metalnessNode = T.select(lens, T.float(0.85), o.b).mul(d.oneMinus());
+    m.roughnessNode = T.mix(T.select(lens, T.float(0.07), T.select(chrome, T.float(0.1), T.select(carbon, T.float(0.3), o.g))), T.float(0.95), d).mul(uWet.max(soak).mul(0.48).oneMinus()).clamp(0.04, 1);
+    m.metalnessNode = T.select(lens, T.float(0.85), T.select(chrome, T.float(1), o.b)).mul(d.oneMinus());
     m.aoNode = o.r.mul(skylight());
     m.clearcoatNode = L.y.mul(d.oneMinus());
     m.clearcoatRoughnessNode = T.float(0.1);

@@ -1,5 +1,5 @@
-/** What medals are good for: a bike frame in bare metal. */
-import type { FrameId } from '../../shared/types.ts';
+/** What medals are good for: a bike frame in bare metal. And what challenges are good for: a helmet nobody can buy. */
+import type { FrameId, ShellId } from '../../shared/types.ts';
 import type { TrackInfo } from './api.ts';
 import { medalFor } from './dom.ts';
 
@@ -26,3 +26,21 @@ export function nextFrame(tracks: readonly Course[]): { frame: Reward; have: num
   const f = FRAMES.find((q) => count(tracks, q.medal) < q.need);
   return f ? { frame: f, have: count(tracks, f.medal) } : null;
 }
+
+export interface Shell {
+  id: ShellId;
+  name: string;
+  /** challenges it takes */
+  need: number;
+  /** as in "three more for ..." */
+  prize: string;
+}
+export const SHELLS: Shell[] = [
+  { id: 0, name: 'Paint', need: 0, prize: '' },
+  { id: 1, name: 'Racing stripe', need: 8, prize: 'a racing stripe on your helmet' },
+  { id: 2, name: 'Carbon', need: 16, prize: 'a carbon helmet' },
+  { id: 3, name: 'Chrome', need: 24, prize: 'a chrome helmet' },
+];
+/** `n`: challenges done */
+export const openShells = (n: number) => SHELLS.filter((q) => n >= q.need);
+export const nextShell = (n: number): Shell | null => SHELLS.find((q) => n < q.need) ?? null;

@@ -11,6 +11,8 @@ import { openFrames } from './rewards.ts';
 import { MEDAL, medalFor, clock, h, inkOn, listed, ordinal, raw, thousands } from './dom.ts';
 import { logoSvg } from './logo.ts';
 import { options } from './options.ts';
+import { photo, photoPrompt } from './photo.ts';
+import { report } from './report.ts';
 
 // ------------------------------------------------------------------ loading
 export class Loading {
@@ -86,8 +88,11 @@ export const pause = (c: Ctx, cfg: RaceConfig, by: DeviceId | undefined, done: (
     game.sound('ok');
     done('resume');
   };
+  /** the world stands still already; online it does not, so there is no photo there */
+  const shoot = () => (game.sound('ok'), s.push(photo(c, by), true));
   const items: Item[] = [
     button('resume', 'Back to the race', resume),
+    ...(cfg.online ? [] : [button('photo', 'Photo mode', shoot)]),
     ...(cfg.online ? [] : [button('restart', cup ? 'Restart race' : 'Restart', () => (game.sound('start'), done('restart')))]),
     button('options', 'Options', () => (game.sound('ok'), s.push(options(c)))),
     cup ? button('leave', 'Leave cup', () => (game.sound('ok'), s.push(askLeave(c, () => done('quit')), true))) : button('quit', cfg.online ? 'Leave the race' : 'Quit the race', () => (game.sound('back'), done('quit'))),
@@ -99,7 +104,7 @@ export const pause = (c: Ctx, cfg: RaceConfig, by: DeviceId | undefined, done: (
     items,
     back: resume,
     devices: say,
-    prompts: () => [{ key: 'ok', label: 'Choose' }, { key: 'start', label: 'Back to the race', run: resume, padOnly: true }, { key: 'back', label: 'Back to the race' }],
+    prompts: () => [{ key: 'ok', label: 'Choose' }, ...(cfg.online ? [] : [photoPrompt(shoot)]), { key: 'start', label: 'Back to the race', run: resume, padOnly: true }, { key: 'back', label: 'Back to the race' }],
   };
 };
 
@@ -117,6 +122,7 @@ const replay = (c: Ctx): Make => () => {
   const slow = h('em', null, 'Slow motion');
   const next = (what: 'camera' | 'rider') => () => (game.sound('tick'), game.watchNext(what));
   const back = () => (game.sound('back'), s.pop());
+  const shoot = () => (game.sound('ok'), s.push(photo(c), true));
   game.watch(true);
   return {
     name: 'replay',
@@ -132,12 +138,12 @@ const replay = (c: Ctx): Make => () => {
       slow.classList.toggle('on', w.slow);
     },
     press(p) {
-      if (p.key === 'back') return false;
+      if (p.key === 'back' || p.key === 'alt' || p.key === 'photo') return false;
       if (p.repeat) return true;
       next(p.key === 'left' || p.key === 'right' ? 'rider' : 'camera')();
       return true;
     },
-    prompts: () => [{ key: 'ok', label: 'Next camera', run: next('camera') }, { key: 'leftright', label: 'Next rider', run: next('rider') }, { key: 'back', label: 'Back to the results' }],
+    prompts: () => [{ key: 'ok', label: 'Next camera', run: next('camera') }, { key: 'leftright', label: 'Next rider', run: next('rider') }, photoPrompt(shoot), { key: 'back', label: 'Back to the results' }],
   };
 };
 
@@ -200,7 +206,10 @@ export const results = (c: Ctx, r: RaceResult[], cfg: RaceConfig, best: { time: 
   const act = (id: string, label: string, what: 'again' | 'course' | 'menu' | 'room' | 'standings', cls = 'line') => button(id, label, () => (game.sound(what === 'again' ? 'start' : 'ok'), done(what)), cls);
   const leave = () => (game.sound('ok'), s.push(askLeave(c, () => done('menu')), true));
   const items: Item[] = cup ? [act('standings', cup.over ? 'Final standings' : 'Cup standings', 'standings', 'big'), ...(cup.over ? [] : [button('leave', 'Leave cup', leave, 'line')])] : cfg.online ? [act('room', 'Back to the room', 'room', 'big'), act('menu', 'Leave', 'menu')] : [act('again', trial ? 'Go again' : 'Race again', 'again', 'big'), act('course', 'Change course', 'course'), act('menu', 'Main menu', 'menu')];
+  const told = game.report;
+  const tell = () => (game.sound('ok'), s.push(report(c, cfg, told!)));
   if (game.canWatch) items.splice(1, 0, button('watch', 'Replay', () => (game.sound('ok'), s.push(replay(c))), 'line'));
+  if (told) items.splice(1, 0, button('report', trial ? 'Your run' : 'Your race', tell, 'line'));
   return {
     name: 'results',
     el: h('section.results' + (trial ? '.timed' : ''), null, h('div.left', null, sign(cup ? `Race ${cup.round} of ${cup.rounds}` : 'Finish'), boards, line, won, next), ...(trial ? [figures, public10!.el] : [table]), h('div.acts', null, ...items.map((i) => i.el))),
@@ -208,6 +217,7 @@ export const results = (c: Ctx, r: RaceResult[], cfg: RaceConfig, best: { time: 
     // after the last cup race the replay is the last item, and there is nothing to leave
     back: () => (cup?.over ? items[0] : items.at(-1)!).ok!({ device: 'kb1', mouse: false }),
     close: () => public10?.close(),
-    prompts: () => [{ key: 'ok', label: 'Choose' }, { key: 'back', label: cup ? (cup.over ? 'Final standings' : 'Leave cup') : cfg.online ? 'Leave' : 'Main menu' }],
+    press: (p) => told !== null && (p.key === 'tabL' || p.key === 'tabR') && (tell(), true),
+    prompts: () => [{ key: 'ok', label: 'Choose' }, ...(told ? [{ key: 'tabs' as const, label: trial ? 'Your run' : 'Your race' }] : []), { key: 'back', label: cup ? (cup.over ? 'Final standings' : 'Leave cup') : cfg.online ? 'Leave' : 'Main menu' }],
   };
 };

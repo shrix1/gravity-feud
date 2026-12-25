@@ -2,13 +2,15 @@
 import type { MenuPress } from '../input/input.ts';
 import type { Daylight, DeviceId, Difficulty, LocalPlayer, RaceConfig, RiderLook } from '../../shared/types.ts';
 import type { TrackInfo } from './api.ts';
-import { type FrameId, MAX_RIDERS, SUSPENSION, TYRES } from '../../shared/types.ts';
+import { type FrameId, MAX_RIDERS, type ShellId, SUSPENSION, TYRES } from '../../shared/types.ts';
 import { button, choice, plate, sign, slam, slider, ties, toggle, type Item, type Make, type Row } from './core.ts';
 import { courseMap, coursePicture, courseProfile } from './course.ts';
 import { bestTimes } from './board.ts';
+import { challenges } from './challenges.ts';
 import { cupSetup } from './cup.ts';
 import type { Ctx, JoinSlot, SetupMode } from './ctx.ts';
-import { nextFrame, openFrames } from './rewards.ts';
+import { nextFrame, nextShell, openFrames, openShells } from './rewards.ts';
+import { count } from '../game/challenges.ts';
 import { CREDITS, DIFFICULTY, DIFFICULTY_NOTE, KITS, PAINT, PARTS, type PaintKey } from './data.ts';
 import { MEDAL, medalFor, clamp, clock, h, inkOn, listed, raw, thousands, wrap } from './dom.ts';
 import { letterEntry } from './entry.ts';
@@ -84,6 +86,7 @@ export const menu = (c: Ctx): Make => () => {
     split: 'Two to four on one screen. Pads, and both halves of the keyboard',
     online: 'Quick match, or a room with a four-letter code',
     trial: 'No rivals. The clock is enough',
+    challenges: 'Twenty-four things to do on the way down',
     rider: 'Your number, your colours, your bike',
     options: 'Picture, sound, controls, and how to ride',
     credits: 'Who made what',
@@ -102,6 +105,7 @@ export const menu = (c: Ctx): Make => () => {
     button('split', 'Split screen', () => ((c.mode = 'split'), go(split(c))())),
     button('online', 'Online', go(hub(c))),
     button('trial', 'Time trial', setupAs('trial')),
+    button('challenges', 'Challenges', go(challenges(c))),
     button('rider', 'Rider', go(rider(c))),
     button('options', 'Options', go(options(c))),
     button('credits', 'Credits', go(credits(c))),
@@ -533,6 +537,14 @@ export const rider = (c: Ctx): Make => () => {
   frame.el.classList.add('tune');
   frame.el.append(h('small.does', null, next ? `${next.frame.name}: for ${next.frame.ask}${next.have ? `. You have ${next.have}` : ''}` : 'You have earned them all'));
   pages.bike.push(tune('tyres', 'Tyres', TYRES), tune('suspension', 'Suspension', SUSPENSION), frame);
+  // the same for the helmet, which challenges earn
+  const n = count(game.challenges);
+  const shells = openShells(n);
+  const more = nextShell(n);
+  const shell = choice<number>(s, 'shell', 'Helmet finish', shells.map((q) => [q.id, q.name]), () => (shells.some((q) => q.id === look.shell) ? look.shell! : 0), (v) => ((look.shell = v as ShellId), all()), { ends: true }) as Row;
+  shell.el.classList.add('tune');
+  shell.el.append(h('small.does', null, more ? `${more.name}: for ${more.need} challenges. You have ${n}` : 'You have earned them all'));
+  pages.kit.push(shell);
   const shuffle = () => {
     const pick = () => PAINT[Math.floor(Math.random() * PAINT.length)];
     wear(Math.floor(Math.random() * KITS.length));

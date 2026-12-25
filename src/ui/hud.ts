@@ -101,6 +101,9 @@ class View {
   private ptsEl = h('div.pts');
   private dlt = h('div.dlt');
   private dltText = document.createTextNode('');
+  private deed = h('div.deed');
+  private deeds: string[] = [];
+  private deedUntil = 0;
   private fps = document.createTextNode('');
   private fpsEl = h('div.fps');
   private clockEl: HTMLElement;
@@ -168,7 +171,7 @@ class View {
     this.down.append(h('b', null, 'Down'), h('p', null, 'Mash ', this.downGlyph, ' to get up'), h('div', null, this.downFill));
     this.fpsEl.append(this.fps, h('small', null, 'fps'));
     const tag = many ? h('div.hname', null, h('b', null, player.look.number), h('span', null, player.look.name || `Player ${index + 1}`)) : null;
-    this.el.append(this.bar, h('div.c-tl', null, this.place, tag ?? ''), h('div.c-tr', null, this.clockEl, this.dlt, trial && best ? h('div.ref', null, h('small', null, 'Best'), clock(best)) : '', this.ptsEl, this.split, this.fpsEl), h('div.c-bl', null, this.toast, this.lad), h('div.c-br', null, this.feed, h('div.now', null, this.lee, this.air), this.spd), this.bal, this.tgt, this.wrong, this.call, this.count, this.tip, this.down, this.fin);
+    this.el.append(this.bar, h('div.c-tl', null, this.place, tag ?? '', this.deed), h('div.c-tr', null, this.clockEl, this.dlt, trial && best ? h('div.ref', null, h('small', null, 'Best'), clock(best)) : '', this.ptsEl, this.split, this.fpsEl), h('div.c-bl', null, this.toast, this.lad), h('div.c-br', null, this.feed, h('div.now', null, this.lee, this.air), this.spd), this.bal, this.tgt, this.wrong, this.call, this.count, this.tip, this.down, this.fin);
     for (let i = 0; i < 3; i++) this.speed[i].set(i === 2 ? 0 : BLANK);
     this.time[0].set(BLANK);
     for (let i = 1; i < 5; i++) this.time[i].set(0);
@@ -207,10 +210,13 @@ class View {
     this.unit.data = mph ? 'mph' : 'km/h';
   }
 
-  size(x: number, y: number, w: number, hh: number) {
+  size(x: number, y: number, w: number, hh: number, scale: number) {
     // instruments shrink more slowly than the picture, so that a quarter screen stays readable
     const k = Math.min(w / 1440, hh / 810);
-    this.el.style.cssText += `;left:${x}px;top:${y}px;width:${w}px;height:${hh}px;font-size:${Math.max(8.5, 16.5 * Math.pow(k, 0.68)).toFixed(2)}px`;
+    const plain = Math.max(8.5, 16.5 * Math.pow(k, 0.68));
+    // as big as asked for, as long as what hangs from the top does not meet what stands at the bottom
+    const px = scale > 1 ? Math.max(plain, Math.min(plain * scale, hh / 34, w / 48)) : Math.max(6.5, plain * scale);
+    this.el.style.cssText += `;left:${x}px;top:${y}px;width:${w}px;height:${hh}px;font-size:${px.toFixed(2)}px`;
     this.el.classList.toggle('wide', w / hh > 2.4);
     this.el.classList.toggle('short', hh < 420);
   }
@@ -405,6 +411,18 @@ class View {
     if (this.toastUntil && now > this.toastUntil) this.toast.classList.remove('on'), (this.toastUntil = 0);
     if (this.splitUntil && now > this.splitUntil) this.split.classList.remove('on'), (this.splitUntil = 0);
     if (this.countUntil && now > this.countUntil) this.count.classList.remove('on'), (this.countUntil = 0);
+    if (this.deedUntil && now > this.deedUntil) this.deed.classList.remove('on'), (this.deedUntil = 0);
+    if (!this.deedUntil && this.deeds.length) this.praise(this.deeds.shift()!);
+  }
+  /** a challenge is done; two at once are shown one after the other */
+  achieved(text: string) {
+    this.deeds.push(text);
+  }
+  private praise(text: string) {
+    this.deed.replaceChildren(raw('<svg viewBox="0 0 24 24"><path d="M12 1.500 22.500 12 12 22.500 1.500 12z"/><path class="tick" d="M6.800 12.300l3.600 3.800 6.900-8"/></svg>'), h('span', null, h('small', null, 'Challenge done'), text));
+    this.deed.classList.add('on');
+    this.deedUntil = this.now + 4.5;
+    if (!calm()) this.deed.animate(IN_LEFT, { duration: 190, easing: 'cubic-bezier(.2,1.4,.4,1)' });
   }
 
   // ---------------------------------------------------------------- events
@@ -526,25 +544,39 @@ export class Hud {
     this.el.replaceChildren(...this.views.map((v) => v.el));
     this.el.dataset.n = String(players.length);
     this.fit();
+    this.settle();
     this.show(true);
   }
   show(on: boolean) {
     this.on = on;
     this.el.classList.toggle('up', on);
   }
+  private scale = 1;
+  private shown = '';
   private fit() {
     const W = innerWidth, H = innerHeight;
+    this.scale = this.game.settings.graphics.hudSize;
     this.views.forEach((v, i) => {
       const r = this.rects[i] ?? { x: 0, y: 0, w: 1, h: 1 };
-      v.size(Math.round(r.x * W), Math.round(r.y * H), Math.round(r.w * W), Math.round(r.h * H));
+      v.size(Math.round(r.x * W), Math.round(r.y * H), Math.round(r.w * W), Math.round(r.h * H), this.scale);
     });
   }
+  /** Size and choice may be changed on the pause page. */
+  settle() {
+    const g = this.game.settings.graphics;
+    if (g.hudSize !== this.scale) this.fit();
+    if (g.hud !== this.shown) this.el.dataset.show = this.shown = g.hud;
+  }
   frame(i: number, f: HudFrame) {
+    if (i === 0) this.settle();
     this.views[i]?.units(this.game.settings.graphics.units === 'mph');
     this.views[i]?.frame(f, performance.now() / 1000);
   }
   hint(i: number, text: string | null) {
     this.views[i]?.hint(text);
+  }
+  achieved(i: number, text: string) {
+    this.views[i]?.achieved(text);
   }
   event(i: number, e: GameEvent, byMe: boolean, other = '') {
     if (e.t === 'checkpoint' && i === 0) this.run[e.index] = e.time;

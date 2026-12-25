@@ -7,6 +7,8 @@ import type { RiderView } from './riderview.ts';
 
 export const CAMERAS = ['chase', 'far', 'helmet'] as const;
 export type CameraMode = (typeof CAMERAS)[number];
+/** "Camera distance" in the options */
+export const REACH: Record<string, number> = { close: 0.76, normal: 1, far: 1.38 };
 
 const v = () => new THREE.Vector3();
 const A = v(), B = v(), C = v(), L = v();
@@ -17,6 +19,8 @@ export class RideCamera {
   mode: CameraMode = 'chase';
   shakeAmount = 1;
   baseFov = 63;
+  /** the player's choice of distance, 1 = as designed */
+  reach = 1;
   private yaw = 0;
   private pitch = 0;
   private dist = 4;
@@ -118,7 +122,7 @@ export class RideCamera {
       this.yaw = travel;
       this.pitch = climb;
       this.focus.copy(B);
-      this.dist = far ? 6.4 : 4.1;
+      this.dist = (far ? 6.4 : 4.1) * this.reach;
       this.fov = this.baseFov;
       this.lift = 0;
       this.kick = this.kickV = this.rumble = 0;
@@ -136,10 +140,10 @@ export class RideCamera {
 
     // As the lens opens with speed the camera moves in: the rider stays as big in the picture and the ground rushes by right below
     const open = Math.tan((this.baseFov * Math.PI) / 360) / Math.tan((this.fov * Math.PI) / 360);
-    const want = (far ? 6.4 : 4.05) * Math.pow(open, 0.8) + 1.6 * fell + (air ? clamp01(s.airTime - 0.4) * 1.1 : 0) + (cam.aspect > 2.05 ? 1.15 : 0);
+    const want = (far ? 6.4 : 4.05) * this.reach * Math.pow(open, 0.8) + 1.6 * fell + (air ? clamp01(s.airTime - 0.4) * 1.1 : 0) + (cam.aspect > 2.05 ? 1.15 : 0);
     this.dist += (want - this.dist) * (1 - Math.exp(-k * 3.2));
     const yaw = this.yaw + (back ? Math.PI : 0);
-    const up = (far ? 1.55 : 0.82) + 0.6 * fell + (cam.aspect > 2.05 ? 0.14 : 0);
+    const up = (far ? 1.55 : 0.82) * (0.35 + 0.65 * this.reach) + 0.6 * fell + (cam.aspect > 2.05 ? 0.14 : 0);
     const p = (back ? -this.pitch : this.pitch) * 0.82;
     const cp = Math.cos(p);
     A.set(Math.sin(yaw) * cp, Math.sin(p), Math.cos(yaw) * cp); // forward
@@ -226,5 +230,158 @@ export function attract(cam: THREE.PerspectiveCamera, g: Ground, t: number, spee
   if (Math.abs(cam.fov - 58) > 0.1) {
     cam.fov = 58;
     cam.updateProjectionMatrix();
+  }
+}
+
+/** Millimetres of a lens in front of film 24 mm high, and the angle it sees from top to bottom. */
+export const lensToFov = (mm: number) => (Math.atan(12 / mm) * 360) / Math.PI;
+export const fovToLens = (deg: number) => 12 / Math.tan((deg * Math.PI) / 360);
+
+/** Where a rider on a bike is thick, seen from the origin of the bike: height, forward, radius. */
+const BODY = [[0.4, 0.62, 0.42], [0.4, -0.62, 0.42], [1.0, -0.1, 0.46], [1.5, 0.1, 0.34]] as const;
+/** and somebody lying on the ground, seen from his middle */
+const LYING = [[0, 0, 0.75]] as const;
+
+/** Photo mode: a camera on a long arm round somebody who does not move. Never under the ground, never through anybody. */
+export class PhotoCamera {
+  /** degrees, leaning to the right */
+  tilt = 0;
+  /** millimetres */
+  lens = 35;
+  private yaw = 0;
+  private pitch = 0.2;
+  private dist = 4;
+  /** the point it turns about, and where that has to stay near */
+  private readonly pivot = v();
+  private readonly home = v();
+  // the arm follows a moment later, or it would feel like a cursor
+  private readonly at = v();
+  private y = 0;
+  private p = 0;
+  private d = 0;
+  private readonly ground: Ground;
+
+  constructor(ground: Ground) {
+    this.ground = ground;
+  }
+
+  /** Take over from another camera, as nearly where that one stands as possible. `heading`: where he looks */
+  begin(cam: THREE.PerspectiveCamera, who: THREE.Vector3, heading: number) {
+    this.home.copy(who);
+    this.pivot.copy(who);
+    A.copy(cam.position).sub(who);
+    const d = A.length();
+    // out of his own eyes, or from the other side of a valley: a good place behind his shoulder
+    if (d < 1.6 || d > 24) {
+      this.yaw = heading + Math.PI + 0.6;
+      this.pitch = 0.16;
+      this.dist = 3.6;
+    } else {
+      this.yaw = Math.atan2(A.x, A.z);
+      this.pitch = Math.asin(clamp(A.y / d, -1, 1));
+      this.dist = d;
+    }
+    this.lens = clamp(fovToLens(cam.fov), 12, 120);
+    this.tilt = 0;
+    this.at.copy(this.pivot);
+    this.y = this.yaw;
+    this.p = this.pitch;
+    this.d = this.dist;
+  }
+  /** radians: round him, and up over him */
+  turn(yaw: number, pitch: number) {
+    this.yaw += yaw;
+    this.pitch = clamp(this.pitch + pitch, -0.7, 1.5);
+  }
+  /** as a factor: 0.9 = a tenth closer */
+  closer(k: number) {
+    this.dist = clamp(this.dist * k, 0.8, 26);
+  }
+  /** metres as the camera sees it: to the right, up, ahead */
+  move(right: number, up: number, ahead: number) {
+    const s = Math.sin(this.yaw);
+    const c = Math.cos(this.yaw);
+    // it stands at +yaw and looks back at the middle
+    this.pivot.x += -s * ahead + c * right;
+    this.pivot.z += -c * ahead - s * right;
+    this.pivot.y += up;
+    A.copy(this.pivot).sub(this.home);
+    const far = Math.hypot(A.x, A.z);
+    if (far > 14) {
+      this.pivot.x = this.home.x + (A.x / far) * 14;
+      this.pivot.z = this.home.z + (A.z / far) * 14;
+    }
+    this.pivot.y = clamp(this.pivot.y, Math.max(this.home.y - 12, this.ground.height(this.pivot.x, this.pivot.z, this.pivot.y + 1) + 0.15), this.home.y + 12);
+  }
+  /** `quick`: be there at once */
+  update(cam: THREE.PerspectiveCamera, riders: readonly BikeState[], dt: number, quick = false) {
+    const k = quick ? 1 : 1 - Math.exp(-Math.min(dt, 0.05) * 14);
+    this.at.lerp(this.pivot, k);
+    this.y += (this.yaw - this.y) * k;
+    this.p += (this.pitch - this.p) * k;
+    this.d += (this.dist - this.d) * k;
+    const c = Math.cos(this.p);
+    const o = cam.position.set(this.at.x + Math.sin(this.y) * c * this.d, this.at.y + Math.sin(this.p) * this.d, this.at.z + Math.cos(this.y) * c * this.d);
+    // two rounds: out of one rider may be into the next
+    for (let n = 0; n < 2; n++) {
+      this.ground.eachSolid(o.x, o.z, (q) => {
+        if (q.kind !== 'cyl' || o.y > q.y + q.h + 0.2) return;
+        const dx = o.x - q.x;
+        const dz = o.z - q.z;
+        const far = Math.hypot(dx, dz);
+        if (far < q.r + 0.3 && far > 1e-4) {
+          o.x = q.x + (dx / far) * (q.r + 0.3);
+          o.z = q.z + (dz / far) * (q.r + 0.3);
+        }
+      });
+      for (const s of riders) {
+        if (Math.abs(s.x - o.x) + Math.abs(s.z - o.z) + Math.abs(s.y - o.y) > 6) continue;
+        const down = s.mode === RiderMode.CRASH;
+        for (const [up, ahead, r] of down ? LYING : BODY) {
+          B.set(0, up, ahead).applyQuaternion(Qr.set(s.qx, s.qy, s.qz, s.qw)).add(A.set(s.x, s.y + (down ? 0.4 : 0), s.z));
+          const far = o.distanceTo(B);
+          if (far < r + 0.2) o.sub(B).setLength(r + 0.2).add(B);
+        }
+      }
+      o.y = Math.max(o.y, this.ground.height(o.x, o.z, o.y + 1) + 0.24);
+    }
+    // straight down has no "up" in it
+    L.copy(this.at);
+    if (Math.hypot(L.x - o.x, L.z - o.z) < 0.02) L.x -= Math.sin(this.y) * 0.02;
+    cam.up.set(0, 1, 0);
+    M.lookAt(o, L, A.set(0, 1, 0));
+    cam.quaternion.setFromRotationMatrix(M);
+    cam.rotateZ((-this.tilt * Math.PI) / 180);
+    const fov = lensToFov(this.lens);
+    if (Math.abs(cam.fov - fov) > 0.01) {
+      cam.fov = fov;
+      cam.updateProjectionMatrix();
+    }
+  }
+  /** Metres to whoever is in the middle of the picture, or to the ground there. */
+  sharpAt(cam: THREE.PerspectiveCamera, riders: readonly BikeState[]): number {
+    cam.getWorldDirection(C);
+    const o = cam.position;
+    let best = Infinity;
+    let at = 0;
+    for (const s of riders) {
+      B.set(s.x, s.y + (s.mode === RiderMode.CRASH ? 0.4 : 0.95), s.z).sub(o);
+      const along = B.dot(C);
+      if (along < 0.4) continue;
+      const off = Math.sqrt(Math.max(0, B.lengthSq() - along * along));
+      // covered by the middle, or nearly
+      if (off > 0.75 + along * 0.02) continue;
+      const score = off / along + along * 0.002;
+      if (score < best) {
+        best = score;
+        at = along;
+      }
+    }
+    if (at) return at;
+    for (let t = 0.5; t < 220; t *= 1.06) {
+      B.copy(o).addScaledVector(C, t);
+      if (B.y < this.ground.height(B.x, B.z, B.y + 1)) return t;
+    }
+    return 220;
   }
 }

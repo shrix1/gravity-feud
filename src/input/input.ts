@@ -85,7 +85,8 @@ export interface DeviceInfo {
 
 export interface MenuPress {
   device: DeviceId;
-  key: 'up' | 'down' | 'left' | 'right' | 'ok' | 'back' | 'start' | 'alt' | 'tabL' | 'tabR';
+  /** 'photo' is a key of the keyboard only; on a pad 'alt' does its work */
+  key: 'up' | 'down' | 'left' | 'right' | 'ok' | 'back' | 'start' | 'alt' | 'tabL' | 'tabR' | 'photo';
   /** true for auto-repeat while a direction is held */
   repeat: boolean;
 }
@@ -223,6 +224,8 @@ export class InputManager {
   private listeners = new Set<() => void>();
   /** set while a rebinding dialog waits for a button */
   private capture: ((c: { device: DeviceId; button?: number; key?: string }) => void) | null = null;
+  /** The sticks, W A S D, Q and E move a camera about: only the cross and the arrow keys walk through a menu. */
+  roam = false;
   /** keyboard drives the game only when no text field has focus */
   enabled = true;
   lastDevice: DeviceId = 'kb1';
@@ -482,6 +485,23 @@ export class InputManager {
     void out;
   }
 
+  /** Whoever touches something moves the camera of the photo mode: left stick or W A S D, triggers or Q and E, right stick; all -1..1. */
+  fly(): { right: number; ahead: number; up: number; yaw: number; pitch: number } {
+    const key = (c: string) => (this.enabled && this.keys.has(c) ? 1 : 0);
+    const o = { right: key('KeyD') - key('KeyA'), ahead: key('KeyW') - key('KeyS'), up: key('KeyE') - key('KeyQ'), yaw: 0, pitch: 0 };
+    for (const { state } of this.pads.values()) {
+      const [x, y] = stick(state.axes[0], state.axes[1], Math.max(0.12, this.controls.deadzone));
+      const [u, w] = stick(state.axes[2], state.axes[3], Math.max(0.12, this.controls.deadzone));
+      o.right += x;
+      o.ahead -= y;
+      o.yaw += u;
+      o.pitch += w;
+      const lift = (state.btn[BTN.RT] ?? 0) - (state.btn[BTN.LT] ?? 0);
+      if (Math.abs(lift) > 0.08) o.up += lift;
+    }
+    return o;
+  }
+
   // ------------------------------------------------------------------ menus
   /** Everything pressed since the last call, oldest first. */
   takeMenu(): MenuPress[] {
@@ -490,8 +510,9 @@ export class InputManager {
     return q;
   }
   private keyMenu(code: string, repeat: boolean) {
-    const k = ({ ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', Enter: 'ok', Space: 'ok', Escape: 'back', Backspace: 'back', KeyQ: 'tabL', KeyE: 'tabR', Tab: 'tabR' } as Record<string, MenuPress['key']>)[code];
-    if (!k || (repeat && (k === 'ok' || k === 'back'))) return;
+    const k = ({ ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', Enter: 'ok', Space: 'ok', Escape: 'back', Backspace: 'back', KeyQ: 'tabL', KeyE: 'tabR', Tab: 'tabR', KeyP: 'photo' } as Record<string, MenuPress['key']>)[code];
+    if (!k || (repeat && (k === 'ok' || k === 'back' || k === 'photo'))) return;
+    if (this.roam && /^Key[WASDQE]$/.test(code)) return void (this.lastDevice = 'kb1');
     const device: DeviceId = /^(Arrow|Enter)/.test(code) ? 'kb2' : 'kb1';
     this.lastDevice = device;
     this.menuQueue.push({ device, key: k, repeat });
@@ -500,11 +521,12 @@ export class InputManager {
     const d: DeviceId = `pad:${i}`;
     const m = this.memory(d).menu;
     const [lx, ly] = [s.axes[0], s.axes[1]];
-    const held: Record<MenuPress['key'], boolean> = {
-      up: s.btn[BTN.UP] > 0.5 || ly < -0.6,
-      down: s.btn[BTN.DOWN] > 0.5 || ly > 0.6,
-      left: s.btn[BTN.LEFT] > 0.5 || lx < -0.6,
-      right: s.btn[BTN.RIGHT] > 0.5 || lx > 0.6,
+    const [mx, my] = this.roam ? [0, 0] : [lx, ly];
+    const held: Record<Exclude<MenuPress['key'], 'photo'>, boolean> = {
+      up: s.btn[BTN.UP] > 0.5 || my < -0.6,
+      down: s.btn[BTN.DOWN] > 0.5 || my > 0.6,
+      left: s.btn[BTN.LEFT] > 0.5 || mx < -0.6,
+      right: s.btn[BTN.RIGHT] > 0.5 || mx > 0.6,
       ok: s.btn[BTN.A] > 0.5,
       back: s.btn[BTN.B] > 0.5,
       start: s.btn[BTN.START] > 0.5,
@@ -517,7 +539,7 @@ export class InputManager {
       if (k >= 0 && !m['capture']) {
         this.finishCapture({ device: d, button: k });
         // whatever was pressed to bind must be released before it navigates
-        for (const q in held) if (held[q as MenuPress['key']]) m[q] = 1e9;
+        for (const q in held) if (held[q as keyof typeof held]) m[q] = 1e9;
       }
       m['capture'] = k >= 0 ? 1 : 0;
       return;
@@ -532,7 +554,7 @@ export class InputManager {
     }
     m['use'] = use;
     for (const k in held) {
-      const key = k as MenuPress['key'];
+      const key = k as keyof typeof held;
       if (!held[key]) {
         m[key] = 0;
         continue;

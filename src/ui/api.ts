@@ -33,6 +33,12 @@ export interface GraphicsSettings {
   showFps: boolean;
   /** water and mud on the glass after a creek, in the rain, behind somebody in the wet */
   drops: boolean;
+  /** how far behind the rider the camera stays, in every view but the one from the helmet */
+  camera: 'close' | 'normal' | 'far';
+  /** all of them, only place, clock and speed, or nothing but the start signal */
+  hud: 'all' | 'few' | 'none';
+  /** 0.8 … 1.3 */
+  hudSize: number;
 }
 export interface AudioSettings {
   master: number;
@@ -140,7 +146,79 @@ export interface BoardRow {
   me: boolean;
 }
 
+export type PhotoLook = 'plain' | 'film' | 'warm' | 'cold' | 'mono';
+export interface PhotoSettings {
+  /** 12 … 120 mm */
+  lens: number;
+  /** degrees */
+  tilt: number;
+  /** 0 = everything is sharp … 1 only whoever is in the middle */
+  focus: number;
+  /** stops brighter or darker */
+  light: number;
+  look: PhotoLook;
+  /** the name of the game in a corner */
+  sign: boolean;
+}
+export interface PhotoApi {
+  /** does anything stand still that could be photographed? An online race goes on for the others, so not there */
+  readonly can: boolean;
+  /** stop the world and hand over the camera; `by`: whose rider it is about in split screen */
+  open(by?: DeviceId): void;
+  close(): void;
+  /** live: the next picture is made with what stands here */
+  readonly set: PhotoSettings;
+  /** round the rider and up over him, in window heights */
+  turn(x: number, y: number): void;
+  /** a factor: 0.9 = a tenth closer */
+  closer(k: number): void;
+  /** the camera and everything else as at the beginning */
+  again(): void;
+  /** Makes a file twice the size of the window and returns its name. Rejects with an Error that can be shown. */
+  save(): Promise<string>;
+}
+
+/** The page after a race: one line per rider, and more about the riders on this machine. */
+export interface ReportLine {
+  name: string;
+  colour: string;
+  me: boolean;
+  /** at every post along the course, the last one at the line */
+  place: number[];
+}
+export interface ReportRider {
+  name: string;
+  colour: string;
+  /** m/s */
+  topSpeed: number;
+  flight: { secs: number; metres: number } | null;
+  trick: { name: string; points: number } | null;
+  given: number;
+  taken: number;
+  downs: number;
+  falls: number;
+  /** 0..1 along the course, and where on the chart */
+  marks: { kind: 'fall' | 'down'; at: number }[];
+  /** m/s at every post */
+  speeds: number[];
+  /** seconds between the gates; `best`: the fastest ever before this race, if it is known */
+  sectors: { time: number; best: number | null }[];
+}
+export interface RaceReport {
+  /** 0..1 along the course */
+  gates: number[];
+  lines: ReportLine[];
+  riders: ReportRider[];
+  /** challenges done in this race, as sentences */
+  done: string[];
+}
+
 export interface GameApi {
+  readonly photo: PhotoApi;
+  /** the race just finished in every detail; null when there is nothing to tell */
+  readonly report: RaceReport | null;
+  /** challenges done so far, and when (milliseconds since 1970) */
+  readonly challenges: Readonly<Record<string, number>>;
   /** set while a cup is running, from startCup() until the menu is shown again */
   cup: CupState | null;
   /** cfg.track is ignored, everything else counts for all races */
@@ -219,6 +297,8 @@ export interface UiApi {
   hud(viewport: number, f: HudFrame): void;
   /** race events; viewport = -1 for everybody, otherwise the player it concerns; byMe = this player caused it */
   event(viewport: number, e: GameEvent, byMe: boolean, otherName?: string): void;
+  /** player one has just done one of the challenges */
+  achieved(viewport: number, text: string): void;
   /** the title over the film before a race; null takes it away and brings the instruments */
   opening(o: { name: string; place: string; light: Daylight; lengthM: number; dropM: number; biome: string } | null): void;
   /** a short hint for a new rider, or null; {hop}, {steer}, {trick} and the like stand for this player's buttons */

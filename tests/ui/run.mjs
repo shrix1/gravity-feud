@@ -34,7 +34,7 @@ const walk = (kind) => async () => {
   }
 
   // every entry opens, shows this device's glyphs, fits, and closes back to where it was
-  for (const [id, screen] of [['race', 'setup'], ['cup', 'cup'], ['trial', 'setup'], ['split', 'split'], ['online', 'online'], ['rider', 'rider'], ['options', 'options'], ['credits', 'credits']]) {
+  for (const [id, screen] of [['race', 'setup'], ['cup', 'cup'], ['trial', 'setup'], ['split', 'split'], ['online', 'online'], ['challenges', 'challenges'], ['rider', 'rider'], ['options', 'options'], ['credits', 'credits']]) {
     await d.to(id);
     await d.press('ok');
     await d.expect(screen, `after ${id}`);
@@ -306,7 +306,7 @@ const cup = (kind) => async () => {
   // pause: restart and leave, no main menu; leaving asks first
   await page.evaluate((p) => window.dev.pause(p ? 'pad:0' : 'kb1'), pad);
   await d.frames();
-  assert((await ids()) === 'resume,restart,options,leave', `${kind}: pause in a cup offers ${await ids()}`);
+  assert((await ids()) === 'resume,photo,restart,options,leave', `${kind}: pause in a cup offers ${await ids()}`);
   await d.to('leave');
   await d.press('ok');
   await d.expect('confirm');
@@ -381,6 +381,195 @@ const cup = (kind) => async () => {
   assert(!d.silent.length, `${kind}: presses without a sound: ${d.silent.join(', ')}`);
   assert(!page.errors.length, `${kind}: page errors ${page.errors.join(' | ')}`);
   report.push(`${kind}: a whole cup, ${d.presses} presses`);
+};
+
+// ------------------------------------------------------------------ photo mode, challenges, the page after a race
+const extras = (kind) => async () => {
+  const pad = kind !== 'keyboard';
+  const page = await app.open(`?tracks=6${pad ? `&pads=${kind}` : ''}`);
+  const d = new Driver(page, kind);
+  const has = (name) => calls(page, name).then((c) => c.length);
+  await d.press('ok');
+
+  // challenges: the first open one has the focus, choosing it leads to its course, and back again
+  await page.evaluate(() => window.dev.did(9));
+  await d.to('challenges');
+  await d.press('ok');
+  let s = await d.expect('challenges');
+  assert(s.focus === 'rb.jump', `${kind}: the first open challenge should have the focus, it is on ${s.focus}`);
+  await d.glyphs();
+  const board = await page.evaluate(() => ({ n: document.querySelectorAll('.ch').length, done: document.querySelectorAll('.ch.done').length, got: document.querySelectorAll('.run .got').length, text: document.querySelector('.chbar').textContent }));
+  assert(board.n === 24 && board.done === 9 && board.got === 1 && /7 more for a carbon helmet/.test(board.text), `${kind}: challenge board ${JSON.stringify(board)}`);
+  // every card can be reached with the cross alone
+  const seen = new Set();
+  for (let col = 0; col < 4; col++) {
+    for (let i = 0; i < 6; i++) (await d.press('down'), seen.add((await d.state()).focus));
+    await d.press('right');
+  }
+  assert(seen.size === 24, `${kind}: only ${seen.size} cards reached`);
+  for (let i = 0; i < 4 && !(await d.state()).focus.startsWith('hl.'); i++) (await d.press('right'), await d.to('hl.storm').catch(() => {}));
+  await d.to('hl.storm');
+  await d.press('ok');
+  await d.expect('setup');
+  assert((await page.evaluate(() => window.dev.game.profile.track)) === 'highline', `${kind}: a challenge leads to its course`);
+  await d.press('back');
+  s = await d.expect('challenges');
+  assert(s.focus === 'hl.storm', `${kind}: back to the same challenge, not ${s.focus}`);
+  await d.press('back');
+
+  // what they earn is on the rider page, and only that
+  await d.to('rider');
+  await d.press('ok');
+  await d.to('shell');
+  await d.press('right');
+  assert((await page.evaluate(() => window.dev.game.profile.look.shell)) === 1, `${kind}: the earned finish can be worn`);
+  await d.press('right');
+  assert((await page.evaluate(() => window.dev.game.profile.look.shell)) === 1, `${kind}: the next one is not open yet`);
+  assert(/for 16 challenges. You have 9/.test(await page.evaluate(() => document.querySelector('[data-i=shell]').textContent)), `${kind}: what is missing is told`);
+  await d.press('back');
+
+  // photo mode from the pause page: with its key, and as an entry
+  await page.evaluate((p) => { const v = window.dev; v.startHud(v.cfg(1)); v.pause(p ? 'pad:0' : 'kb1'); }, pad);
+  await d.frames();
+  await d.glyphs();
+  if (pad) await d.press('alt');
+  else await page.keyboard.press('p');
+  await d.frames();
+  s = await d.expect('photo');
+  assert(s.focus === 'save' && (await has('photo.open')) === 1, `${kind}: photo mode opens on "Save picture"`);
+  // the mouse is always there beside a keyboard
+  await d.glyphs(pad ? '.prompts, .moves' : '.prompts');
+  const vis = () => page.evaluate(() => ({ hud: getComputedStyle(document.querySelector('.hud')).visibility, pause: getComputedStyle(document.querySelector('.screen.pause .slab')).visibility, panel: document.querySelector('.photo-mode .slab').getBoundingClientRect().width > 0, bar: document.querySelector('.prompts').getBoundingClientRect().width > 0, corner: document.querySelector('.corner').getBoundingClientRect().width > 0 }));
+  let v = await vis();
+  assert(v.hud === 'hidden' && v.pause === 'hidden' && v.panel && v.corner, `${kind}: only the panel is on show ${JSON.stringify(v)}`);
+  // what moves the camera does not walk through the panel
+  if (pad) {
+    await page.evaluate(() => { window.dev.axis(0, 0, 1); window.dev.axis(0, 1, 1); });
+    await sleep(300);
+    await page.evaluate(() => { window.dev.axis(0, 0, 0); window.dev.axis(0, 1, 0); });
+  } else for (const q of ['w', 'a', 's', 'd', 'q', 'e']) await page.keyboard.press(q);
+  await d.frames();
+  assert((await d.state()).focus === 'save', `${kind}: flying about moved the focus`);
+  for (const [id, key, n, want] of [['look', 'right', 2, 'warm'], ['light', 'left', 2, -0.5], ['focus', 'right', 3, 0.3], ['tilt', 'left', 1, -3], ['lens', 'right', 3, 35], ['sign', 'right', 1, false]]) {
+    await d.to(id, 'up');
+    for (let i = 0; i < n; i++) await d.press(key);
+    const got = await page.evaluate((i) => window.dev.game.photo.set[i], id);
+    assert(got === want, `${kind}: ${id} should be ${want}, is ${got}`);
+  }
+  v = await vis();
+  assert(!v.corner, `${kind}: without the name nothing stands in the corner`);
+  await d.to('save');
+  await d.press('ok');
+  await sleep(250);
+  assert((await has('photo.save')) === 1 && /gravity-feud-blackpine-1.png/.test(await page.evaluate(() => document.querySelector('.notes').textContent)), `${kind}: saving says what the file is called`);
+  await d.to('hide', 'down');
+  await d.press('ok');
+  v = await vis();
+  assert(!v.panel && !v.bar, `${kind}: hidden is hidden ${JSON.stringify(v)}`);
+  await d.press('ok');
+  v = await vis();
+  assert(v.panel && v.bar && (await d.state()).focus === 'hide', `${kind}: any press brings the panel back and does nothing else`);
+  await d.to('again', 'right');
+  await d.press('ok');
+  assert((await page.evaluate(() => JSON.stringify(window.dev.game.photo.set))) === '{"lens":20,"tilt":0,"focus":0,"light":0,"look":"plain","sign":false}' && /As it is/.test(await page.evaluate(() => document.querySelector('[data-i=look]').textContent)), `${kind}: starting over`);
+  await d.press('back');
+  await d.expect('pause', 'after the photo');
+  assert((await has('photo.close')) === 1 && (await vis().catch(() => ({ pause: 'visible' }))).pause !== 'hidden', `${kind}: the pause page is back`);
+  await d.to('photo');
+  await d.press('ok');
+  await d.expect('photo', 'by its entry');
+  await d.press('back', 'back');
+  await d.expect('', 'riding again');
+
+  // results: the page about the race, by button and by shoulder button; and photos out of the replay
+  await page.evaluate(() => { const v = window.dev, c = v.cfg(1); v.tell(v.story(1)); v.ui.results(v.results(1), c, null); });
+  await calmDown();
+  await d.press('tabR');
+  await d.expect('report');
+  await d.glyphs();
+  const told = await page.evaluate(() => ({ own: document.querySelectorAll('.area .own').length, others: document.querySelectorAll('.area .ln').length, marks: document.querySelectorAll('.area .mk').length, names: document.querySelectorAll('.names span').length, secs: [...document.querySelectorAll('.sec em')].map((e) => e.textContent).join(' ') }));
+  assert(told.own === 1 && told.others === 7 && told.marks === 3 && told.names === 8 && told.secs === '−0.42 +1.10 −0.03 +0.35 −2.60', `${kind}: race report ${JSON.stringify(told)}`);
+  await d.press('back');
+  s = await d.expect('results');
+  await d.to('report', 'right');
+  await d.press('ok');
+  await d.expect('report');
+  await d.press('ok');
+  await d.expect('results', 'any button leaves the report');
+  await d.to('watch', 'right');
+  await d.press('ok');
+  await d.expect('replay');
+  await d.glyphs();
+  const w0 = await has('watch');
+  if (pad) await d.press('alt');
+  else await page.keyboard.press('p');
+  await d.frames();
+  await d.expect('photo', 'out of the replay');
+  await d.press('back');
+  await d.expect('replay', 'back in the replay');
+  assert((await has('watch')) === w0, `${kind}: the replay must not start over because of a photo`);
+  await d.press('back');
+  await d.expect('results');
+
+  // the sign on the instruments
+  await page.evaluate(() => { const v = window.dev; v.startHud(v.cfg(1)); v.ui.achieved(0, 'Win without a fall'); });
+  await sleep(120);
+  assert(/Challenge done.*Win without a fall/.test(await page.evaluate(() => document.querySelector('.deed.on')?.textContent ?? '')), `${kind}: a challenge is announced while riding`);
+  // online the others ride on: no photo there
+  await page.evaluate(() => { const v = window.dev; v.startHud(v.cfg(1, { online: { room: 'ABCD', slot: 0, host: true } })); v.pause('kb1'); });
+  await d.frames();
+  assert(!(await page.evaluate(() => !!document.querySelector('[data-i=photo]') || !!document.querySelector('.prompts [data-p=photo]'))), `${kind}: no photo mode while an online race goes on`);
+  assert(!d.silent.length, `${kind}: presses without a sound: ${d.silent.join(', ')}`);
+  assert(!page.errors.length, `${kind}: page errors ${page.errors.join(' | ')}`);
+  report.push(`${kind}: photo mode, challenges, helmet finish and race report, ${d.presses} presses`);
+};
+const photoByMouse = async () => {
+  const page = await app.open('?tracks=6');
+  const st = () => page.evaluate(() => document.querySelector('.gf').dataset.screen);
+  await page.evaluate(() => { const v = window.dev; v.startHud(v.cfg(2)); v.pause('kb2'); });
+  await page.locator('[data-i=photo]').click();
+  assert((await st()) === 'photo' && (await calls(page, 'photo.open')).at(-1) === 'kb2', 'photo mode is about whoever stopped the race');
+  await page.mouse.move(300, 300);
+  await page.mouse.down();
+  await page.mouse.move(420, 260, { steps: 4 });
+  await page.mouse.up();
+  const turned = (await calls(page, 'photo.turn')).reduce((a, q) => [a[0] + q[0], a[1] + q[1]], [0, 0]);
+  assert(Math.abs(turned[0] - 120 / 720) < 0.01 && Math.abs(turned[1] + 40 / 720) < 0.01, `dragging turns the camera: ${turned}`);
+  await page.mouse.wheel(0, -240);
+  await sleep(60);
+  assert((await calls(page, 'photo.closer')).at(-1) < 1, 'the wheel comes closer');
+  const box = await page.locator('[data-i=focus] [data-track]').boundingBox();
+  await page.mouse.click(box.x + box.width * 0.98, box.y + box.height / 2);
+  assert((await page.evaluate(() => window.dev.game.photo.set.focus)) === 1 && (await calls(page, 'photo.turn')).length < 8, 'a slider moves, and the camera does not');
+  await page.locator('[data-i=hide]').click();
+  assert((await page.evaluate(() => document.querySelector('.photo-mode .slab').getBoundingClientRect().width)) === 0, 'hidden by mouse');
+  // dragging still works while everything is hidden; a plain click brings the panel back
+  await page.mouse.move(300, 300);
+  await page.mouse.down();
+  await page.mouse.move(340, 300, { steps: 3 });
+  await page.mouse.up();
+  assert((await page.evaluate(() => document.querySelector('.photo-mode .slab').getBoundingClientRect().width)) === 0, 'still hidden after turning the camera');
+  await page.mouse.click(300, 300);
+  assert((await page.evaluate(() => document.querySelector('.photo-mode .slab').getBoundingClientRect().width)) > 0, 'a click brings the panel back');
+  await page.evaluate(() => (window.dev.failRace = 'No room for the picture'));
+  await page.locator('[data-i=save]').click();
+  await sleep(250);
+  assert(/No room/.test(await page.evaluate(() => document.querySelector('.notes').textContent)), 'a failed picture is told');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await sleep(60);
+  assert((await st()) === '', 'riding again');
+  // instruments: how many and how big, at once
+  const g = (o) => page.evaluate((o) => { Object.assign(window.dev.game.settings.graphics, o); return new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => { const e = (q) => document.querySelector(q).getBoundingClientRect().height; r({ place: e('.plc'), speed: e('.kph'), ladder: e('.lad'), bar: e('.bar') }); }))); }, o);
+  const all = await g({ hud: 'all', hudSize: 1 });
+  const big = await g({ hudSize: 1.3 });
+  const small = await g({ hudSize: 0.8 });
+  const few = await g({ hud: 'few', hudSize: 1 });
+  const none = await g({ hud: 'none' });
+  assert(all.ladder > 0 && all.bar > 0 && big.place > all.place && small.place < all.place, `size of the instruments ${JSON.stringify({ all, big, small })}`);
+  assert(few.place === all.place && few.speed > 0 && !few.ladder && !few.bar && !none.place && !none.speed, `number of instruments ${JSON.stringify({ few, none })}`);
+  assert(!page.errors.length, `page errors ${page.errors.join(' | ')}`);
+  report.push('photo mode by mouse in split screen, instruments: number and size');
 };
 
 // ------------------------------------------------------------------ public times, ghost, gap on the clock, cup for several
@@ -670,7 +859,7 @@ const fits = (size) => async () => {
     await look('title' + tag, long);
     await k('Enter');
     await look('menu' + tag, long);
-    const open = { race: [], split: ['Enter', 'Space'], online: [], trial: ['e', 'e'], rider: ['e', 'ArrowUp', 'ArrowUp', 'd'], options: ['e', 'e', 'e', 'e'], credits: [], cup: [] };
+    const open = { race: [], split: ['Enter', 'Space'], online: [], trial: ['e', 'e'], rider: ['e', 'ArrowUp', 'ArrowUp', 'd'], options: ['e', 'e', 'e', 'e'], credits: [], cup: [], challenges: [] };
     for (const id in open) {
       await page.evaluate((id) => { const i = document.querySelector(`[data-i=${id}]`); i.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 })); }, id);
       await look(id + tag, long);
@@ -747,6 +936,48 @@ const fits = (size) => async () => {
       }
       await page.evaluate(() => (window.dev.over = null));
     }
+    // everything as large as it gets, and only a part of it
+    for (const [n, hud, hudSize] of [[1, 'all', 1.3], [4, 'all', 1.3], [1, 'all', 0.8], [2, 'few', 1.3]]) {
+      if (n > 1 && size[1] < 480) continue;
+      await page.evaluate(([n, hud, hudSize]) => {
+        const d = window.dev;
+        Object.assign(d.game.settings.graphics, { hud, hudSize });
+        d.startHud(d.cfg(n));
+        d.over = { place: 8, weapon: 4, ammo: 3, score: 128450, speed: 31, airTime: 2.4, balance: 0.2, time: 754.3 };
+        for (let v = 0; v < n; v++) d.ui.achieved(v, 'Reach the finish with dry feet: stay out of both streams');
+      }, [n, hud, hudSize]);
+      await sleep(240);
+      await look(`hud ${n}, ${hud}, ${hudSize}` + tag, long);
+      const meet = await page.evaluate(() => [...document.querySelectorAll('.vp')].flatMap((v) => {
+        const r = (q) => v.querySelector(q).getBoundingClientRect();
+        const cross = (a, b) => a.width && b.width && Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
+        return [['.c-tl', '.c-tr'], ['.c-tl', '.lad'], ['.c-tr', '.spd'], ['.lad', '.spd'], ['.clk', '.plc']].filter(([a, b]) => cross(r(a), r(b))).map((q) => q.join(' meets '));
+      }));
+      for (const q of meet) bad.push(`hud ${n}, ${hud}, ${hudSize}${tag}: ${q}`);
+    }
+    await page.evaluate(() => { Object.assign(window.dev.game.settings.graphics, { hud: 'all', hudSize: 1 }); window.dev.over = null; });
+    // photo mode and the page about the race, for one, for four and against the clock
+    await page.evaluate(() => { const d = window.dev; d.startHud(d.cfg(1)); d.pause('kb1'); d.click('photo'); });
+    await look('photo mode' + tag, long);
+    await page.evaluate(() => document.querySelector('[data-i=look]').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 })));
+    for (let i = 0; i < 4; i++) await k('ArrowRight');
+    await look('photo mode, last look' + tag, long);
+    for (const n of [1, 4, 0]) {
+      await page.evaluate(([n, long]) => {
+        const d = window.dev;
+        const c = d.cfg(n || 1, n ? {} : { mode: 'trial', bots: 0, fighting: false });
+        if (long) c.players.forEach((p) => (p.look = { ...p.look, name: 'WWWWWWWWWWWW' }));
+        d.startHud(c);
+        const t = d.story(n || 1, n ? 8 : 1);
+        if (long) (t.riders.forEach((r) => r.trick && (r.trick = { name: 'Double Backflip + Tail Whip + No Hander + One Hander', points: 13420 })), (t.done = ['Come through the first gate last, and win', 'Reach the finish with dry feet: stay out of both streams', 'Win without a fall']));
+        d.tell(t);
+        d.ui.results(d.results(n || 1).slice(0, n ? 8 : 1), c, { time: 163.42, isNew: true });
+      }, [n, long]);
+      await look(`results with a report, ${n || 'trial'}` + tag, long);
+      await page.evaluate(() => window.dev.click('report'));
+      await look(`report ${n || 'trial'}` + tag, long);
+    }
+    await page.evaluate(() => window.dev.tell(null));
     // cup and time trial, alone and with four
     await page.evaluate((long) => (window.dev.board = long ? 'long' : 'ok'), long);
     for (const n of [1, 4])
@@ -806,7 +1037,7 @@ const cost = async () => {
   }
 };
 
-const tests = { 'xbox pad only': walk('xbox'), 'ps4 pad only': walk('ps4'), 'keyboard only': walk('keyboard'), 'cup, xbox pad': cup('xbox'), 'cup, ps4 pad': cup('ps4'), 'cup, keyboard': cup('keyboard'), 'times, ghost, cup for four': timesAndGhost, 'four devices': four, 'links, mouse, devices': odds, 'courses, bike by mouse': courses, 'fits 1280x720': fits([1280, 720]), 'fits 1512x982': fits([1512, 982]), 'fits 1920x1080': fits([1920, 1080]), 'fits a phone 844x390': fits([844, 390]) };
+const tests = { 'xbox pad only': walk('xbox'), 'ps4 pad only': walk('ps4'), 'keyboard only': walk('keyboard'), 'cup, xbox pad': cup('xbox'), 'cup, ps4 pad': cup('ps4'), 'cup, keyboard': cup('keyboard'), 'extras, xbox pad': extras('xbox'), 'extras, ps4 pad': extras('ps4'), 'extras, keyboard': extras('keyboard'), 'extras by mouse': photoByMouse, 'times, ghost, cup for four': timesAndGhost, 'four devices': four, 'links, mouse, devices': odds, 'courses, bike by mouse': courses, 'fits 1280x720': fits([1280, 720]), 'fits 1512x982': fits([1512, 982]), 'fits 1920x1080': fits([1920, 1080]), 'fits a phone 844x390': fits([844, 390]), 'fits half a window 820x720': fits([820, 720]) };
 const only = process.argv[2];
 const t0 = Date.now();
 let failed = 0;

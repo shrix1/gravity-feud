@@ -65,18 +65,18 @@ export function keyGlyph(code: string): string {
 }
 export const mouseGlyph = () => svg('mouse', '<path d="M12 1.5q7 0 7 8v5q0 8-7 8t-7-8v-5q0-8 7-8z" fill="#eceae1" stroke="#0d0e0c" stroke-width="1.6"/><path d="M12 2.4v7.4H6V9q0-6.4 6-6.6z" fill="#ff4a1c"/><path d="M5.4 10h13.2" stroke="#0d0e0c" stroke-width="1.3"/>', 24);
 
-type MenuKey = 'ok' | 'back' | 'start' | 'alt' | 'tabL' | 'tabR' | 'dpad' | 'updown' | 'leftright';
+type MenuKey = 'ok' | 'back' | 'start' | 'alt' | 'photo' | 'tabL' | 'tabR' | 'dpad' | 'updown' | 'leftright';
 /** Glyph for a menu press on the device that is being used. */
 export function menuGlyph(kind: DeviceKind | 'mouse', key: MenuKey, device: DeviceId = 'kb2'): string {
   if (kind === 'keyboard' || kind === 'mouse') {
     if (key === 'ok') return kind === 'mouse' ? mouseGlyph() : keyGlyph(device === 'kb1' ? 'Space' : 'Enter');
     if (key === 'leftright') return keyGlyph(device === 'kb1' ? 'KeyA' : 'ArrowLeft') + keyGlyph(device === 'kb1' ? 'KeyD' : 'ArrowRight');
     if (key === 'updown' || key === 'dpad') return keyGlyph(device === 'kb1' ? 'KeyW' : 'ArrowUp') + keyGlyph(device === 'kb1' ? 'KeyS' : 'ArrowDown');
-    return keyGlyph({ back: 'Escape', start: 'Enter', alt: 'Enter', tabL: 'KeyQ', tabR: 'KeyE' }[key]);
+    return keyGlyph({ back: 'Escape', start: 'Enter', alt: 'Enter', photo: 'KeyP', tabL: 'KeyQ', tabR: 'KeyE' }[key]);
   }
   if (key === 'leftright') return stickGlyph(kind, 'L', 'x');
   if (key === 'updown' || key === 'dpad') return stickGlyph(kind, 'L', 'u');
-  return padGlyph(kind, { ok: BTN.A, back: BTN.B, start: BTN.START, alt: BTN.Y, tabL: BTN.LB, tabR: BTN.RB }[key]);
+  return padGlyph(kind, { ok: BTN.A, back: BTN.B, start: BTN.START, alt: BTN.Y, photo: BTN.Y, tabL: BTN.LB, tabR: BTN.RB }[key]);
 }
 
 /** What this player presses for an action, as it is bound right now; '' when nothing is bound. */

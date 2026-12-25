@@ -5,7 +5,7 @@ import { clamp } from '../../shared/math.ts';
 import { GameAudio, type Ear } from '../audio/audio.ts';
 import { InputManager, type PlayerExtras } from '../input/input.ts';
 import { NetClient, type RaceStart } from '../net/client.ts';
-import { attract, CAMERAS } from '../render/camera.ts';
+import { attract, CAMERAS, REACH } from '../render/camera.ts';
 import { createGfx, type Gfx, type Level, LEVELS, type Quality } from '../render/gfx.ts';
 import { setQuat } from '../../shared/bike.ts';
 import { FLOW } from '../../shared/flow.ts';
@@ -21,13 +21,16 @@ import { View } from '../render/view.ts';
 import { uWet } from '../render/weather.ts';
 import { type BoardEntry, type BoardSubmit, toBase64 } from '../../shared/protocol.ts';
 import { TRACKS } from '../../shared/tracks/index.ts';
-import type { BoardRow, CreateUi, CupState, GameApi, HudFrame, Profile, Settings, TrackInfo, UiApi } from '../ui/api.ts';
+import type { BoardRow, CreateUi, CupState, GameApi, HudFrame, PhotoApi, Profile, RaceReport, Settings, TrackInfo, UiApi } from '../ui/api.ts';
+import { CHALLENGES, news, wording, type Challenge } from './challenges.ts';
 import { Coach } from './coach.ts';
 import { outdated, renew, renewed } from './fresh.ts';
 import { Present } from '../net/present.ts';
+import { download, fileName, Photo, signed } from './photo.ts';
 import { Replay } from './replay.ts';
 import { Ghost, loadGhost, packRun, Recorder, type Run, saveGhost, unpackRun } from './ghost.ts';
 import { Race3D } from './race3d.ts';
+import { type Facts, RaceLog, sectors } from './racelog.ts';
 import { ROSTER } from './roster.ts';
 import { Stage } from './stage.ts';
 import { loadSave, writeSave } from './store.ts';
@@ -131,6 +134,7 @@ export class Game implements GameApi {
       this.gfx.renderer.setAnimationLoop(null);
       this.onLost();
     });
+    this.camera = new Photo(this.input, this.gfx.renderer, () => this.resize());
     this.load = new Loaders(this.gfx, this.base);
     this.models = new Models(this.load, this.base);
     this.dresser = new Dresser(this.models, this.base);
@@ -368,6 +372,72 @@ export class Game implements GameApi {
     // equal points: whoever did better in the last race
     c.table.sort((a, b) => b.points - a.points || placed(a.id) - placed(b.id));
     c.over = c.round >= c.rounds;
+    const id = race.humans()[0];
+    if (c.over && c.table.find((r) => r.id === id)?.points === CUP_POINTS[0] * c.rounds) this.achieve(CHALLENGES.filter((q) => q.id === 'cup' && !this.saved.done.cup));
+  }
+
+  // ------------------------------------------------------------------ what happened, and challenges
+  private log: RaceLog | null = null;
+  report: RaceReport | null = null;
+  /** done in this race */
+  private doneNow: string[] = [];
+  get challenges(): Readonly<Record<string, number>> {
+    return this.saved.done;
+  }
+  /** has player one just done something? */
+  private review() {
+    const f = this.log?.mine[0]?.facts;
+    if (f) this.achieve(news(f, this.saved.done));
+  }
+  private achieve(list: Challenge[]) {
+    for (const c of list) {
+      const text = wording(c, this.settings.graphics.units === 'mph');
+      this.saved.done[c.id] = Date.now();
+      this.doneNow.push(text);
+      // the page with the results is about to cover the instruments: it says so itself
+      if (this.phase === 'race') this.ui.achieved(0, text);
+      else this.toTell.push(text);
+    }
+    if (list.length) writeSave(this.saved);
+  }
+  private toTell: string[] = [];
+  /** the fastest known sectors here; whoever rode before they were kept has the splits of his best run */
+  private bestSectors(track: string, n: number, before: number | undefined): number[] {
+    const kept = this.saved.sectors[track];
+    if (kept?.length === n + 1) return kept;
+    try {
+      const old: unknown = JSON.parse(localStorage.getItem(`gf.splits.${track}`) ?? 'null');
+      // counted from 1 there
+      if (Array.isArray(old) && before) return sectors(old.slice(1), before, n);
+    } catch {
+      // nothing kept: this run is the first
+    }
+    return [];
+  }
+  private before: number | undefined;
+  private tell(list: RaceResult[]): RaceReport | null {
+    const log = this.log;
+    const race = this.race;
+    if (!log || !race || !this.stage) return null;
+    const w = this.stage.world;
+    const n = w.checkpoints.length;
+    const places = log.places(list);
+    const riders = log.mine.map(({ id, facts: f }, k) => {
+      const own = sectors(f.gates, f.time, n);
+      const was = k === 0 ? this.bestSectors(w.def.id, n, this.before) : [];
+      if (k === 0 && own.length) this.saved.sectors[w.def.id] = own.map((t, i) => Math.min(t, was[i] ?? Infinity));
+      const far = f.flights.filter((q) => q.quality !== 'crash').reduce<Facts['flights'][number] | null>((a, q) => (!a || q.secs > a.secs ? q : a), null);
+      return {
+        name: race.looks[id].name, colour: race.looks[id].primary, topSpeed: list.find((q) => q.id === id)?.topSpeed || f.topSpeed, flight: far && { secs: far.secs, metres: far.metres }, trick: f.best.points ? f.best : null,
+        given: f.given, taken: f.taken, downs: f.downs, falls: f.falls, marks: f.marks, speeds: f.speeds, sectors: own.map((time, i) => ({ time, best: was[i] ?? null })),
+      };
+    });
+    return {
+      gates: w.checkpoints.map((s) => s / w.finishS),
+      lines: places.map((place, i) => ({ name: race.looks[i].name, colour: race.looks[i].primary, me: race.humans().includes(i), place })),
+      riders,
+      done: this.doneNow,
+    };
   }
 
   // ------------------------------------------------------------------ best times
@@ -480,6 +550,9 @@ export class Game implements GameApi {
     this.race = race;
     this.recorder = cfg.mode === 'trial' && !net ? new Recorder() : null;
     this.replay = new Replay(looks.length, this.stage!.world.hazards);
+    this.log = new RaceLog(this.stage!.world, looks.length, race.humans(), { mode: cfg.mode, light: cfg.light ?? 'day', difficulty: cfg.difficulty, gold: this.tracks.find((t) => t.id === cfg.track)?.medals?.[0] ?? 0 });
+    this.report = null;
+    this.doneNow = [];
     if (cfg.mode === 'trial' && !net) {
       const run = await this.findGhost(cfg.track);
       if (run) {
@@ -508,11 +581,8 @@ export class Game implements GameApi {
       r.tyres = looks[i].tyres ?? 1;
       r.suspension = looks[i].suspension ?? 1;
     });
-    race.cams.forEach((c, i) => {
-      c.shakeAmount = this.settings.graphics.shake;
-      c.baseFov = this.settings.graphics.fov;
-      c.mode = this.camMode[i] ?? 'chase';
-    });
+    this.tuneCams(race);
+    race.cams.forEach((c, i) => (c.mode = this.camMode[i] ?? 'chase'));
     this.ui.loading(0.92, 'Checking tyre pressure');
     race.update(1 / 120);
     const views = Math.max(1, race.humans().length);
@@ -615,10 +685,7 @@ export class Game implements GameApi {
     writeSave(this.saved);
     this.applyAudio();
     const g = this.settings.graphics;
-    if (this.race) this.race.cams.forEach((c) => {
-      c.shakeAmount = g.shake;
-      c.baseFov = g.fov;
-    });
+    if (this.race && this.cfg) this.tuneCams(this.race);
     this.race?.humans().forEach((i) => (this.race!.sim.riders[i].assist = this.settings.assist));
     if (!this.gfx) return;
     const before = this.quality;
@@ -630,6 +697,15 @@ export class Game implements GameApi {
       this.relevel();
       this.busy = this.busy.then(() => this.setViews(this.splitN)).catch(() => {});
     } else this.resize();
+  }
+  /** what the options say about the cameras that ride along */
+  private tuneCams(race: Race3D) {
+    const g = this.settings.graphics;
+    for (const c of race.cams) {
+      c.shakeAmount = g.shake;
+      c.baseFov = g.fov;
+      c.reach = REACH[g.camera] ?? 1;
+    }
   }
   /** another quality: the scene follows at once, the pictures with the next setViews() */
   private relevel() {
@@ -740,7 +816,7 @@ export class Game implements GameApi {
         if (e.t === 'throw') r.ghostBottle(e.id);
         // broken for one is broken for all
         if (e.t === 'smash' && r.sim.world.hazards[e.n]?.kind === 'smash' && r.sim.smashed[e.n] < 0) r.sim.smashed[e.n] = 0;
-        this.happened(e);
+        this.happened(e, true);
       }
     });
     net.onResults((list) => {
@@ -766,8 +842,9 @@ export class Game implements GameApi {
     const me = this.race.humans()[0];
     const mine = list.find((r) => r.id === me);
     let best: { time: number; isNew: boolean; before?: number } | null = null;
+    this.before = this.saved.best[cfg.track];
     if (mine && mine.time > 0 && cfg.mode !== 'free') {
-      const old = this.saved.best[cfg.track];
+      const old = this.before;
       const isNew = !old || mine.time < old;
       if (isNew) this.saved.best[cfg.track] = mine.time;
       best = { time: this.saved.best[cfg.track], isNew, before: old };
@@ -778,6 +855,10 @@ export class Game implements GameApi {
       writeSave(this.saved);
     }
     if (this.cup) this.scoreCup(list);
+    this.log?.close(list);
+    this.review();
+    this.report = this.tell(list);
+    writeSave(this.saved);
     if (mine) this.keepRun(cfg, mine.time, best?.isNew === true);
     this.star = Math.max(0, me ?? 0);
     if (this.replay?.begin(cfg.track, this.race.looks, this.race.sim.smashed, this.race.sim.time)) {
@@ -787,6 +868,7 @@ export class Game implements GameApi {
     }
     this.audio.music('results');
     this.ui.results(list, cfg, best);
+    for (const t of this.toTell.splice(0)) this.ui.achieved(0, t);
   }
 
   // ------------------------------------------------------------------ every frame
@@ -801,11 +883,13 @@ export class Game implements GameApi {
     const inMenu = this.ui.update(dt);
     this.measure(dt);
     if (this.phase === 'loading' || this.phase === 'boot' || !this.race || !this.stage) return;
-    this.time += dt;
-    if (this.phase === 'race') this.play(dt, inMenu);
-    else this.idle(dt);
+    if (!this.frozen) {
+      this.time += dt;
+      if (this.phase === 'race') this.play(dt, inMenu);
+      else this.idle(dt);
+    }
     this.draw(dt);
-    if (this.phase === 'race' && !this.opening) this.instruments();
+    if (this.phase === 'race' && !this.opening && !this.frozen) this.instruments();
     this.cpuMs += (performance.now() - began - this.cpuMs) * 0.05;
   }
 
@@ -859,6 +943,7 @@ export class Game implements GameApi {
       events = r.update(dt);
     }
     if (r.sim.phase === 'race') this.replay?.record(r.sim.riders.map((q) => q.s), r.sim.time);
+    if (r.sim.phase === 'race' || r.sim.phase === 'over') this.log?.tick(r.sim.riders, r.sim.time);
     if (this.recorder && r.sim.phase === 'race' && r.sim.time >= 0) this.recorder.push(r.sim.riders[humans[0]].s, r.sim.time);
     // online, the server announces finishes (ours too), so that everybody sees the same order
     for (const e of events) if (!(this.raceNet && e.t === 'finish')) this.happened(e);
@@ -868,6 +953,61 @@ export class Game implements GameApi {
       if (this.overT > 0.8 && r.sim.results) this.finish(r.sim.results);
     }
   }
+
+  // ------------------------------------------------------------------ photo mode
+  private camera: Photo | null = null;
+  /** how many pictures the window showed before, if it was more than one */
+  private wasSplit = 0;
+  /** nothing moves: not the riders, not the grass, not the water */
+  private get frozen() {
+    return !!this.camera?.on;
+  }
+  readonly photo: PhotoApi = ((game: Game): PhotoApi => ({
+    get can() {
+      return !!game.race && ((game.phase === 'race' && game.paused && !game.cfg?.online) || game.canWatch);
+    },
+    get set() {
+      return game.camera!.set;
+    },
+    open(by) {
+      const r = game.race;
+      if (!this.can || !r || !game.stage || game.frozen) return;
+      const people = game.cfg?.players ?? [];
+      const who = game.phase === 'race' ? r.humans()[Math.max(0, people.length > 1 ? people.findIndex((p) => p.device === by) : 0)] : r.shot.who;
+      // one picture over the whole window; what it shows first is what his own part of it has shown
+      const k = game.phase === 'race' ? Math.max(0, r.humans().indexOf(who)) : 0;
+      const eye = game.views[k].camera;
+      const first = game.views[0].camera;
+      if (k) first.copy(eye);
+      game.wasSplit = game.splitN > 1 ? game.splitN : 0;
+      if (game.wasSplit) void game.setViews(1);
+      if (game.phase === 'results') game.audio.pause(true);
+      game.camera!.begin(r, game.stage, game.views[0], who);
+    },
+    close() {
+      if (!game.frozen) return;
+      game.camera!.end();
+      // a race that is being loaded sets up its own pictures
+      if (game.wasSplit && game.phase === 'race') void game.setViews(game.wasSplit);
+      game.wasSplit = 0;
+      if (game.phase === 'results') game.audio.pause(false);
+      game.race?.cams.forEach((c) => c.cut());
+      if (game.race) game.race.shot.until = 0;
+      game.frames.length = 0;
+      game.last = performance.now();
+    },
+    turn: (x, y) => game.camera?.turn(-x * 3.2, y * 2.4),
+    closer: (k) => game.camera?.closer(k),
+    again: () => game.camera?.again(),
+    async save() {
+      const c = await game.camera!.take();
+      if (game.camera!.set.sign) await signed(c);
+      const name = fileName(game.stage?.world.def.id ?? 'course', ++game.saved.photos);
+      await download(c, name);
+      writeSave(game.saved);
+      return name;
+    },
+  }))(this);
 
   // ------------------------------------------------------------------ replay
   private replay: Replay | null = null;
@@ -930,9 +1070,12 @@ export class Game implements GameApi {
     }
   }
 
-  private happened(e: GameEvent) {
+  /** `told`: it comes from another machine */
+  private happened(e: GameEvent, told = false) {
     const r = this.race!;
     const humans = r.humans();
+    // a blow at a rider of another machine is only a claim until that machine has said what it did to him
+    if (this.phase === 'race' && this.log?.event(e, r.sim.riders, (i) => r.sim.place(i), !told && !!this.raceNet && e.t === 'hit' && r.sim.remote[e.id])) this.review();
     this.audio.event(e, r.shown, this.ears());
     this.stage!.particles.event(e, r.shown);
     if (!('id' in e)) {
@@ -1041,7 +1184,8 @@ export class Game implements GameApi {
     const n = this.phase === 'menu' || this.phase === 'boot' ? 1 : this.splitN;
     const views = this.views.slice(0, n);
     // an online race goes on behind the menu, and so do its dust and its rain
-    const step = this.paused && !this.cfg?.online ? 0 : dt;
+    const still = this.frozen;
+    const step = still || (this.paused && !this.cfg?.online) ? 0 : dt;
     st.particles.update(step, r.shown);
     st.air.update(step, r.shown, this.phase === 'race' && !this.opening ? r.humans() : NOBODY);
     const boom = st.weather(step, this.settings.reducedMotion);
@@ -1049,7 +1193,8 @@ export class Game implements GameApi {
     st.tracks.update(step, r.shown);
     st.props.update(this.time, r.sim.pickupT);
     st.foliage.tick(this.time);
-    if (this.opening && this.phase === 'race') {
+    if (still) this.camera!.frame(dt);
+    else if (this.opening && this.phase === 'race') {
       if (!r.opening(views, this.opening)) {
         this.endOpening();
         r.frame(views, dt);
@@ -1077,16 +1222,16 @@ export class Game implements GameApi {
       const c = r.cams[Math.min(k, r.cams.length - 1)];
       // nothing moves from one side of a cut to the other
       const riding = this.phase === 'race' && !this.opening;
-      v.u.shutter.value = r.cuts[k] ? 0 : g.motionBlur * (this.phase === 'race' ? 0.85 : 0.35) * stretch(dt);
-      v.u.fade.value = riding ? Math.min(0.94, c.blink * 1.3) : 0;
-      const own = c.mode === 'helmet' && s.mode !== RiderMode.CRASH;
-      r.clearView(v.camera, riding && !own ? id : -1, riding && own ? id : -1);
+      v.u.shutter.value = still || r.cuts[k] ? 0 : g.motionBlur * (this.phase === 'race' ? 0.85 : 0.35) * stretch(dt);
+      v.u.fade.value = riding && !still ? Math.min(0.94, c.blink * 1.3) : 0;
+      const own = !still && c.mode === 'helmet' && s.mode !== RiderMode.CRASH;
+      r.clearView(v.camera, riding && !own && !still ? id : -1, riding && own ? id : -1);
       // whoever watches the replay looks through a lens, too, and every cut is another one
-      const wet = g.drops && (riding || this.canWatch);
+      const wet = g.drops && !still && (riding || this.canWatch);
       if (!wet || (this.canWatch && r.cuts[k])) v.lens.clear();
       if (wet) v.lens.update(step, splashes(this.canWatch ? r.shown[r.shot.who] ?? s : s, r.shown, uWet.value, st.canopyAt(v.camera.position.x, v.camera.position.z)), v.camera.aspect);
-      v.u.rush.value += ((this.phase === 'race' && s.boosting ? 1 : 0) - v.u.rush.value) * 0.12;
-      v.u.hurt.value += ((this.phase === 'race' ? clamp(0.75 - s.balance, 0, 0.7) * 0.8 : 0) - v.u.hurt.value) * 0.15;
+      v.u.rush.value += ((this.phase === 'race' && !still && s.boosting ? 1 : 0) - v.u.rush.value) * 0.12;
+      v.u.hurt.value += ((this.phase === 'race' && !still ? clamp(0.75 - s.balance, 0, 0.7) * 0.8 : 0) - v.u.hurt.value) * 0.15;
       st.aim(v.camera);
       if (k === 0 && this.timer && !this.timing) {
         this.timing = began = true;
@@ -1096,6 +1241,7 @@ export class Game implements GameApi {
       v.render();
       undo?.();
     });
+    if (still) this.camera!.drawn();
     if (began) {
       this.timer!.end()
         .then((q) => {
@@ -1170,8 +1316,8 @@ export class Game implements GameApi {
   /** Keep it smooth: trade sharpness for speed when the machine cannot follow, and give it back when it can. */
   private measure(dt: number) {
     if (dt <= 0) return;
-    // behind a loading screen pictures come when they come
-    if (this.phase === 'loading') this.frames.length = this.tuneT = 0;
+    // behind a loading screen pictures come when they come, and a photographer has time
+    if (this.phase === 'loading' || this.frozen) this.frames.length = this.tuneT = 0;
     this.frames.push(dt);
     if (this.frames.length > 90) this.frames.shift();
     this.tuneT += dt;
@@ -1183,7 +1329,7 @@ export class Game implements GameApi {
     const two = 2 * s[Math.floor(s.length * 0.5)];
     const mid = s.reduce((a, b) => a + Math.min(b, two), 0) / s.length;
     this.fps = 1 / mid;
-    if (this.settings.graphics.quality !== 'auto' || this.phase === 'loading' || document.hidden) return;
+    if (this.settings.graphics.quality !== 'auto' || this.phase === 'loading' || this.frozen || document.hidden) return;
     // whoever turns the resolution down means it: then there is no going above
     const room = this.settings.graphics.scale < 0.999 ? 1 : this.splitN > 1 ? 1.1 : 1.5;
     const max = Math.min(this.level.scale * this.settings.graphics.scale * room, devicePixelRatio * 1.0);

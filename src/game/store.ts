@@ -11,6 +11,12 @@ interface Saved {
   best: Record<string, number>;
   /** what player one has done how often, so that hints stop */
   learned: Record<string, number>;
+  /** challenges done, and when (milliseconds since 1970) */
+  done: Record<string, number>;
+  /** the fastest ever between two gates, per course, seconds */
+  sectors: Record<string, number[]>;
+  /** pictures taken: the next one gets the next number */
+  photos: number;
   /** steps below the usual quality, found out by measuring; only for the automatic setting */
   slower: number;
   id: string;
@@ -22,7 +28,7 @@ const VERSION = 2;
 const CALM = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 const fresh = (): Saved => ({
   settings: {
-    graphics: { quality: 'auto', scale: 1, motionBlur: CALM ? 0 : 0.2, shake: CALM ? 0.2 : 1, fov: 63, units: 'kmh', showFps: false, drops: !CALM },
+    graphics: { quality: 'auto', scale: 1, motionBlur: CALM ? 0 : 0.2, shake: CALM ? 0.2 : 1, fov: 63, units: 'kmh', showFps: false, drops: !CALM, camera: 'normal', hud: 'all', hudSize: 1 },
     audio: { master: 0.85, sfx: 1, music: 0.6, ambience: 0.8 },
     controls: defaultControls(),
     assist: 0.7,
@@ -33,6 +39,9 @@ const fresh = (): Saved => ({
   profile: { look: { ...DEFAULT_LOOKS[0] }, others: DEFAULT_LOOKS.slice(1).map((l) => ({ ...l })), difficulty: 1, bots: 7, fighting: true, track: 'blackpine', light: 'day', cup: 'first', wins: 0, races: 0 },
   best: {},
   learned: {},
+  done: {},
+  sectors: {},
+  photos: 0,
   slower: 0,
   version: VERSION,
   id: Array.from({ length: 20 }, () => 'abcdefghjkmnpqrstuvwxyz23456789'[Math.floor(Math.random() * 31)]).join(''),
@@ -50,6 +59,10 @@ function merge<T>(def: T, got: unknown): T {
   }
   return typeof got === typeof def ? (got as T) : def;
 }
+const isTable = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const isTime = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0;
+const numbers = (v: unknown): Record<string, number> => (isTable(v) ? Object.fromEntries(Object.entries(v).filter((q): q is [string, number] => isTime(q[1]))) : {});
+const lists = (v: unknown): Record<string, number[]> => (isTable(v) ? Object.fromEntries(Object.entries(v).filter((q): q is [string, number[]] => Array.isArray(q[1]) && q[1].every(isTime))) : {});
 export function loadSave(): Saved {
   const d = fresh();
   try {
@@ -67,6 +80,8 @@ export function loadSave(): Saved {
         m.version = VERSION;
       }
       m.learned = typeof g.learned === 'object' && g.learned ? g.learned : {};
+      m.done = numbers(g.done);
+      m.sectors = lists(g.sectors);
       // a course that has been taken out or renamed since
       if (!TRACKS.some((t) => t.id === m.profile.track)) m.profile.track = d.profile.track;
       return m;

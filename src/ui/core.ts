@@ -18,7 +18,7 @@ export interface Item {
   pick?: (k: number) => void;
 }
 export interface Prompt {
-  key: 'ok' | 'back' | 'start' | 'alt' | 'tabs' | 'leftright' | 'dpad';
+  key: 'ok' | 'back' | 'start' | 'alt' | 'photo' | 'tabs' | 'leftright' | 'dpad';
   label: string;
   run?: () => void;
   /** there is no such key on a keyboard */
@@ -224,12 +224,14 @@ export class Shell {
       const gap = vert ? Math.max(0, b.left - a.right, a.left - b.right) : Math.max(0, b.top - a.bottom, a.top - b.bottom);
       const off = vert ? Math.abs(b.left - a.left) * 0.04 : Math.abs((b.top + b.bottom) / 2 - (a.top + a.bottom) / 2) * 0.3;
       const size = (vert ? a.height : a.width) * 0.3;
+      // sideways, whoever stands in the same row comes before a wide thing above or below it
+      const row = vert || gap === 0 ? 0 : 1e4;
       if (along > size) {
-        const d = along + gap * 4 + off;
+        const d = along + gap * 4 + off + row;
         if (d < bestD) (bestD = d), (best = i);
       }
       if (along < -size) {
-        const d = along + gap * 6 + off;
+        const d = along + gap * 6 + off + row;
         if (d < farD) (farD = d), (far = i);
       }
     }
@@ -283,7 +285,11 @@ export class Shell {
       if (this.cur?.adjust && p.key === 'ok') return this.cur.adjust(1, false);
       return g.sound('error');
     }
-    if (p.key === 'alt') return void s.prompts?.().find((q) => q.key === 'alt')?.run?.();
+    // the key for photos is the upper button of a pad, where nothing else has taken it
+    if (p.key === 'alt' || p.key === 'photo') {
+      const all = s.prompts?.() ?? [];
+      return void (all.find((q) => q.key === p.key) ?? (p.key === 'alt' ? all.find((q) => q.key === 'photo') : undefined))?.run?.();
+    }
   }
   goBack() {
     const s = this.top;

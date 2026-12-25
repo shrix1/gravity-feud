@@ -7,6 +7,7 @@ import type { Gfx, Level } from './gfx.ts';
 import { uMud } from './dress.ts';
 import { Lens } from './lens.ts';
 import type { Sky } from './sky.ts';
+import { lens } from './focus.ts';
 import { Rush, smear } from './motion.ts';
 import { crisp, squeeze, steady, unsqueeze } from './steady.ts';
 import { falloff, type N, rgb, T } from './tsl.ts';
@@ -58,6 +59,9 @@ export class View {
     warm: T.uniform(new THREE.Color(0xfff2dd)),
     vignette: T.uniform(0.28),
     grain: T.uniform(0.028),
+    /** photo mode only: metres to what is sharp, and how soft everything else gets (0 = off), see focus.ts */
+    focus: T.uniform(5),
+    soft: T.uniform(0),
   };
   /** drops on the glass in front of this picture */
   readonly lens = new Lens();
@@ -159,12 +163,15 @@ export class View {
     const hdr = own(T.convertToTexture(out));
     hdr.name = 'smear';
     const glow = own(bloom(hdr, 0.16 as never, 0.62 as never, 2.6 as never) as N);
+    const sharp = lens(hdr, depth, (d) => T.float(cam.near * cam.far).div(T.float(cam.far).sub(d.mul(cam.far - cam.near))), u.focus, u.soft);
 
     const grade = T.Fn(() => {
       const uv = T.screenUV;
       const q = uv.sub(0.5).toVar();
       const glass = this.lens.bend(uv).toVar();
-      const v = hdr.sample(glass.xy).level(0).rgb.add(glow.rgb).mul(u.exposure).mul(glass.z).toVar();
+      // (photo mode wipes the glass: what is out of focus and what a drop bends never meet)
+      const seen = T.select(u.soft.greaterThan(0.0001), sharp.rgb, hdr.sample(glass.xy).level(0).rgb);
+      const v = seen.add(glow.rgb).mul(u.exposure).mul(glass.z).toVar();
       // (named here: while this is being built the pipeline has set the renderer's own curve to none)
       const shown = T.renderOutput(T.vec4(v, 1), THREE.AgXToneMapping, THREE.SRGBColorSpace).rgb.toVar();
       // film-like S curve around middle grey, then colour in shadows and highlights

@@ -63,6 +63,32 @@ marked. The map keeps the true proportions of `TrackInfo.path`.
 - The row "Players" opens the split-screen joining page; those players then ride all races.
 - `CupRow.gained` is needed for the old order: rows start at (points - gained) and slide to their place.
 
+## Photo mode
+
+`src/ui/photo.ts` (panel), `src/game/photo.ts` (`Photo`), `PhotoCamera` in `src/render/camera.ts`, `src/render/focus.ts` (soft background).
+
+- From the pause page (entry "Photo mode", key P, upper pad button) and from the replay (same key and button). Not while an online race goes on;
+  its replay is fine. The screen is pushed as an overlay, so the replay stays where it is.
+- `game.photo.open(by)` stops everything that has a clock: `Game.frozen` skips race and replay, and the renderer's own clock stands
+  (`renderer.updateFrame(0)`), or water and flags would go on. `close()` puts back views, grade and input.
+- In split screen the picture covers the whole window and is about whoever stopped the race.
+- `InputManager.roam` keeps sticks, W A S D, Q and E out of the menu queue; `fly()` reads them for the camera.
+- `photo.set` is live. Looks are changes to the course's own `Grade` (`graded()`), no extra shader.
+- `save()`: 36 pictures at twice the window (16 million pixels at most), then the canvas is copied in the same task as the last one,
+  the name goes in the corner (`SIGN`, the same place as `.corner` in ui.css), and the browser downloads
+  `gravity-feud-<course>-<number>.png`. The number is kept in the save (`photos`).
+
+## Your race, challenges
+
+- `src/game/racelog.ts` watches a race: 96 posts along the course where every rider leaves his time (places at a post = order of those
+  times), flights, blows, falls, gates. `Game.tell()` makes the `RaceReport` of it, `src/ui/report.ts` draws it. Best sector times are
+  kept per course (`sectors` in the save); an older save starts from the splits of its best run.
+- Online a blow at a rider of another machine is only a claim; it counts when that machine says what became of it.
+- `src/game/challenges.ts`: 24 of them, `done(facts)` is asked after everything that happens to player one and once more with the
+  results. "Win a cup ..." is decided in `scoreCup()`. A new one: add a line there and a race that does it to `tests/shared/challenges.test.ts`.
+- Done ones are kept with their date (`done` in the save). `UiApi.achieved()` shows the sign on the instruments, or a notice when they are gone.
+- Every eighth one opens a finish for the helmet (`SHELLS` in `rewards.ts`, `RiderLook.shell`, drawn in `dress.ts`).
+
 ## Time trial
 
 The set-up page and the result call `board(track)`: 160 ms after the last change of course, answers for another course are ignored, a
@@ -79,7 +105,10 @@ Options has a page "Time trial" with `ghost` and `shareTimes`.
 | `screens.ts` | title, menu, course page, split screen, rider, credits |
 | `online.ts` | online desk, join by code, room |
 | `options.ts`, `padart.ts` | options, how to ride, rebinding, drawn pads and keyboard |
-| `raceui.ts` | loading, pause, results |
+| `raceui.ts` | loading, pause, results, replay |
+| `photo.ts` | photo mode |
+| `report.ts` | "Your race" |
+| `challenges.ts` | the board with the challenges |
 | `cup.ts` | cup set-up, standings, podium, the question before leaving |
 | `board.ts` | public best times |
 | `hud.ts` | instruments |
@@ -110,6 +139,9 @@ Everything is built once. A frame only compares numbers and moves transforms tak
 slide behind a slot, so they cause no layout. Text changes only on events, place, points and weapon. The only string built per frame is
 the position of the bottle target while it is shown. `node tests/ui/run.mjs cost` measures it.
 
+"Instruments" and their size (`graphics.hud`, `graphics.hudSize`) are read by `Hud.settle()` once per frame, so they change behind the
+pause page. A larger size stops where the upper instruments would meet the lower ones.
+
 Best splits are kept per course in `localStorage` (`gf.splits.<track>`) and written after a new best time with one local player.
 
 ## Fonts (self-hosted in `public/fonts`, SIL Open Font License 1.1, licence texts next to them)
@@ -130,7 +162,7 @@ Source: github.com/google/fonts. Cut with fontTools (`varLib.instancer`, `pyftsu
 ## Harness and tests
 
 `npx vite` (one at a time, port 5199), then `/ui-dev.html` (`?bg=forest|snow|dark|white`, `?pads=xbox,ps4`, `?room=ABCD`, `?pics`, `?tracks=1`,
-`?go=cup|cupresults|standings|cupover|podium|trial|trialresults`, `?players=1..4`, `?board=ok|slow|empty|none|long`); everything hangs on `window.dev`.
+`?go=cup|cupresults|standings|cupover|podium|trial|trialresults|report|challenges`, `?tracks=6` for all courses, `?players=1..4`, `?board=ok|slow|empty|none|long`); everything hangs on `window.dev`.
 
 - `node tests/ui/run.mjs [filter]`: headless Chrome against the running dev server (`GF_URL` for another address), about a minute. Every menu with only an Xbox pad, only a PS4 pad, only the keyboard;
   four devices in split screen; unplugging; deep link; mouse; one and three courses with and without pictures; overflow at 1280x720, 1512x982 and 1920x1080; HUD cost.

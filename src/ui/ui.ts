@@ -164,6 +164,11 @@ export const createUi: CreateUi = (root, game) => {
     },
     hud: (i, f) => hud.frame(i, f),
     hint: (i, t) => hud.hint(i, t),
+    achieved(i, t) {
+      if (racing && hud.on) hud.achieved(i, t);
+      else s.notice(`Challenge done: ${t}`);
+      game.sound('start');
+    },
     event: (i, e, byMe, other) => hud.event(i, e, byMe, other),
     pause(on, by) {
       if (!cfg || on === paused) return;
