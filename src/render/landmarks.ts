@@ -280,6 +280,7 @@ const BUILD: Record<Spot['k'], Builder> = {
     y.box(1.05, 0.2, 2.75, 2.4, 0.1, 1.3, GREY);
     for (const x of [0, 2.1]) y.beam([x, y.ground(x, 3.2) - 0.3, 3.2], [x, 2.2, 3.2], 0.13, 0.13, DARK);
     y.block([1.05, 2.42, 2.75], [1.4, 0, 0], [0, 0.03, 0.008], [0, -0.2, 0.75], look(PLANKS, 0x6c6255), 1, 2);
+    bench(y, -0.75, 3.05);
     // firewood
     for (let j = 0; j < 5; j++) for (let k = 0; k < 9; k++) {
       const r = 0.08 + y.rnd() * 0.05;
@@ -607,6 +608,7 @@ const BUILD: Record<Spot['k'], Builder> = {
     house(y, { w: 6.6, d: 7.6, h: 2.5, pitch: 0.42, over: 1.1, gable: 1.3, y: 2.85, walls: look(PLANKS, wood), roof: look(PLANKS, 0x6f675d), windows: [[3, -2.1, 1.3], [3, 0, 1.3], [3, 2.1, 1.3], [0, -1.5, 1.3], [0, 1.6, 1.3], [2, 0, 1.3]], shutters: sh, trim: 0xefe8d8, chimney: 1.6, stones: kind !== 1 });
     y.turned(q);
     house(y, { ...low, h: 0.01, walls: plaster, roof: GREY, windows: [[0, -2.2, 1.45], [0, 2.3, 1.45], [1, 1, 1.45], [3, -1, 1.45]], doors: [[0, 0.1]], shutters: sh, trim: 0xefe8d8 });
+    bench(y, -0.95, 3.6);
     // balcony with flowers
     const z = 3.2 + 1.15;
     y.box(0, 2.82, 3.2 + 0.62, 7.6, 0.12, 1.25, GREY);
@@ -697,6 +699,15 @@ function mastFlag(y: Yard, x: number, top: number, z: number, tint: number) {
   const at = (u: number, v: number): V => [x + u, top + 1.65 - v - u * 0.1, z + Math.sin(u * 3.4) * 0.16];
   for (let k = 0; k < 6; k++) y.cloth(at(k * 0.32, 1.15), at((k + 1) * 0.32, 1.15), at((k + 1) * 0.32, 0), at(k * 0.32, 0), look(CLOTH, k % 6 < 2 ? 0xf1eee6 : tint, 0.8));
 }
+function bench(y: Yard, x: number, z: number) {
+  const g = Math.max(y.ground(x - 0.6, z), y.ground(x + 0.6, z));
+  for (const d of [-0.1, 0.1]) y.box(x, g + 0.44, z + d, 1.5, 0.045, 0.18, GREY);
+  y.box(x, g + 0.78, z - 0.24, 1.5, 0.16, 0.04, GREY);
+  for (const u of [-0.6, 0.6]) {
+    y.beam([x + u, y.ground(x + u, z) - 0.15, z + 0.12], [x + u, g + 0.42, z + 0.1], 0.07, 0.07, DARK);
+    y.beam([x + u, y.ground(x + u, z) - 0.15, z - 0.16], [x + u, g + 0.86, z - 0.25], 0.07, 0.07, DARK);
+  }
+}
 function mast(y: Yard, x: number, z: number, h: number, tint: number) {
   const g = y.ground(x, z);
   y.rod([x, g - 0.3, z], [x, g + h, z], 0.05, 0.035, look(PAINT, 0xe8e4d8, 0.5), 7);
@@ -723,15 +734,14 @@ export function landmarks(w: World, y: Yard, sign: (text: string) => number): Tu
 
 /** barrels, crates and tables that belong to a kind of place: id, right, out of its front, yaw, lying */
 const EXTRAS: Partial<Record<Spot['k'], [string, number, number, number, boolean?][]>> = {
-  shed: [['barrel_steel', 3.5, 1.2, 0], ['barrel_steel', 3.6, 0.4, 1], ['generator', -3.4, 1.2, 0.4]],
-  cabin: [['barrel_wood', 3.2, 2.7, 0], ['bench_painted', -0.6, 3.1, 0]],
+  shed: [['barrel_steel', 3.5, 1.2, 0], ['barrel_steel', 3.6, 0.4, 1], ['crate_a', -3.4, 1.4, 0.4]],
+  cabin: [['barrel_wood', 3.2, 2.7, 0]],
   mill: [['barrel_wood', 3.6, 3.9, 0], ['barrel_wood', 4.3, 3.6, 1], ['crate_a', 2.4, 4, 0.3]],
   headframe: [['barrel_steel', 2.9, 1, 0], ['barrel_steel', 3.2, 1.8, 2], ['barrel_steel', 3.6, 0.6, 0.6, true], ['generator', -3, 0.6, 1.4]],
   tank: [['barrel_wood', 1.9, 2.2, 0], ['barrel_wood', 2.6, 1.8, 1]],
   front: [['barrel_wood', 2.3, 2.75, 0], ['crate_b', -2.3, 2.7, 1.5]],
   camp: [['crate_a', 0.6, 2.5, 0.3], ['crate_a', -0.6, 1.6, 1.4], ['barrel_steel', 1.5, 1.4, 0]],
   hut: [['picnic_table', 3.4, 5, 0.2], ['picnic_table', -3.2, 5.2, -0.15]],
-  chalet: [['bench_painted', -1.9, 3.7, 0]],
 };
 export function extras(w: World): Extra[] {
   const out: Extra[] = [];

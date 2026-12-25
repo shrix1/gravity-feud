@@ -6,8 +6,8 @@ import { clamp, hash2, lerp, mulberry32 } from '../../shared/math.ts';
 import type { PickupKind } from '../../shared/types.ts';
 import { HUT_LEN, type World } from '../../shared/world.ts';
 import type { Ground } from '../../shared/ground.ts';
-import { landmarks, type Turning } from './landmarks.ts';
 import type { Lamps } from './lamps.ts';
+import { extras, landmarks, type Turning } from './landmarks.ts';
 import { lanterns, type Spot } from './lanterns.ts';
 import type { Models } from './models.ts';
 import { CLOTH, DARK, GREY, look, PAINT, ROPE, STEEL, STRAW, Yard, yardMaterial } from './places.ts';
@@ -43,6 +43,8 @@ export class Props {
   static async build(w: World, g: Ground, models: Models, sky: Sky, base: string, light: number, lost = 0): Promise<Props> {
     const p = new Props(w, g);
     p.lamps = sky.lamps;
+    // barrels and benches travel while the rest is being built; the obstacles pick them up afterwards
+    for (const q of extras(w)) void models.item(q.id);
     const [banners, crowd, r1, r2] = await Promise.all([
       models.texture('assets/scene/banners.webp', true),
       models.texture('assets/scene/crowd.webp', true),

@@ -25,7 +25,7 @@ export class HazardView {
     v.light = light;
     const biome = w.def.biome;
     const pick = biome === 'canyon' ? ['canyon_med_b', 'canyon_med_a', 'canyon_med_d'] : biome === 'highline' ? ['stone_med_a', 'stone_med_b'] : ['stone_med_a', 'stone_med_b', 'stone_med_c'];
-    const [stones, crateA, crateB, barrelW, barrelS, tyre] = await Promise.all([Promise.all(pick.map((i) => models.item(i))), models.item('crate_a'), models.item('crate_b'), models.item('barrel_wood'), models.item('barrel_steel'), models.item('tyre_old')]);
+    const [stones, crateA, crateB, barrelW, barrelS, tyre] = await Promise.all([Promise.all(pick.map((i) => models.item(i))), models.item('crate_a'), models.item('crate_b'), models.item('barrel_wood'), models.item('barrel_steel'), biome === 'canyon' || w.hazards.some((h) => h.model === 'tyre') ? models.item('tyre_old') : null]);
     const bark = await logMaterials(models, biome);
     w.hazards.forEach((h, i) => {
       let o: THREE.Object3D | null = null;
@@ -84,6 +84,7 @@ export class HazardView {
           put(`tyres${p.row}`, 'tyre_old', new THREE.Matrix4().compose(new THREE.Vector3(p.x + r(1) * 0.05, y + 0.05 + k * 0.166, p.z + r(2) * 0.05), new THREE.Quaternion().setFromEuler(e.set(Math.PI / 2, r(3) * 3, r(4) * 0.04)), one).multiply(new THREE.Matrix4().makeTranslation(0, -0.3, 0)));
         }
       });
+    await Promise.all([...sets.values()].map((q) => models.item(q.id)));
     for (const { id, m } of sets.values()) {
       const item = id === 'tyre_old' ? tyre : await models.item(id);
       if (!item) continue;
