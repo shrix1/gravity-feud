@@ -31,7 +31,7 @@ const scene = new THREE.Scene();
 sky.addTo(scene);
 const ground = new Ground(world);
 const terrain = new Terrain(world, maps, layers, look.ground);
-terrain.addFar(maps, layers, look.far);
+terrain.addFar(gfx, maps, layers, look.far, null, 2560);
 scene.add(terrain.group);
 const view = new View(gfx, canvas);
 view.size(innerWidth, innerHeight, level.scale);

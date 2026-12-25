@@ -43,7 +43,7 @@ export class Stage {
     const [layers, sky] = await Promise.all([load.ground(base, world.def.biome), Sky.load({ ...look.sky, weather: look.weather, image: base + look.sky.image })]);
     progress(0.6, 'Planting trees');
     const st = new Stage(gfx, world, maps, look, sky, new Terrain(world, maps, layers, look.ground, look.snow, look.far, look.weather), level);
-    st.terrain.addFar(maps, layers, look.far, sky);
+    st.terrain.addFar(gfx, maps, layers, look.far, sky, level.plants < 0.5 ? 1536 : 2560);
     await models.scatter(world, st.foliage, look.moss, look.stone);
     st.foliage.finish();
     st.foliage.setLevel(level);
