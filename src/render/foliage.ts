@@ -391,7 +391,8 @@ export class Foliage {
       q.y.subAssign(tilt.x.mul(q.x).add(tilt.y.mul(q.z)));
       q.x.addAssign(tilt.x.mul(y0));
       q.z.addAssign(tilt.y.mul(y0));
-      T.normalLocal.assign(T.vec3(nn.x.add(tilt.x.mul(nn.y)), nn.y, nn.z.add(tilt.y.mul(nn.y))).normalize());
+      // (rock is tilted by up to 30 degrees, there the height of the normal counts as well)
+      T.normalLocal.assign(T.vec3(nn.x.add(tilt.x.mul(nn.y)), p.kind === 'rock' ? nn.y.sub(tilt.x.mul(nn.x)).sub(tilt.y.mul(nn.z)) : nn.y, nn.z.add(tilt.y.mul(nn.y))).normalize());
       const base = a.xyz.add(q).toVar();
       if (!p.wind) {
         if (builder.needsPreviousData?.()) T.positionPrevious.assign(base);

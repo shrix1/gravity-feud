@@ -45,7 +45,7 @@ export class Stage {
     const st = new Stage(gfx, world, maps, look, sky, new Terrain(world, maps, layers, look.ground, look.snow, look.far, look.weather), level);
     try {
       st.terrain.addFar(gfx, maps, layers, look.far, sky, level.plants < 0.5 ? 1536 : 2560);
-      await models.scatter(world, st.foliage, look.moss, look.stone);
+      await models.scatter(world, st.foliage, look);
       st.foliage.finish();
       st.foliage.setLevel(level);
       progress(0.8, 'Hanging the banners');

@@ -34,6 +34,8 @@ export interface BiomeLook {
   moss: number;
   /** colour of the loose stones; left out: as photographed */
   stone?: number;
+  /** colour of the crags in the walls, if it is another one */
+  cliff?: number;
   /** light on the photographed mountains around the course */
   ranges?: number;
   /** how brightly dust and spray are lit, 1 at midday */
@@ -60,6 +62,7 @@ export const LOOKS: Record<string, BiomeLook> = {
     far: { low: 0x1c2b1f, mid: 0x334a2b, rock: 0x6d6a66, snow: 0xe9eef5, snowLine: 1050, treeLine: 760, hay: 0x6f7d44, crowns: 1.15 },
     dirt: 0x4a3a2b,
     moss: 0.55,
+    cliff: 0x6f6d62,
   },
   canyon: {
     sky: { image: 'assets/sky/sky_canyon.webp', sunU: 0.60046, sunV: 0.26147, azimuth: -42 * DEG, elevation: 38, sunColour: 0xffe7c4, sunPower: 10.5, ground: 0x6e3d24, skySat: 1.75, skyTint: 0xe6f1ff, hazeDensity: 0.00007, hazeTint: 0xe9cdb0, mistHeight: -40, mistDensity: 0.00025, clouds: 0.45 },
@@ -89,7 +92,7 @@ export const LOOKS: Record<string, BiomeLook> = {
       { tint: [0.6, 0.6, 0.59], sat: 0.6 }, // gravel
       { tint: [0.4, 0.56, 0.34], sat: 0.9 }, // grassy path
       { tint: [0.5, 0.48, 0.46], sat: 0.8 }, // mud
-      { tint: [0.74, 0.76, 0.78], sat: 0.7 }, // limestone
+      { tint: [0.5, 0.53, 0.57], sat: 0.22 }, // limestone, as grey as the crags that stand in it
       { tint: [0.3, 0.47, 0.18], sat: 1 }, // meadow
       { tint: [0.62, 0.62, 0.62], sat: 0.6 }, // scree
       { tint: [0.6, 0.57, 0.53], sat: 0.8 }, // soil

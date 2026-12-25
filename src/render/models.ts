@@ -2,6 +2,7 @@
 import * as THREE from 'three/webgpu';
 import { smoothstep } from '../../shared/math.ts';
 import { SCATTER, type ScatterKind, type World } from '../../shared/world.ts';
+import { closed, fitCliffs, shapeOf } from './cliffs.ts';
 import { fuseBike, fuseBody, joinLods } from './fuse.ts';
 import type { Foliage, PartMaterial, SpeciesLod } from './foliage.ts';
 import type { Loaders } from './loaders.ts';
@@ -90,16 +91,14 @@ export class Models {
     }
     return { bikes: this.bikes, bodies: this.riders, real: this.real, meta: this.meta };
   }
-  private moss = 0;
-  private stone: number | undefined;
+  private look: { moss: number; stone?: number; cliff?: number } = { moss: 0 };
   /** where the number sits on the jersey, in texture coordinates from the top left (docs/RIDER.md) */
   private meta: { back?: [number, number, number, number] } = { back: [0.4147, 0.7729, 0.5204, 0.8706] };
   private real = { bike: false, rider: false };
 
   /** Stones, trees and plants for a world, into the foliage system. */
-  async scatter(w: World, f: Foliage, moss: number, stone?: number) {
-    this.moss = moss;
-    this.stone = stone;
+  async scatter(w: World, f: Foliage, look: { moss: number; stone?: number; cliff?: number }) {
+    this.look = look;
     const biome = w.def.biome;
     const [rocks, plants] = await Promise.all(['rocks', 'plants'].map(async (n) => ((await exists(`${this.base}assets/${n}.json`)) ? ((await fetch(`${this.base}assets/${n}.json`)).json() as Promise<ItemInfo[]>) : [])));
     const base = (i: ItemInfo) => i.id.replace(/_\d+$/, '');
@@ -113,6 +112,14 @@ export class Models {
       if (i.imp) i.imp = { ...i.imp, color: full(i.imp.color), normal: full(i.imp.normal) };
       if (i.textures) for (const k in i.textures) i.textures[k] = full(i.textures[k]);
     }
+    // the rim of the map dips under the land around it, and what stands there goes down with it (see Terrain)
+    const dip = (q: number[] | Float32Array) => {
+      for (let i = 0; i < q.length; i += 8) {
+        const rim = Math.min(q[i] - w.hf.x0, w.hf.x1 - q[i], q[i + 2] - w.hf.z0, w.hf.z1 - q[i + 2]);
+        if (rim < 9) q[i + 1] -= 13 * (1 - smoothstep(0, 9, rim));
+      }
+      return q;
+    };
     await Promise.all(
       w.scatter.map(async (set) => {
         // pebbles are the small stones again, much smaller
@@ -122,16 +129,25 @@ export class Models {
         // share the places out over the variants
         const lists: number[][] = Array.from({ length: n }, () => []);
         for (let i = 0; i < set.count; i++) {
-          const q = set.data.slice(i * 8, i * 8 + 8);
-          // the rim of the map dips under the land around it, and what grows there goes down with it (see Terrain)
-          const rim = Math.min(q[0] - w.hf.x0, w.hf.x1 - q[0], q[2] - w.hf.z0, w.hf.z1 - q[2]);
-          if (rim < 9) q[1] -= 13 * (1 - smoothstep(0, 9, rim));
+          const q = dip(set.data.slice(i * 8, i * 8 + 8));
           lists[Math.floor(q[7] * 997) % n].push(...q);
         }
         if (!kinds.length) {
           // stand-ins only while the real forest is missing; elsewhere an empty place is better
           const s = plants.length ? null : standIn(set.kind);
           if (s) f.add({ name: set.kind, ...s, instances: new Float32Array(lists[0]) });
+          return;
+        }
+        if (set.kind === 'cliff') {
+          const faces = await Promise.all(kinds.map((k) => this.species(k, 'cliff')));
+          let last = performance.now();
+          const breathe = async () => {
+            if (performance.now() - last < 7) return;
+            await new Promise((r) => setTimeout(r));
+            last = performance.now();
+          };
+          const fitted = await fitCliffs(w, set.data, faces.map((s) => shapeOf(s.lods[0].parts[0].geometry)), breathe);
+          faces.forEach((s, i) => fitted[i].length && f.add({ ...s, instances: new Float32Array(dip(fitted[i])) }));
           return;
         }
         await Promise.all(
@@ -190,7 +206,7 @@ export class Models {
     const own: Record<string, PartMaterial> = {};
     if (k.tex) {
       const [map, normalMap, orm] = await Promise.all([this.texture(k.tex.color, true), k.tex.normal ? this.texture(k.tex.normal, false) : null, k.tex.orm ? this.texture(k.tex.orm, false) : null]);
-      own.rock = { kind: 'rock', map, normalMap, orm, moss: this.moss, stone: this.stone };
+      own.rock = { kind: 'rock', map, normalMap, orm, moss: Math.min(1, this.look.moss * (kind === 'cliff' ? 1.5 : 1)), stone: kind === 'cliff' ? this.look.cliff ?? this.look.stone : this.look.stone };
     }
     const t = k.textures;
     const [leafMap, leafNormal, barkMap, barkNormal, barkOrm] = await Promise.all([
@@ -209,7 +225,8 @@ export class Models {
         const m = o as THREE.Mesh;
         if (!m.isMesh) return;
         const src = m.material as THREE.MeshStandardMaterial;
-        const geo = plain(m.geometry).applyMatrix4(m.matrixWorld);
+        let geo = plain(m.geometry).applyMatrix4(m.matrixWorld);
+        if (kind === 'cliff') geo = closed(geo);
         if (grow !== 1) geo.scale(grow, grow, grow);
         const isLeaf = /leaf|card|grass|foliage/i.test(src.name);
         const mat: PartMaterial = own.rock ?? {

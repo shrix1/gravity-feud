@@ -257,7 +257,8 @@ export class Terrain {
         const n = T.vec4(0.5, 0.5, 1, 1).toVar();
         const h = T.float(0).toVar();
         T.If(w[l].greaterThan(0.03), () => {
-          const s = 1 / info[l].tile;
+          // cliffs break in blocks of metres: at its true scale the photo would look like dried mud from here
+          const s = (l === ROCK ? 0.4 : 1) / info[l].tile;
           if (l === ROCK) {
             // rock faces: from the side they need their own projections
             const b = nor.abs().pow(T.vec3(5)).toVar();

@@ -950,7 +950,7 @@ function scatterAll(w: World) {
         for (const sd of [1, -1] as const) {
           const ed = sd > 0 ? L.edgeL[i] : L.edgeR[i];
           if (Math.abs(ed) < 3.5) continue;
-          const rows = ed > 0 ? Math.min(3, Math.ceil(ed / 5)) : 3;
+          const rows = ed > 0 ? Math.min(5, Math.ceil(ed / 3)) : 3;
           for (let r = 0; r < rows; r++) {
             const j = i + Math.floor((rnd() - 0.5) * 6);
             const hw = L.w[j] / 2;
@@ -964,7 +964,8 @@ function scatterAll(w: World) {
             if (g.y > 0.86) continue;
             // face outwards, down the slope
             const face = Math.atan2(g.x, g.z) + (rnd() - 0.5) * 0.5;
-            out.push(x - g.x * 0.9, hf.h(x, z) - 1.6 - rnd(), z - g.z * 0.9, face, 0.75 + rnd() * 0.65, 0, 0, rnd());
+            // the sixth and seventh number: is this below the trail, and how high is the trail? There one looks down on the pieces
+            out.push(x, hf.h(x, z), z, face, 1, ed < 0 ? 1 : 0, L.h[j], rnd());
           }
         }
       }
