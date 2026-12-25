@@ -89,6 +89,8 @@ export class Sim {
       if (kind === 'bot') r.assist = 0.85;
       this.riders.push(r);
       const brain = kind === 'bot' ? newBrain(i, opts.difficulty, opts.seed) : null;
+      // two aces somewhere in the field
+      if (brain) brain.waits = [0.35, 1, 0.9, 0.55, 1, 0.8, 1, 0.9][(i + opts.seed) % 8];
       this.brains.push(brain);
       this.remote.push(kind === 'remote');
       this.miss.push(0);
@@ -178,19 +180,28 @@ export class Sim {
     s.boost = Math.min(1, s.boost + 0.12);
   }
 
-  /** Computer riders ease off when far ahead of the humans and dig in when far behind, a little. */
+  /**
+   * Computer riders race the people, not the clock: the further ahead of the best human, the more they ease off, and they dig in
+   * when they fall behind. How much depends on the difficulty and on the rider: one or two in every field hardly wait at all.
+   */
   private catchUp(r: Rider) {
     let best = -1;
     for (let i = 0; i < this.riders.length; i++) if (this.opts.riders[i] !== 'bot') best = Math.max(best, this.riders[i].s.progress);
     const brain = this.brains[r.s.id];
     const legs = brain?.legs ?? 1;
-    if (best < 0) {
-      r.power = legs;
-      return;
-    }
+    if (!brain) return;
+    brain.ease = 0;
+    r.power = legs;
+    if (best < 0) return;
     const gap = r.s.progress - best;
-    const k = [1, 0.8, 0.6, 0.35][this.opts.difficulty];
-    r.power = legs * (gap > 0 ? lerp(1, 0.8, clamp01((gap - 15) / 90) * k) : lerp(1, 1.16, clamp01((-gap - 25) / 120) * k));
+    const k = [1, 0.9, 0.55, 0.2][this.opts.difficulty] * (this.opts.difficulty === 0 ? Math.max(0.75, brain.waits) : brain.waits);
+    if (gap > 0) {
+      brain.ease = clamp01((gap - 10) / 75) * k;
+      r.power = legs * (1 - 0.3 * brain.ease);
+    } else {
+      brain.ease = -clamp01((-gap - 18) / 110) * k;
+      r.power = legs * (1 - 0.2 * brain.ease);
+    }
   }
 
   private sortOrder() {

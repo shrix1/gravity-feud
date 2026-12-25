@@ -7,6 +7,10 @@ import type { Rider } from './bike.ts';
 import { type Difficulty, RiderMode, Trick, Weapon } from './types.ts';
 
 export interface Brain {
+  /** -1 digging in ... 0 own pace ... 1 waiting for the people behind; set by the race */
+  ease: number;
+  /** how willing this one is to wait, 0..1 */
+  waits: number;
   skill: number;
   pace: number;
   wind: number;
@@ -29,16 +33,18 @@ export interface Brain {
 
 /** pace: share of the possible corner speed they dare; wind: extra air drag; legs: strength on the pedals */
 const LEVEL = [
-  { skill: 0.72, aggr: 0.25, pace: 0.8, wind: 1.6, legs: 0.8 },
-  { skill: 0.86, aggr: 0.45, pace: 0.9, wind: 1.22, legs: 0.95 },
-  { skill: 0.97, aggr: 0.65, pace: 0.97, wind: 1.02, legs: 1.06 },
-  { skill: 1.07, aggr: 0.85, pace: 1.03, wind: 0.88, legs: 1.2 },
+  { skill: 0.7, aggr: 0.2, pace: 0.765, wind: 1.85, legs: 0.72 },
+  { skill: 0.82, aggr: 0.42, pace: 0.81, wind: 1.55, legs: 0.8 },
+  { skill: 0.93, aggr: 0.62, pace: 0.88, wind: 1.27, legs: 0.92 },
+  { skill: 1.06, aggr: 0.85, pace: 1.01, wind: 0.9, legs: 1.16 },
 ];
 
 export function newBrain(id: number, difficulty: Difficulty, seed: number): Brain {
   const rnd = mulberry32(seed * 977 + id * 131 + 7);
   const l = LEVEL[difficulty];
   return {
+    ease: 0,
+    waits: 1,
     skill: l.skill + (rnd() - 0.5) * 0.11,
     // no two riders are the same: the field spreads out by a few percent
     pace: l.pace * (1 + (rnd() - 0.5) * 0.05),
@@ -208,7 +214,7 @@ export function think(b: Brain, r: Rider, g: Ground, others: Rider[], dt: number
     const c = Math.abs(sampleAt(M, M.curv, q));
     if (c < 0.004) continue;
     const berm = sampleAt(M, M.berm, q) * clamp(c * 30, 0, 1);
-    const vc = Math.sqrt((8.6 + 12.5 * berm) / c) * b.pace;
+    const vc = Math.sqrt((8.6 + 12.5 * berm) / c) * b.pace * (1 - (b.ease > 0 ? 0.13 : 0.05) * b.ease);
     const room = d > starts ? Math.min(starts, d) + Math.max(0, d - starts - flown) : d;
     limit = Math.min(limit, Math.sqrt(vc * vc + 2 * 5 * Math.max(0, room - 3)));
   }
@@ -226,7 +232,8 @@ export function think(b: Brain, r: Rider, g: Ground, others: Rider[], dt: number
   // a hole in the ground is no place to be slow
   let leap = false;
   for (const q of line.shapes) if (q.k === 'gap' && q.s0 + q.up - sHere > -2 && q.s0 - sHere < 80) leap = true;
-  r.wind = leap ? Math.min(1, b.wind) : b.wind;
+  const wind = b.wind * (1 + (b.ease > 0 ? 0.75 : 0.22) * b.ease);
+  r.wind = leap ? Math.min(1, wind) : wind;
 
   // ---- jumps: load on the way up, release at the lip, trick if there is time
   let lip = 1e9;
