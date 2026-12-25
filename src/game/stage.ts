@@ -2,6 +2,7 @@
 import * as THREE from 'three/webgpu';
 import type { GroundMaps } from '../../shared/maps.ts';
 import { Ground } from '../../shared/ground.ts';
+import type { Daylight } from '../../shared/types.ts';
 import type { World } from '../../shared/world.ts';
 import { Foliage } from '../render/foliage.ts';
 import type { Gfx, Level } from '../render/gfx.ts';
@@ -14,6 +15,7 @@ import { dropSigns, Props } from '../render/props.ts';
 import { Sky } from '../render/sky.ts';
 import { Terrain } from '../render/terrain.ts';
 import { Tracks } from '../render/tracks.ts';
+import { follow, Storm, uWet } from '../render/weather.ts';
 import { loadWorld } from './loadworld.ts';
 
 export class Stage {
@@ -29,24 +31,32 @@ export class Stage {
   particles!: Particles;
   hazards!: HazardView;
   tracks!: Tracks;
+  storm: Storm | null = null;
+  private dt = 1 / 60;
 
-  static async load(gfx: Gfx, load: Loaders, models: Models, base: string, id: string, level: Level, progress: (p: number, what: string) => void, evening = false): Promise<Stage> {
+  static async load(gfx: Gfx, load: Loaders, models: Models, base: string, id: string, level: Level, progress: (p: number, what: string) => void, light: Daylight = 'day'): Promise<Stage> {
     progress(0.02, 'Shaping the mountain');
     const { world, maps } = await loadWorld(id);
     progress(0.35, 'Packing the dirt');
-    const look = lookOf(world.def.biome, evening);
-    const [layers, sky] = await Promise.all([load.ground(base, world.def.biome), Sky.load({ ...look.sky, image: base + look.sky.image })]);
+    const look = lookOf(world.def.biome, light);
+    const [layers, sky] = await Promise.all([load.ground(base, world.def.biome), Sky.load({ ...look.sky, weather: look.weather, image: base + look.sky.image })]);
     progress(0.6, 'Planting trees');
-    const st = new Stage(gfx, world, maps, look, sky, new Terrain(world, maps, layers, look.ground, look.snow, look.far), level);
+    const st = new Stage(gfx, world, maps, look, sky, new Terrain(world, maps, layers, look.ground, look.snow, look.far, look.weather), level);
     st.terrain.addFar(maps, layers, look.far);
     await models.scatter(world, st.foliage, look.moss, look.stone);
     st.foliage.finish();
     st.foliage.setLevel(level);
     progress(0.8, 'Hanging the banners');
-    st.props = await Props.build(world, st.ground, models, sky, base, look.ranges ?? 0xffffff);
+    st.props = await Props.build(world, st.ground, models, sky, base, look.ranges ?? 0xffffff, look.rangeFade ?? 0);
     st.particles = new Particles(st.ground, sky, world.def.biome, (x, z) => st.canopyAt(x, z));
     st.hazards = await HazardView.build(world, models);
     st.tracks = new Tracks(st.ground, !!look.snow);
+    uWet.value = look.weather?.wet ?? 0;
+    st.particles.wet = look.weather?.wet ?? 0;
+    if (look.weather) {
+      st.storm = new Storm(look.weather, sky, level.plants < 0.5 ? 0.5 : level.plants < 1 ? 0.75 : 1);
+      st.scene.add(st.storm.mesh);
+    }
     st.scene.add(st.tracks.mesh);
     st.props.group.name = 'props';
     st.particles.group.name = 'particles';
@@ -63,6 +73,7 @@ export class Stage {
     this.terrain = terrain;
     this.ground = new Ground(world);
     this.foliage = new Foliage(gfx);
+    this.foliage.weather = look.weather ?? null;
     this.foliage.sunSlope = terrain.sunSlope = Math.tan(((look.sky.elevation ?? 40) * Math.PI) / 180);
     terrain.shadowFar = level.shadowFar;
     sky.setLevel(level);
@@ -74,8 +85,15 @@ export class Stage {
   /** Everything that depends on who is looking. Right before each view is rendered. */
   aim(cam: THREE.PerspectiveCamera) {
     cam.updateMatrixWorld();
+    if (this.storm) follow(cam, this.dt);
     this.terrain.update(cam);
     this.foliage.cull(cam);
+  }
+
+  /** once per frame, before the views; returns how loud thunder rolls right now */
+  weather(dt: number, calm = false): number {
+    this.dt = dt;
+    return this.storm?.update(dt, calm) ?? 0;
   }
 
   /** 0 open … 1 deep forest, at a place */

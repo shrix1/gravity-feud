@@ -312,11 +312,11 @@ export const airCut = (air: number) => 20000 * Math.pow(360 / 20000, clamp(air, 
 
 // ---------------------------------------------------------------- places
 
-export const PLACES = ['forest', 'wind', 'canyon', 'creek', 'crowd'] as const;
+export const PLACES = ['forest', 'wind', 'canyon', 'creek', 'crowd', 'rain'] as const;
 export type Place = (typeof PLACES)[number];
 
 /** Level of each ambience loop, in the order of PLACES. Speed hides the birds; a big jump hushes everything. */
-export function ambienceLevels(out: Float32Array, biome: 'evergreen' | 'canyon' | 'highline', canopy: number, water: number, crowd: number, altitude: number, speed: number, air: number) {
+export function ambienceLevels(out: Float32Array, biome: 'evergreen' | 'canyon' | 'highline', canopy: number, water: number, crowd: number, altitude: number, speed: number, air: number, storm: 'rain' | 'snow' | 'sand' | null = null) {
   const c = clamp(canopy, 0, 1), a = clamp(altitude, 0, 1);
   const hush = (1 - 0.4 * smooth(speed, 10, 28)) * (1 - 0.55 * air);
   if (biome === 'canyon') {
@@ -332,7 +332,15 @@ export function ambienceLevels(out: Float32Array, biome: 'evergreen' | 'canyon' 
     out[1] = 0.22 + 0.3 * (1 - c) + 0.2 * a;
     out[2] = 0;
   }
+  if (storm) {
+    // no bird sings in this
+    out[0] *= 0.12;
+    out[2] *= 0.35;
+    out[1] = storm === 'rain' ? 0.3 + 0.4 * (1 - c) : 1.15;
+  }
   for (let i = 0; i < 3; i++) out[i] *= hush;
   out[3] = 1.3 * Math.pow(clamp(water, 0, 1), 1.3) * (1 - 0.5 * air);
   out[4] = 1.25 * Math.pow(clamp(crowd, 0, 1), 1.2) * (1 - 0.35 * air);
+  // it drums on the leaves
+  if (out.length > 5) out[5] = storm === 'rain' ? (1 + 0.35 * c) * (1 - 0.3 * smooth(speed, 12, 30)) * (1 - 0.4 * air) : 0;
 }

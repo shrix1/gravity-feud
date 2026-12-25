@@ -19,7 +19,7 @@ const level = LEVELS[(q.get('q') as Quality) ?? 'high'];
 const gfx = await createGfx(document.createElement('canvas'), q.has('webgl'));
 const load = new Loaders(gfx, '/');
 const models = new Models(load, '/');
-const stage = await Stage.load(gfx, load, models, '/', q.get('track') ?? 'blackpine', level, (p, l) => lap(`${Math.round(p * 100)}% ${l}`), q.has('evening'));
+const stage = await Stage.load(gfx, load, models, '/', q.get('track') ?? 'blackpine', level, (p, l) => lap(`${Math.round(p * 100)}% ${l}`), (q.get('light') ?? (q.has('evening') ? 'evening' : 'day')) as never);
 const bots = Number(q.get('bots') ?? 7);
 const looks: RiderLook[] = Array.from({ length: bots + 1 }, (_, i) => ROSTER[(i + Number(q.get('look') ?? 1)) % ROSTER.length]);
 const sets = await Race3D.sets(models, new Dresser(models, '/'), looks);
@@ -54,6 +54,7 @@ const frame = (dt: number) => {
     }
   }
   stage.particles.update(dt, race.shown);
+  stage.weather(dt);
   stage.tracks.update(dt, race.shown);
   race.frame([view], dt);
   stage.foliage.tick(race.time);
@@ -123,6 +124,7 @@ W.__view = async (o: Record<string, number>) => {
     c.position.set(...at(o.s, o.d ?? 0, o.h ?? 2));
     c.lookAt(...at(o.ts ?? o.s + 20, o.td ?? 0, o.th ?? 1));
     stage.particles.update(1 / 60, race.shown);
+    stage.weather(1 / 60);
     stage.hazards.update(race.sim.hazards, race.sim.smashed, race.sim.time, [c.position]);
     stage.aim(c);
     R.updateFrame(1 / 60);

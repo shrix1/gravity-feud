@@ -7,6 +7,7 @@ import type { RiderLook } from '../../shared/types.ts';
 import { CLOTHES, PARTS } from './fuse.ts';
 import type { Models } from './models.ts';
 import { type N, rgb, T } from './tsl.ts';
+import { uWet } from './weather.ts';
 
 export interface Kit {
   primary: THREE.Color;
@@ -171,7 +172,9 @@ export class Dresser {
     })();
     m.maskNode = is('chain').not().or(link.a.greaterThan(0.5));
     (m as unknown as { maskShadowNode: N }).maskShadowNode = T.bool(true);
-    m.roughnessNode = T.mix(a1.w, T.float(0.94), d);
+    // rain runs over paint, cloth and mud alike
+    const damp = uWet.mul(0.48).oneMinus();
+    m.roughnessNode = T.mix(a1.w, T.float(0.94), d).mul(damp).max(0.05);
     m.metalnessNode = a2.x.mul(d.oneMinus());
     m.aoNode = T.select(is('chain').or(is('plate')), T.float(1), surf.r);
     m.clearcoatNode = a2.y.mul(d.oneMinus());
@@ -242,7 +245,7 @@ export class Dresser {
       c.assign(T.select(lens, T.mix(T.mix(rgb(0x18306a), C, 0.5), rgb(0xff9a3c), view.mul(1.4).clamp(0, 1)), c));
       return T.mix(c, this.uDirt, d);
     })();
-    m.roughnessNode = T.mix(T.select(lens, T.float(0.07), o.g), T.float(0.95), d).clamp(0.04, 1);
+    m.roughnessNode = T.mix(T.select(lens, T.float(0.07), o.g), T.float(0.95), d).mul(uWet.mul(0.48).oneMinus()).clamp(0.04, 1);
     m.metalnessNode = T.select(lens, T.float(0.85), o.b).mul(d.oneMinus());
     m.aoNode = o.r;
     m.normalNode = T.normalMap(T.texture(normal), T.vec2(1, -1));

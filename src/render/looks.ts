@@ -1,8 +1,21 @@
 /** How each mountain is lit and coloured. */
+import type { Daylight } from '../../shared/types.ts';
 import type { FarLook } from './terrain.ts';
 import type { Grade } from './view.ts';
 import type { SkyLook } from './sky.ts';
 import type { GroundTint } from './terrain.ts';
+
+/** What falls from the sky or blows across the land. */
+export interface Weather {
+  kind: 'rain' | 'snow' | 'sand';
+  /** metres per second towards +x and +z */
+  wind: [number, number];
+  /** 0..1 how soaked the ground and the plants are */
+  wet: number;
+  /** 0..1 fresh snow on everything */
+  cover: number;
+  lightning?: boolean;
+}
 
 const DEG = Math.PI / 180;
 export interface BiomeLook {
@@ -23,6 +36,9 @@ export interface BiomeLook {
   stone?: number;
   /** light on the photographed mountains around the course */
   ranges?: number;
+  /** 0..1 how far they are lost in the haze, on top of the usual */
+  rangeFade?: number;
+  weather?: Weather;
 }
 export const LOOKS: Record<string, BiomeLook> = {
   evergreen: {
@@ -105,8 +121,38 @@ const EVENING: Record<string, Pick<BiomeLook, 'grade' | 'shafts' | 'ranges'> & {
     ranges: 0xf2c8b0,
   },
 };
-export function lookOf(biome: string, evening: boolean): BiomeLook {
+/** Every mountain has its own bad weather. */
+const STORM: Record<string, Pick<BiomeLook, 'grade' | 'shafts' | 'ranges' | 'rangeFade' | 'weather'> & { sky: Partial<BiomeLook['sky']>; far?: Partial<FarLook> }> = {
+  evergreen: {
+    sky: { image: 'assets/sky/storm_rain.webp', sunU: 0.46667, sunV: 0.30737, azimuth: 38 * DEG, elevation: 38, skySat: 1.1, skyTint: 0xc3cfdf, sunColour: 0xdde8f6, sunPower: 1.7, ground: 0x24251c, hazeDensity: 0.00042, hazeTint: 0x9db0c4, mistHeight: 20, mistDensity: 0.0012, clouds: 0, glow: 0.04 },
+    grade: { exposure: 1.42, contrast: 1.25, saturation: 1.08, cool: 0x060b13, warm: 0xf6f6fa, vignette: 0.34, grain: 0.034 },
+    shafts: 0,
+    ranges: 0xa9b4c2,
+    rangeFade: 0.7,
+    weather: { kind: 'rain', wind: [3.2, 1.4], wet: 1, cover: 0, lightning: true },
+  },
+  canyon: {
+    sky: { image: 'assets/sky/storm_sand.webp', sunU: 0.60339, sunV: 0.23804, azimuth: -42 * DEG, elevation: 36, skySat: 0.6, skyTint: 0xe8b078, sunColour: 0xffc490, sunPower: 4.4, ground: 0x7a4a30, hazeDensity: 0.0021, hazeTint: 0xf4e8dc, mistHeight: -40, mistDensity: 0.0009, clouds: 0, glow: 0.2 },
+    grade: { exposure: 1.12, contrast: 1.24, saturation: 0.98, cool: 0x100b0c, warm: 0xfff0dc, vignette: 0.32, grain: 0.034 },
+    shafts: 0.0018,
+    ranges: 0xe0b088,
+    rangeFade: 1,
+    weather: { kind: 'sand', wind: [12, 5], wet: 0, cover: 0 },
+  },
+  highline: {
+    sky: { image: 'assets/sky/storm_snow.webp', sunU: 0.25696, sunV: 0.14331, azimuth: 46 * DEG, elevation: 44, skySat: 0.9, skyTint: 0xe6ebf2, sunColour: 0xfff6ec, sunPower: 2.3, ground: 0x8d97a6, hazeDensity: 0.0021, hazeTint: 0xc9d5e4, mistHeight: 0, mistDensity: 0.0007, clouds: 0, glow: 0.05 },
+    grade: { exposure: 1.3, contrast: 1.24, saturation: 1.0, cool: 0x070d16, warm: 0xfff8f0, vignette: 0.3, grain: 0.03 },
+    shafts: 0,
+    ranges: 0xb4c0d0,
+    rangeFade: 0.9,
+    far: { low: 0x9aa6b4, mid: 0xb3bdca, rock: 0x7a828e, snow: 0xdfe7f0, snowLine: -200 },
+    weather: { kind: 'snow', wind: [5.5, 2.2], wet: 0, cover: 0.85 },
+  },
+};
+export function lookOf(biome: string, light: Daylight = 'day'): BiomeLook {
   const day = LOOKS[biome];
-  const e = EVENING[biome];
-  return evening && e ? { ...day, ...e, sky: { ...day.sky, ...e.sky } } : day;
+  if (light === 'evening' && EVENING[biome]) return { ...day, ...EVENING[biome], sky: { ...day.sky, ...EVENING[biome].sky } };
+  const s = STORM[biome];
+  if (light === 'storm' && s) return { ...day, ...s, sky: { ...day.sky, ...s.sky }, far: { ...day.far, ...s.far } };
+  return day;
 }

@@ -10,6 +10,8 @@ interface Saved {
   best: Record<string, number>;
   /** what player one has done how often, so that hints stop */
   learned: Record<string, number>;
+  /** steps below the usual quality, found out by measuring; only for the automatic setting */
+  slower: number;
   id: string;
 }
 const fresh = (): Saved => ({
@@ -22,9 +24,10 @@ const fresh = (): Saved => ({
     ghost: 'mine',
     shareTimes: true,
   },
-  profile: { look: { ...DEFAULT_LOOKS[0] }, others: DEFAULT_LOOKS.slice(1).map((l) => ({ ...l })), difficulty: 1, bots: 7, fighting: true, track: 'blackpine', evening: false, wins: 0, races: 0 },
+  profile: { look: { ...DEFAULT_LOOKS[0] }, others: DEFAULT_LOOKS.slice(1).map((l) => ({ ...l })), difficulty: 1, bots: 7, fighting: true, track: 'blackpine', light: 'day', wins: 0, races: 0 },
   best: {},
   learned: {},
+  slower: 0,
   id: Array.from({ length: 20 }, () => 'abcdefghjkmnpqrstuvwxyz23456789'[Math.floor(Math.random() * 31)]).join(''),
 });
 /** keep only what still has the right shape, so an old save never breaks a new version */

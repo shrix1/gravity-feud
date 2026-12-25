@@ -5,6 +5,7 @@ import { SunLightNode } from 'three/addons/lights/SunLightNode.js';
 import { SunLightShadow as SunLightShadow3 } from './lib/SunLightShadow3.js';
 import { type N, rgb, T, v3 } from './tsl.ts';
 import type { Gfx, Level } from './gfx.ts';
+import type { Weather } from './looks.ts';
 
 THREE.Light && (SunLight as unknown as { registerNode(n: unknown): void }).registerNode(SunLightNode);
 
@@ -34,6 +35,7 @@ export interface SkyLook {
   glow?: number;
   /** shadows of clouds drifting over the land: how dark, 0..1 */
   clouds: number;
+  weather?: Weather;
 }
 
 export class Sky {
@@ -44,6 +46,10 @@ export class Sky {
   /** haze in the direction of a world position, for scene.fogNode */
   readonly fogNode: N;
   readonly uMist: N = T.uniform(0);
+  /** lightning: where, and how bright */
+  readonly uBolt: { value: THREE.Vector3 } & N = T.uniform(new THREE.Vector3(0, 1, 0));
+  private readonly uFlash: N = T.uniform(0);
+  private scene: THREE.Scene | null = null;
   readonly look: SkyLook;
   private readonly map: THREE.Texture;
 
@@ -86,7 +92,10 @@ export class Sky {
     const s = dir.dot(v3(this.sunDir)).clamp(0, 1);
     // the disc itself, a little larger than life, so that bloom has something to work with
     const disc = T.smoothstep(0.99988, 0.99996, s).mul(90).add(s.pow(1800).mul(5)).add(s.pow(90).mul(0.35));
-    mat.colorNode = c.add(rgb(look.sunColour).mul(disc));
+    // nothing burns through a closed cloud cover
+    const clear = look.weather ? 0.02 : 1;
+    const lit = look.weather?.lightning ? this.uFlash.mul(T.smoothstep(0.35, 1, dir.dot(this.uBolt)).mul(3.2).add(0.7)).add(1) : T.float(1);
+    mat.colorNode = c.mul(lit).add(rgb(look.sunColour).mul(disc.mul(clear)));
     this.dome = new THREE.Mesh(new THREE.SphereGeometry(1, 64, 32), mat);
     this.dome.scale.setScalar(9000);
     this.dome.frustumCulled = false;
@@ -107,7 +116,13 @@ export class Sky {
       const toSun = dn.dot(v3(this.sunDir)).max(0).toVar();
       const tint = rgb(look.hazeTint);
       const col = back.min(T.vec3(3)).mul(tint).add(rgb(look.sunColour).mul(toSun.pow(6).mul(look.glow ?? 0.32)));
-      const thin = d.mul(look.hazeDensity);
+      const thin = d.mul(look.hazeDensity).toVar();
+      const wx = look.weather;
+      if (wx && wx.kind !== 'rain') {
+        // walls of it come and go
+        const at = p.xz.mul(0.011).sub(T.vec2(wx.wind[0], wx.wind[1]).mul(T.time.mul(0.011)));
+        thin.mulAssign(T.mx_noise_float(at).add(T.mx_noise_float(at.mul(2.7).add(7)).mul(0.5)).mul(0.85).add(1).max(0.25));
+      }
       // mist sits below mistHeight; integrate its falling density along the ray
       const k = 0.022;
       const y0 = T.cameraPosition.y.sub(this.uMist).mul(k);
@@ -182,7 +197,14 @@ export class Sky {
     (this.sun as unknown as { dispose?: () => void }).dispose?.();
   }
 
+  /** light up the clouds and the land, 0..1 */
+  flash(k: number) {
+    this.uFlash.value = k;
+    if (this.scene) this.scene.environmentIntensity = 1 + k * 2.6;
+  }
+
   addTo(scene: THREE.Scene) {
+    this.scene = scene;
     scene.add(this.dome, this.sun);
     scene.environment = this.environment;
     scene.environmentIntensity = 1;

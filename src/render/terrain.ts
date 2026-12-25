@@ -5,6 +5,7 @@
 import * as THREE from 'three/webgpu';
 import type { GroundMaps } from '../../shared/maps.ts';
 import type { World } from '../../shared/world.ts';
+import type { Weather } from './looks.ts';
 import { falloff, matte, type N, rgb, T } from './tsl.ts';
 
 const Q = 32;
@@ -41,6 +42,7 @@ export class Terrain {
   private readonly w: World;
   private readonly tints: GroundTint[];
   private readonly snow: boolean;
+  private readonly weather: Weather | undefined;
   private readonly farLook?: FarLook;
   private readonly layers: GroundLayers;
   private readonly frustum = new THREE.Frustum();
@@ -48,7 +50,8 @@ export class Terrain {
   private readonly box = new THREE.Box3();
   count = 0;
 
-  constructor(w: World, maps: GroundMaps, layers: GroundLayers, tints: GroundTint[], snow = false, far?: FarLook) {
+  constructor(w: World, maps: GroundMaps, layers: GroundLayers, tints: GroundTint[], snow = false, far?: FarLook, weather?: Weather) {
+    this.weather = weather;
     this.w = w;
     this.layers = layers;
     this.farLook = far;
@@ -274,10 +277,17 @@ export class Terrain {
       col.mulAssign(T.float(1).add(tuft.mul(field).mul(0.75)));
       // damp ground: darker and shinier in the shade, in hollows and near water
       const damp = canopy.mul(0.45).add(wet.mul(0.9)).add(shape.a.sub(0.5).mul(1.6)).add(n1.mul(0.12)).clamp(0, 1).toVar();
+      const wx = this.weather;
+      if (wx?.wet) damp.assign(damp.add(wx.wet * 0.42).clamp(0, 1));
       col.mulAssign(damp.mul(0.38).oneMinus());
       const rough = ra.x.mul(damp.mul(0.36).oneMinus()).toVar();
       // standing water in the lowest spots of the mud
       const pud = T.smoothstep(0.62, 0.8, wet.add(damp.mul(0.35)).add(best.oneMinus().mul(0.2))).mul(falloff(0.02, 0.06, slope)).toVar();
+      if (wx?.wet) {
+        // rain gathers wherever the trail is flat enough and a little hollow
+        const hollow = n0.mul(0.45).add(n1.mul(0.5)).add(shape.a.sub(0.5).mul(2.2)).add(tr.g.mul(0.1)).add(best.oneMinus().mul(0.25));
+        pud.assign(pud.max(T.smoothstep(0.16, 0.42, hollow).mul(trail.max(wet)).mul(falloff(0.03, 0.085, slope)).mul(wx.wet)));
+      }
       rough.assign(T.mix(rough, 0.06, pud));
       col.mulAssign(pud.mul(0.45).oneMinus());
 
@@ -338,10 +348,34 @@ export class Terrain {
       const fade = falloff(8, 70, dist).mul(0.55).add(0.75).mul(worn.mul(0.35).oneMinus());
       const t = nrm.mul(2).sub(1).mul(fade).mul(pud.oneMinus()).mul(stoneK.mul(0.6).oneMinus()).add(T.vec2(rutN.x, rutN.y.negate())).add(T.vec2(stoneT.x, stoneT.y.negate())).toVar();
       const bump = T.float(1).toVar();
+      if (wx?.wet) {
+        // rings where drops hit, and the white speck of the hit itself
+        const near = falloff(5, 20, dist).toVar();
+        T.If(near.greaterThan(0.01), () => {
+          for (const [cell, seed, rate] of [[0.46, 3.3, 1.5], [0.29, 41.7, 1.9]] as const) {
+            const g = xz.div(cell).toVar();
+            const id = g.floor().toVar();
+            const r0 = T.hash(id.x.mul(127.1).add(id.y.mul(311.7)).add(seed)).toVar();
+            const beat = T.time.mul(rate).add(r0.mul(17)).toVar();
+            const turn = beat.floor().toVar();
+            const age = beat.fract().toVar();
+            const c = T.vec2(T.hash(turn.mul(17.3).add(r0.mul(911))), T.hash(turn.mul(31.7).add(r0.mul(473)))).mul(0.5).add(0.25);
+            const v = g.fract().sub(c).toVar();
+            const d = v.length().max(0.01).toVar();
+            const front = d.sub(age.mul(0.42)).toVar();
+            const ring = T.sin(front.mul(52)).mul(T.exp(front.abs().mul(-15))).mul(age.oneMinus()).mul(near);
+            t.addAssign(v.div(d).mul(ring).mul(pud.mul(0.5).add(0.05)).mul(T.vec2(1, -1)));
+            col.addAssign(falloff(0.02, 0.075, d).mul(T.step(age, 0.11)).mul(near).mul(0.3));
+          }
+        });
+      }
       gShine.assign(T.mix(T.mix(T.float(0.12), T.float(0.3), trail.max(rock)), T.float(1), T.smoothstep(0.45, 0.85, damp.max(wet)).mul(0.6).max(pud)));
-      if (this.snow) {
+      const cover = wx?.cover ?? 0;
+      if (this.snow || cover) {
         // lies on flat ground, thins out on steep faces, trodden and dirty where people ride
-        const lie = cv.a.add(best.oneMinus().mul(0.25)).sub(0.12);
+        const had = this.snow ? cv.a : T.float(0);
+        // fresh snow is thin where everybody rides: the earth shows through and the line stays readable
+        const lie = (cover ? had.max(T.float(cover).sub(worn.mul(0.5)).sub(trail.mul(0.1))) : had).add(best.oneMinus().mul(0.25)).sub(0.12);
         const sn = T.smoothstep(0.3, 0.58, lie.add(n1.mul(0.14)).add(n2.mul(0.05))).mul(falloff(0.2, 0.42, slope)).toVar();
         const trod = trail.mul(T.smoothstep(-0.2, 0.5, n2.add(n1.mul(0.6)).add(worn.mul(0.5)))).toVar();
         // what the camera is set for: bright, but never so bright that the drifts disappear
@@ -361,6 +395,18 @@ export class Terrain {
         const spark = T.smoothstep(0.93, 0.99, T.mx_cell_noise_float(xz.mul(95))).mul(falloff(3, 14, dist)).mul(sn);
         rough.subAssign(spark.mul(0.6));
         gShine.assign(T.mix(gShine, T.float(0.4).add(spark.mul(2)), sn));
+      }
+      if (wx && wx.kind !== 'rain') {
+        // snakes of sand or snow chase each other over the ground
+        const l = Math.hypot(wx.wind[0], wx.wind[1]);
+        const a = T.vec2(wx.wind[0] / l, wx.wind[1] / l);
+        const q = T.vec2(xz.dot(a), xz.dot(T.vec2(a.y.negate(), a.x))).toVar();
+        const bend = T.mx_noise_float(q.mul(0.09)).mul(1.6);
+        const run = T.time.mul(l * 0.55);
+        const snake = T.smoothstep(0.08, 0.5, T.mx_noise_float(T.vec2(q.x.sub(run).mul(0.21), q.y.add(bend).mul(2.1)))).mul(T.mx_noise_float(T.vec2(q.x.sub(run.mul(0.8)).mul(0.045), q.y.mul(0.06))).mul(0.9).add(0.55).clamp(0, 1)).mul(falloff(25, 150, dist)).toVar();
+        const dust = wx.kind === 'sand' ? rgb(0xc98a58) : rgb(0xb9c2cf);
+        col.assign(T.mix(col, dust, snake.mul(wx.kind === 'sand' ? 0.42 : 0.45)));
+        bump.mulAssign(snake.mul(0.5).oneMinus());
       }
       if (this.farLook) {
         // seen from the summit, the lower course has to belong to the same valley as everything around it

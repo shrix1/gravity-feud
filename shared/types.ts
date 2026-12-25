@@ -20,6 +20,9 @@ export const Surf = {
 export type Surf = (typeof Surf)[keyof typeof Surf];
 export const SURF_COUNT = 11;
 
+/** Midday sun, an hour before sunset, or the kind of storm the mountain is known for. */
+export type Daylight = 'day' | 'evening' | 'storm';
+
 /** One physics step's worth of rider intent, whatever produced it (keyboard, pad, AI, replay). */
 export interface BikeInput {
   /** -1 left … +1 right */
@@ -275,8 +278,8 @@ export interface RaceConfig {
   bots: number;
   difficulty: Difficulty;
   fighting: boolean;
-  /** an hour before sunset instead of midday; only changes the light */
-  evening?: boolean;
+  /** midday when left out; only changes what it looks and sounds like */
+  light?: Daylight;
   /** Set when the race is run inside an online room. */
   online?: { room: string; slot: number; host: boolean };
 }

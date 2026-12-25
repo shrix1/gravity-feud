@@ -8,6 +8,7 @@ import type { Ground } from '../../shared/ground.ts';
 import type { Models } from './models.ts';
 import type { Sky } from './sky.ts';
 import { falloff, matte, type N, rgb, T } from './tsl.ts';
+import { uWet } from './weather.ts';
 
 const M = new THREE.Matrix4();
 const Qa = new THREE.Quaternion();
@@ -27,7 +28,7 @@ export class Props {
   private readonly g: Ground;
   private readonly rnd: () => number;
 
-  static async build(w: World, g: Ground, models: Models, sky: Sky, base: string, light: number): Promise<Props> {
+  static async build(w: World, g: Ground, models: Models, sky: Sky, base: string, light: number, lost = 0): Promise<Props> {
     const p = new Props(w, g);
     const [banners, crowd, r1, r2] = await Promise.all([
       models.texture('assets/scene/banners.webp', true),
@@ -37,7 +38,7 @@ export class Props {
     ]);
     void base;
     for (const t of [r1, r2]) t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
-    p.ranges([r1, r2], sky, light);
+    if (lost < 1) p.ranges([r1, r2], sky, light, lost);
     p.decks();
     p.arches(banners);
     p.fences(banners);
@@ -64,7 +65,7 @@ export class Props {
   }
 
   // ------------------------------------------------------------ far mountains, photographs on a ring
-  private ranges(tex: THREE.Texture[], sky: Sky, light: number) {
+  private ranges(tex: THREE.Texture[], sky: Sky, light: number, lost: number) {
     const { hf } = this.w;
     const c = new THREE.Vector3((hf.x0 + hf.x1) / 2, 0, (hf.z0 + hf.z1) / 2);
     const R = 7800;
@@ -89,7 +90,7 @@ export class Props {
       const top = inwards.mul(0.78).add(0.24).add(crumble.mul(0.055).mul(falloff(0.75, 1, inwards)));
       // sink into the same haze as everything else, more so near the valley and at the seams
       const haze = sky.fogNode.rgb;
-      const depth = T.mix(T.float(0.92), T.float(0.34), T.smoothstep(0.05, 0.75, uv.y));
+      const depth = T.mix(T.mix(T.float(0.92), T.float(0.34), T.smoothstep(0.05, 0.75, uv.y)), T.float(1), lost);
       // the ends melt into the range behind
       const seam = T.smoothstep(0, 0.15, uv.x).mul(falloff(0.85, 1, uv.x)).mul(falloff(-0.004, 0.004, uv.y.sub(top)));
       m.colorNode = T.vec4(T.mix(q.rgb.mul(1.25).mul(rgb(light)), haze, depth), q.a.mul(seam));
@@ -205,6 +206,8 @@ export class Props {
     const grain = T.mx_fractal_noise_float(T.vec3(wp.x.mul(2.2).add(id.mul(40)), wp.y.mul(9), wp.z.mul(2.2)).mul(T.vec3(1, 1, 1)), 3).mul(0.5).add(0.5);
     const fine = T.mx_noise_float(T.vec3(p.x.mul(6), p.z.mul(46), id.mul(90))).mul(0.5).add(0.5);
     wood.colorNode = T.mix(rgb(0x4c3d2e), rgb(0x94826a), grain.mul(0.6).add(fine.mul(0.4))).mul(id.mul(0.5).add(0.72)).mul(T.mix(T.float(0.6), T.float(1), T.smoothstep(0.5, 0.47, along.abs())));
+    wood.colorNode = (wood.colorNode as N).mul(uWet.mul(0.42).oneMinus());
+    wood.roughnessNode = T.mix(T.float(0.86), T.float(0.34), uWet);
     wood.normalNode = T.bumpMap(fine.mul(0.004));
     const box = new THREE.BoxGeometry(1, 1, 1);
     for (const list of [planks, posts]) {

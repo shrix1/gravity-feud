@@ -1,6 +1,6 @@
 /** Title, main menu, race setup, split-screen joining, rider, credits. */
 import type { MenuPress } from '../input/input.ts';
-import type { DeviceId, Difficulty, LocalPlayer, RaceConfig, RiderLook } from '../../shared/types.ts';
+import type { Daylight, DeviceId, Difficulty, LocalPlayer, RaceConfig, RiderLook } from '../../shared/types.ts';
 import { MAX_RIDERS, SUSPENSION, TYRES } from '../../shared/types.ts';
 import { button, choice, plate, sign, slam, slider, ties, toggle, type Item, type Make, type Row } from './core.ts';
 import { courseMap, coursePicture, courseProfile } from './course.ts';
@@ -190,7 +190,7 @@ export const setup = (c: Ctx): Make => () => {
     }
     const players = lineup(c, c.mode === 'split');
     if (!players) return;
-    const cfg: RaceConfig = { mode: trial ? 'trial' : 'race', track: p.track, players, bots: trial ? 0 : p.bots, difficulty: p.difficulty, fighting: trial ? false : p.fighting, evening: p.evening };
+    const cfg: RaceConfig = { mode: trial ? 'trial' : 'race', track: p.track, players, bots: trial ? 0 : p.bots, difficulty: p.difficulty, fighting: trial ? false : p.fighting, light: p.light };
     game.sound('start');
     c.start(cfg);
   };
@@ -201,7 +201,7 @@ export const setup = (c: Ctx): Make => () => {
   const dn = diff.el.querySelector('small')!;
   // a single course is no choice: the card already names it
   const rows: Item[] = many ? [trackRow] : [];
-  rows.push(choice<boolean>(s, 'evening', 'Light', [[false, 'Midday'], [true, 'Evening']], () => p.evening, saved((v) => (p.evening = v))));
+  rows.push(choice<Daylight>(s, 'light', 'Sky', [['day', 'Midday'], ['evening', 'Evening'], ['storm', 'Storm']], () => p.light, saved((v) => (p.light = v)), { ends: true }));
   if (trial) rows.push(ghostRow(c));
   else
     rows.push(

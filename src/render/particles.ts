@@ -88,6 +88,9 @@ export class Particles {
   private time = 0;
   private readonly canopy: (x: number, z: number) => number;
 
+  /** 0 dry … 1 soaked: dust turns into spray */
+  wet = 0;
+
   /** what the ground of this mountain is mostly made of */
   private readonly home: Surf;
 
@@ -196,6 +199,10 @@ export class Particles {
     const s = this.shade(x, z) * 1.3;
     this.soft.add(x, y, z, this.time, vx, vy, vz, life, size * 0.35, size, -0.28, 2.6, c.r * s, c.g * s, c.b * s, alpha);
   }
+  spray(x: number, y: number, z: number, vx: number, vy: number, vz: number, size: number, life: number) {
+    const s = 0.62 * this.shade(x, z);
+    this.soft.add(x, y, z, this.time, vx, vy, vz, life, size * 0.4, size, 6.5, 0.9, 0.72 * s, 0.7 * s, 0.67 * s, 0.3);
+  }
   clod(x: number, y: number, z: number, vx: number, vy: number, vz: number, size: number, life: number, surf: number) {
     const c = this.colours[surf];
     const s = 0.42;
@@ -223,7 +230,15 @@ export class Particles {
         for (let k = 0; k < 3; k++) this.puff(rx, gy + 0.1, rz, s.vx * 0.4 + (R() - 0.5) * 3, 1.5 + R() * 2, s.vz * 0.4 + (R() - 0.5) * 3, 0.5, 0.5, Surf.WATER, 0.5);
       }
       // dust
-      let want = (this.carry[i * 2] ?? 0) + DUST[surf] * amount * 62 * dt;
+      if (this.wet > 0) {
+        // the rear wheel throws up a fan of dirty water
+        for (let k = clamp01((sp - 4) / 16) * (26 + 40 * s.slip) * this.wet * dt; k > 0; k--) {
+          if (k < 1 && R() > k) break;
+          const side = (R() - 0.5) * 0.5;
+          this.spray(rx + cy * side * 0.4, gy + 0.12, rz - sy * side * 0.4, s.vx * (0.35 + R() * 0.3) + cy * side * 2, 1.8 + R() * 3.4 * clamp01(sp / 16), s.vz * (0.35 + R() * 0.3) - sy * side * 2, 0.22 + R() * 0.34, 0.4 + R() * 0.35);
+        }
+      }
+      let want = (this.carry[i * 2] ?? 0) + DUST[surf] * (1 - 0.95 * this.wet) * amount * 62 * dt;
       while (want > 1) {
         want--;
         const side = (R() - 0.5) * 0.3;
@@ -249,7 +264,12 @@ export class Particles {
     const surf = s.surface;
     const y = this.g.w.hf.h(s.x, s.z);
     const n = Math.min(26, 5 + power * 1.7);
-    const d = 0.25 + DUST[surf];
+    const d = (0.25 + DUST[surf]) * (1 - 0.9 * this.wet);
+    for (let i = 0; i < n * 1.6 * this.wet; i++) {
+      const a = R() * Math.PI * 2;
+      const v = 1.5 + R() * (1.5 + power * 0.25);
+      this.spray(s.x + Math.cos(a) * 0.3, y + 0.1, s.z + Math.sin(a) * 0.3, Math.cos(a) * v + s.vx * 0.5, 1.4 + R() * (1.4 + power * 0.2), Math.sin(a) * v + s.vz * 0.5, 0.35 + R() * 0.4, 0.5 + R() * 0.3);
+    }
     for (let i = 0; i < n * d; i++) {
       const a = R() * Math.PI * 2;
       const v = (0.6 + R() * 1.9) * (0.5 + power * 0.09);

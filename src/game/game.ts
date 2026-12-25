@@ -1,6 +1,6 @@
 /** The whole game: menus on top, one mountain underneath, races on the mountain. Implements what the menus need (GameApi). */
 import * as THREE from 'three/webgpu';
-import { type BikeState, emptyInput, newBikeState, type DeviceId, type GameEvent, type LocalPlayer, MAX_RIDERS, type RaceConfig, type RaceResult, RiderMode, type RiderLook, Weapon } from '../../shared/types.ts';
+import { type Daylight, type BikeState, emptyInput, newBikeState, type DeviceId, type GameEvent, type LocalPlayer, MAX_RIDERS, type RaceConfig, type RaceResult, RiderMode, type RiderLook, Weapon } from '../../shared/types.ts';
 import { clamp } from '../../shared/math.ts';
 import { GameAudio, type Ear } from '../audio/audio.ts';
 import { InputManager, type PlayerExtras } from '../input/input.ts';
@@ -80,6 +80,8 @@ export class Game implements GameApi {
   private tuneT = 0;
   fps = 60;
   gpuMs = 0;
+  private slow = 0;
+  private stepDown = false;
   private timer: { begin(): void; end(): Promise<{ delta: number } | null> } | null = null;
   private timing = false;
 
@@ -131,7 +133,7 @@ export class Game implements GameApi {
       if (document.hidden && this.phase === 'race' && !this.cfg?.online) this.setPaused(true, this.input.lastDevice);
     });
     this.input.onChange(() => this.padCheck());
-    await this.useStage(this.profile.track, this.profile.evening, (p, l) => this.ui.loading(p, l));
+    await this.useStage(this.profile.track, this.profile.light, (p, l) => this.ui.loading(p, l));
     await this.demo();
     this.ui.loading(1, 'Ready');
     this.phase = 'menu';
@@ -150,13 +152,18 @@ export class Game implements GameApi {
     else {
       const info = (this.gfx.renderer.backend as unknown as { device?: { adapterInfo?: { vendor?: string; architecture?: string } } }).device?.adapterInfo;
       const weak = !this.gfx.webgpu || /intel|qualcomm|arm|img/i.test(info?.vendor ?? '');
-      this.quality = weak ? 'medium' : 'high';
+      const steps: Quality[] = ['high', 'medium', 'low'];
+      this.quality = steps[Math.min(2, (weak ? 1 : 0) + Math.max(0, this.saved.slower))];
     }
     this.level = LEVELS[this.quality];
     // a dense screen gets a sharper picture from the start; measure() corrects it either way
     const dense = q === 'auto' && this.quality === 'high' && devicePixelRatio > 1.4 ? 1.2 : 1;
-    this.scale = this.level.scale * this.settings.graphics.scale * dense;
+    // keep what measure() has found out, unless something about the picture was really changed
+    const key = `${q} ${this.quality} ${this.settings.graphics.scale}`;
+    if (key !== this.scaleKey) this.scale = this.level.scale * this.settings.graphics.scale * dense;
+    this.scaleKey = key;
   }
+  private scaleKey = '';
 
   // ------------------------------------------------------------------ views
   private addView() {
@@ -206,8 +213,8 @@ export class Game implements GameApi {
   }
 
   /** a mountain at a time of day */
-  private async useStage(track: string, evening: boolean, progress: (p: number, l: string) => void) {
-    const id = `${track}${evening ? '+evening' : ''}`;
+  private async useStage(track: string, light: Daylight, progress: (p: number, l: string) => void) {
+    const id = `${track}+${light}`;
     if (this.stageId === id && this.stage) return;
     this.dropRace();
     this.dropModel();
@@ -219,7 +226,7 @@ export class Game implements GameApi {
     this.stage = null;
     this.stageId = '';
     old?.dispose();
-    this.stage = await Stage.load(this.gfx, this.load, this.models, this.base, track, this.level, (p, l) => progress(p * 0.9, l), evening);
+    this.stage = await Stage.load(this.gfx, this.load, this.models, this.base, track, this.level, (p, l) => progress(p * 0.9, l), light);
     this.stageId = id;
     this.dresser.uDirt.value.set(this.stage.look.dirt);
   }
@@ -245,7 +252,7 @@ export class Game implements GameApi {
 
   /** computer riders racing behind the menus */
   private async demo() {
-    if (!this.stage) await this.useStage(TRACKS[0].id, false, () => {});
+    if (!this.stage) await this.useStage(TRACKS[0].id, 'day', () => {});
     this.dropRace();
     const n = 6;
     const looks = ROSTER.slice(0, n);
@@ -280,7 +287,7 @@ export class Game implements GameApi {
     this.cupRivals = [...ROSTER].sort(() => Math.random() - 0.5).slice(0, bots);
     this.cupCfg = { ...cfg, mode: 'race', online: undefined };
     this.cup = { round: 1, rounds: tracks.length, tracks, table: [], over: false };
-    return this.startRace({ ...this.cupCfg, track: tracks[0], evening: false });
+    return this.startRace({ ...this.cupCfg, track: tracks[0], light: 'day' });
   }
   nextCupRace(): Promise<void> {
     const c = this.cup;
@@ -288,8 +295,8 @@ export class Game implements GameApi {
     const gained = c.table.map((r) => r.gained);
     c.round++;
     for (const r of c.table) r.gained = 0;
-    // the final is ridden in the last light of the day
-    return this.startRace({ ...this.cupCfg, track: c.tracks[c.round - 1], evening: c.round === c.rounds }).catch((e) => {
+    // bad weather comes up in the middle of the cup, the final is ridden in the last light of the day
+    return this.startRace({ ...this.cupCfg, track: c.tracks[c.round - 1], light: c.round === c.rounds ? 'evening' : c.round === 2 ? 'storm' : 'day' }).catch((e) => {
       // could not be loaded: stand where we stood, so that trying again rides the same mountain
       c.round--;
       c.table.forEach((r, i) => (r.gained = gained[i]));
@@ -379,7 +386,11 @@ export class Game implements GameApi {
     this.overT = 0;
     this.audio.music('off');
     this.ui.loading(0.03, 'Riding up');
-    await this.useStage(cfg.track, !!cfg.evening, (p, l) => this.ui.loading(p, l));
+    if (this.stepDown) {
+      this.stepDown = false;
+      this.relevel();
+    }
+    await this.useStage(cfg.track, cfg.light ?? 'day', (p, l) => this.ui.loading(p, l));
     this.dropRace();
     let kinds: ('human' | 'bot' | 'remote')[];
     let looks: RiderLook[];
@@ -434,6 +445,7 @@ export class Game implements GameApi {
     await this.setViews(views);
     race.frame(this.views.slice(0, views), 1 / 60);
     await this.warm();
+    if (this.stage!.look.weather?.kind === 'rain') void this.audio.storm();
     this.audio.startRace(kinds.length, this.stage!.world.def.biome);
     this.audio.music('race', 0.6);
     const players: LocalPlayer[] = cfg.players;
@@ -507,11 +519,16 @@ export class Game implements GameApi {
     const before = this.quality;
     this.pickLevel();
     if (this.stage && before !== this.quality) {
-      this.stage.sky.setLevel(this.level);
-      this.stage.foliage.setLevel(this.level);
-      this.rebuild = true;
+      this.relevel();
       this.busy = this.busy.then(() => this.setViews(this.splitN)).catch(() => {});
     } else this.resize();
+  }
+  /** another quality: the scene follows at once, the pictures with the next setViews() */
+  private relevel() {
+    this.pickLevel();
+    this.stage?.sky.setLevel(this.level);
+    this.stage?.foliage.setLevel(this.level);
+    this.rebuild = true;
   }
   private applyAudio() {
     this.audio.setVolumes(this.settings.audio);
@@ -567,7 +584,7 @@ export class Game implements GameApi {
         difficulty: start.difficulty,
         fighting: start.fighting,
         // everybody in the room sees the same light without a word being said
-        evening: start.seed % 3 === 0,
+        light: (['day', 'evening', 'day', 'storm'] as const)[start.seed % 4],
         online: { room: net.room?.code ?? '', slot: start.slot, host: !!net.room?.amHost },
       };
       this.ui.loading(0.02, 'Everybody up the hill');
@@ -810,7 +827,7 @@ export class Game implements GameApi {
     }
     return this.earList;
   }
-  private readonly env = { canopy: 0, water: 0, crowd: 0, altitude: 0, gust: 0, biome: 'evergreen' as 'evergreen' | 'canyon' | 'highline' };
+  private readonly env = { canopy: 0, water: 0, crowd: 0, altitude: 0, gust: 0, biome: 'evergreen' as 'evergreen' | 'canyon' | 'highline', storm: null as 'rain' | 'snow' | 'sand' | null };
   private sounds(dt: number) {
     const st = this.stage!;
     const ears = this.ears();
@@ -818,6 +835,7 @@ export class Game implements GameApi {
     const w = st.world;
     const s = this.race!.shown[Math.max(0, e.rider)];
     this.env.biome = w.def.biome;
+    this.env.storm = this.stage!.look.weather?.kind ?? null;
     this.env.canopy = st.canopyAt(e.x, e.z);
     let water = 0;
     for (const c of w.creeks) for (let i = 0; i < c.pts.length; i += 3) water = Math.max(water, 1 - Math.hypot(c.pts[i].x - e.x, c.pts[i].z - e.z) / 45);
@@ -847,6 +865,8 @@ export class Game implements GameApi {
     const n = this.phase === 'race' || this.phase === 'results' ? this.splitN : 1;
     const views = this.views.slice(0, n);
     st.particles.update(this.paused ? 0 : dt, r.shown);
+    const boom = st.weather(this.paused ? 0 : dt, this.settings.reducedMotion);
+    if (boom > 0) this.audio.thunder(boom);
     st.tracks.update(this.paused ? 0 : dt, r.shown);
     st.props.update(this.time, r.sim.pickupT);
     st.foliage.tick(this.time);
@@ -964,6 +984,19 @@ export class Game implements GameApi {
     if (mid > 1 / 52) want = this.scale * (mid > 1 / 40 ? 0.82 : 0.91);
     else if (mid < 1 / 57 && this.gpuMs > 0 && this.gpuMs < 8.5) want = this.scale * 1.08;
     want = clamp(want, min, Math.min(max, devicePixelRatio * 1.0));
+    // already as coarse as it gets and still too slow: this computer needs a simpler picture altogether
+    this.slow = this.scale <= min + 0.02 && mid > 1 / 45 ? this.slow + 1 : 0;
+    if (this.slow >= 3 && this.quality !== 'low' && this.saved.slower < 2) {
+      this.slow = 0;
+      this.saved.slower++;
+      writeSave(this.saved);
+      this.stepDown = true;
+    }
+    // changing it takes a moment, so not in the middle of a race
+    if (this.stepDown && this.phase === 'menu') {
+      this.stepDown = false;
+      this.save();
+    }
     if (Math.abs(want - this.scale) > 0.035) {
       this.scale = want;
       this.frames.length = 0;

@@ -11,6 +11,7 @@ import { createBank, FAMILIES, masterCore, TEXTURES, workletSource, type Family,
 import { airCut, ambienceLevels, clamp, famId, musicCutoff, musicLevel, PLACES, type Place } from './map.ts';
 import { Jukebox, type Song } from './music.ts';
 import { AMBIENCE, BYTES, LOOPS, MARK, TAKES, VERSION } from './samples.ts';
+import { RAIN, STORM_BYTES, THUNDER } from './storm.ts';
 import { Scene } from './scene.ts';
 import { makeAll, makeSpace } from './synth.ts';
 
@@ -35,6 +36,7 @@ export interface Surroundings {
   biome: 'evergreen' | 'canyon' | 'highline';
   /** 0..1 wind blowing across the trail right now */
   gust?: number;
+  storm?: 'rain' | 'snow' | 'sand' | null;
 }
 
 export interface AudioOptions {
@@ -153,7 +155,9 @@ export class GameAudio {
   async preload(base: string, onProgress?: (p: number) => void): Promise<void> {
     this.synthesise();
     if (base && !base.endsWith('/')) base += '/';
-    const need = ['sfx', ...PLACES];
+    this.base = base;
+    // rain and thunder are fetched when the first storm comes up
+    const need = ['sfx', ...PLACES.filter((p) => p !== 'rain')];
     const total = need.reduce((s, k) => s + BYTES[k], 0);
     let got = 0;
     const get = async (name: string) => {
@@ -267,7 +271,7 @@ export class GameAudio {
       const s = ears[i].rider >= 0 ? riders[ears[i].rider] : undefined;
       if (s && s.mode !== RiderMode.WAIT && s.speed > speed) speed = s.speed;
     }
-    ambienceLevels(this.levels, this.biome, env.canopy, env.water, env.crowd, env.altitude, speed, air);
+    ambienceLevels(this.levels, this.biome, env.canopy, env.water, env.crowd, env.altitude, speed, air, env.storm ?? null);
     for (let i = 0; i < g.loops.length; i++) {
       const l = g.loops[i];
       const want = this.racing ? this.levels[i] : 0;
@@ -286,6 +290,48 @@ export class GameAudio {
     } catch {
       // a malformed event from the network must not stop the race
     }
+  }
+
+  private base = '';
+  private claps: AudioBuffer | null = null;
+  private stormy = false;
+  /** a storm is coming: get its sounds */
+  async storm(): Promise<void> {
+    if (this.stormy) return;
+    this.stormy = true;
+    const get = async (name: string) => {
+      const r = await fetch(`${this.base}${name}.m4a?v=${STORM_BYTES.rain + STORM_BYTES.thunder}`);
+      if (!r.ok) throw new Error(`${name}: ${r.status}`);
+      return this.decode(await r.arrayBuffer());
+    };
+    try {
+      const [rain, claps] = await Promise.all([get('rain'), get('thunder')]);
+      this.places.set('rain', rain);
+      this.claps = claps;
+      this.startLoops();
+    } catch {
+      // a silent storm, then; try again next time
+      this.stormy = false;
+    }
+  }
+
+  /** a clap of thunder, 0.2 far away … 1 right above */
+  thunder(near: number): void {
+    const g = this.graph;
+    if (!g || !this.claps || this.paused) return;
+    const now = g.ctx.currentTime;
+    const [at, len] = THUNDER[near > 0.62 ? 0 : 1];
+    const src = g.ctx.createBufferSource();
+    src.buffer = this.claps;
+    src.playbackRate.value = 0.88 + Math.random() * 0.22;
+    const f = g.ctx.createBiquadFilter();
+    f.type = 'lowpass';
+    f.frequency.value = 500 * Math.pow(24, Math.min(1, Math.max(0, near)));
+    const v = g.ctx.createGain();
+    v.gain.value = 0.22 + 0.4 * near;
+    src.connect(f).connect(v).connect(g.amb);
+    src.start(now, at, len);
+    src.onended = () => v.disconnect();
   }
 
   /** rolling stones and swinging logs near somebody's ears */
@@ -560,7 +606,7 @@ export class GameAudio {
       src.buffer = data;
       src.loop = true;
       if (real) {
-        const m = AMBIENCE[name];
+        const m = name === 'rain' ? RAIN : AMBIENCE[name];
         src.loopStart = m.start;
         src.loopEnd = m.start + m.len;
       }
@@ -568,7 +614,8 @@ export class GameAudio {
       l.src?.stop(now);
       src.connect(l.filter);
       // somewhere in the middle, so that two races do not begin alike
-      src.start(now, real ? AMBIENCE[name].start + Math.random() * AMBIENCE[name].len : 0);
+      const span = name === 'rain' ? RAIN : AMBIENCE[name];
+      src.start(now, real ? span.start + Math.random() * span.len : 0);
       l.src = src;
       l.data = data;
       l.level = -1;

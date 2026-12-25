@@ -29,7 +29,7 @@ for (const pair of [
   [e('online'), e('pads')],
   [e('race'), e('robust', 'window', 'oldbrowser')],
   [e('modes'), e('robust', 'leaks')],
-  [e('lobby')],
+  [e('lobby'), e('skies')],
 ])
   failed += (await Promise.all(pair.map(run))).reduce((a, b) => a + b, 0);
 console.log(failed ? `${failed} suites failed` : 'all browser tests passed');

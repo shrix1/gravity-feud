@@ -1,6 +1,6 @@
 /** The seam between the game and its menus/HUD. The game implements GameApi; src/ui implements UiApi. */
 import type { ControlSettings, InputManager } from '../input/input.ts';
-import type { DeviceId, Difficulty, GameEvent, LocalPlayer, RaceConfig, RaceResult, RiderLook, Weapon } from '../../shared/types.ts';
+import type { Daylight, DeviceId, Difficulty, GameEvent, LocalPlayer, RaceConfig, RaceResult, RiderLook, Weapon } from '../../shared/types.ts';
 
 export interface TrackInfo {
   id: string;
@@ -56,8 +56,8 @@ export interface Profile {
   bots: number;
   fighting: boolean;
   track: string;
-  /** evening light instead of midday */
-  evening: boolean;
+  /** what sky to race under */
+  light: Daylight;
   wins: number;
   races: number;
 }

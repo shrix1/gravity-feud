@@ -4,6 +4,7 @@
  */
 import * as THREE from 'three/webgpu';
 import type { Gfx, Level } from './gfx.ts';
+import type { Weather } from './looks.ts';
 import { falloff, matte, type N, rgb, T } from './tsl.ts';
 
 export interface PartMaterial {
@@ -100,6 +101,9 @@ export class Foliage {
   sunSlope = 1;
   private shadowFar = 190;
   private readonly ball = new THREE.Sphere();
+
+  /** set before finish() */
+  weather: Weather | null = null;
 
   constructor(gfx: Gfx) {
     this.gfx = gfx;
@@ -331,7 +335,8 @@ export class Foliage {
     if (have) return have;
     const leafy = p.kind === 'leaf' || p.kind === 'card';
     const m = leafy && p.translucency ? new THREE.MeshSSSNodeMaterial() : new THREE.MeshStandardNodeMaterial();
-    matte(m, T.float(p.kind === 'rock' ? 0.45 : p.groundLit ? 0.18 : 0.32));
+    const soaked = this.weather?.wet ?? 0;
+    matte(m, T.float((p.kind === 'rock' ? 0.45 : p.groundLit ? 0.18 : 0.32) * (1 + soaked * (p.kind === 'rock' ? 1.1 : p.kind === 'card' ? -0.7 : 0.25))));
     m.metalness = 0;
     const own = (k: string, t = 'float') => T.uniform(0, t).onObjectUpdate(({ object }: { object: THREE.Object3D }) => object.userData[k]);
     const start = own('start', 'uint');
@@ -398,7 +403,7 @@ export class Foliage {
         const gust = T.sin(t.mul(0.61).add(a.x.mul(0.031)).add(a.z.mul(0.043))).mul(0.5).add(0.5);
         const w1 = T.sin(t.mul(1.7).add(a.x.mul(0.12)).add(a.z.mul(0.09)).add(rnd.mul(2))).mul(0.5).add(0.55);
         const w2 = T.sin(t.mul(5.3).add(ph)).mul(0.28);
-        const amt = gust.mul(0.8).add(0.35).mul(w1.add(w2)).mul(bend).mul(this.uWind.z);
+        const amt = gust.mul(0.8).add(0.35).mul(w1.add(w2)).mul(bend).mul(this.uWind.z).mul(this.weather ? 1.9 : 1);
         return T.vec3(this.uWind.x.mul(amt), T.sin(t.mul(4.1).add(ph)).mul(bend).mul(0.16), this.uWind.y.mul(amt));
       };
       // plants are pushed down and away by whoever rides through them
@@ -446,6 +451,16 @@ export class Foliage {
       const up = T.smoothstep(0.15, 0.8, T.normalWorldGeometry.y.add(T.mx_noise_float(T.positionWorld.mul(2.3)).mul(0.35))).mul(p.moss);
       base = T.mix(base, rgb(0x3d4a1c).mul(tex.g.mul(1.6).add(0.35)), up);
     }
+    const wx = this.weather;
+    if (wx?.cover) {
+      // fresh snow on whatever faces the sky; blades of grass carry it on their tips
+      const up = p.kind === 'card' && p.normalMap ? T.texture(p.normalMap, vUv).y.mul(2).sub(1) : p.groundLit ? T.varying(T.positionGeometry.y).mul(5).sub(0.35) : leafy ? T.varying(T.normalLocal).normalize().y : T.normalWorldGeometry.y;
+      const flecks = T.mx_noise_float(T.positionWorld.mul(leafy ? 3.1 : 2.2)).mul(0.4).add(tex.g.sub(0.25).mul(leafy ? 0.7 : 0.2));
+      const k = T.smoothstep(p.kind === 'bark' ? 0.45 : 0.12, p.kind === 'bark' ? 0.9 : 0.62, up.add(flecks)).mul(wx.cover * (p.groundLit ? 0.8 : 0.92));
+      base = T.mix(base, rgb(0xb4bfcd).mul(tex.g.mul(0.35).add(0.82)), k);
+    }
+    // water makes everything darker and deeper in colour
+    if (wx?.wet) base = base.mul(1 - 0.28 * wx.wet);
     m.colorNode = leafy ? T.vec4(base.mul(p.kind === 'card' ? 1 : ao.mul(0.55).add(0.45)), tex.a) : base;
     if (leafy) {
       m.alphaTest = p.alphaTest ?? 0.4;
@@ -453,7 +468,8 @@ export class Foliage {
       m.shadowSide = THREE.DoubleSide;
     }
     const orm = p.orm ? T.texture(p.orm, vUv) : null;
-    m.roughnessNode = orm ? orm.g.mul(0.95).clamp(0.2, 1) : T.float(p.roughness ?? 0.75);
+    const dry = orm ? orm.g.mul(0.95).clamp(0.2, 1) : T.float(p.roughness ?? 0.75);
+    m.roughnessNode = wx?.wet ? dry.mul(1 - (p.kind === 'rock' ? 0.45 : p.kind === 'card' ? 0 : 0.2) * wx.wet) : dry;
     m.aoNode = orm ? orm.r.mul(ao) : ao;
     if (p.kind === 'card' && p.normalMap) {
       // atlas normals are stored in the space of the card: x right, y up, z towards the viewer
