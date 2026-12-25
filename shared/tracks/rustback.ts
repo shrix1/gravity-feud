@@ -117,7 +117,7 @@ export const rustback: TrackDef = {
     { k: 'tank', at: 'ghost camp+102', side: 1, room: 5, turn: 30, sign: 'WATER' },
   ],
   crowds: [
-    { at: 'the chasm+76', len: 26, side: 1, n: 38, stand: true },
+    { at: 'the chasm+76', len: 26, side: -1, n: 38, stand: true },
     { at: 'big drop+72', len: 22, side: -1, n: 30 },
     { at: 'first table+22', len: 18, side: 1, n: 24 },
   ],

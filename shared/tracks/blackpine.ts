@@ -127,6 +127,6 @@ export const blackpine: TrackDef = {
   crowds: [
     { at: 'road gap+46', len: 20, side: 1, n: 26 },
     { at: 'big gap+58', len: 26, side: -1, n: 38, stand: true },
-    { at: 'ledges+54', len: 18, side: 1, n: 24, room: 4 },
+    { at: 'ledges+54', len: 18, side: -1, n: 24, room: 4 },
   ],
 };

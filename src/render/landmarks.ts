@@ -321,8 +321,11 @@ const BUILD: Record<Spot['k'], Builder> = {
     for (const h of [top - 0.5, top - 1.4]) y.rod([0, h, 0], [0, h + 0.18, 0], 0.32, 0.32, RUST, 12, RUST);
     for (let k = 0; k < 5; k++) {
       const a = Math.PI + ((k - 2) / 4) * 3.3;
-      const x = Math.sin(a) * 11;
-      const z = Math.cos(a) * 11;
+      // never a wire over the trail: closer in, or not at all
+      const r = [11, 8, 5.5].find((q) => [0.6, 0.8, 1].every((f) => y.room(Math.sin(a) * q * f, Math.cos(a) * q * f) > 3));
+      if (!r) continue;
+      const x = Math.sin(a) * r;
+      const z = Math.cos(a) * r;
       y.rod([0, top - 0.5, 0], [x, y.ground(x, z) + 0.3, z], 0.018, 0.018, STEEL, 4);
       y.rod([x, y.ground(x, z) - 0.2, z], [x, y.ground(x, z) + 0.55, z], 0.24, 0.22, LOG, 8, RINGS);
     }
@@ -571,8 +574,10 @@ const BUILD: Record<Spot['k'], Builder> = {
     y.box(0, g + 0.1, 0, 1.6, 0.5, 1.6, look(PAINT, 0x9a968e, 0.95));
     for (let k = 0; k < 3; k++) {
       const a = (k / 3) * Math.PI * 2 + 0.5;
-      const x = Math.sin(a) * 4.6;
-      const z = Math.cos(a) * 4.6;
+      const r = [4.6, 3.4, 2.4].find((q) => y.room(Math.sin(a) * q, Math.cos(a) * q) > 3);
+      if (!r) continue;
+      const x = Math.sin(a) * r;
+      const z = Math.cos(a) * r;
       for (const h of [top - 0.4, top * 0.55]) y.rod([0, h, 0], [x, y.ground(x, z), z], 0.012, 0.012, STEEL, 4);
       y.box(x, y.ground(x, z), z, 0.4, 0.3, 0.4, look(PAINT, 0x9a968e, 0.95));
     }
@@ -588,7 +593,7 @@ const BUILD: Record<Spot['k'], Builder> = {
   },
   chalet(y, p) {
     foot(y, 8, 7, p, 0.15);
-    const plaster = look(PAINT, 0xe9e2d2, 0.95);
+    const plaster = look(PAINT, 0xd4cdbd, 0.95);
     const kind = Math.floor(y.rnd() * 3);
     const sh = [0x2f5a3a, 0x9c2c20, 0x39536b][kind];
     const wood = [0x8a5a35, 0x74533a, 0x9a6a40][kind];
@@ -611,7 +616,7 @@ const BUILD: Record<Spot['k'], Builder> = {
   },
   chapel(y, p) {
     foot(y, 5.2, 9.4, p, 0.1);
-    const plaster = look(PAINT, 0xeee9dd, 0.95);
+    const plaster = look(PAINT, 0xd9d4c8, 0.95);
     const q = y.turned(Math.PI / 2);
     house(y, { w: 6.4, d: 4.8, h: 3.4, pitch: 1.05, over: 0.35, gable: 0.2, y: 0.1, walls: plaster, roof: look(PLANKS, 0x5b5148), windows: [[0, -1.6, 1.9], [0, 1.2, 1.9], [2, -1.6, 1.9], [2, 1.2, 1.9]], trim: 0xb9b1a0 });
     y.turned(q);

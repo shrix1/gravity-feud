@@ -98,6 +98,14 @@ export class Yard {
     const p = this.world([x, 0, z]);
     return (this.w.hf.h(p[0], p[2]) - this.o[1]) / this.k;
   }
+  /** metres to the edge of the nearest trail or shortcut, at most 4 */
+  room(x: number, z: number) {
+    const { w } = this;
+    const p = this.world([x, 0, z]);
+    const i = Math.round(p[0] - w.hf.x0);
+    const j = Math.round(p[2] - w.hf.z0);
+    return i < 0 || j < 0 || i >= w.nx1 || j >= w.nz1 ? 4 : (128 - w.edge[j * w.nx1 + i]) / 32;
+  }
   private put(p: V, n: V, u: number, v: number, l: Look, sky: number, id: number) {
     const q = this.world(p);
     this.pos.push(q[0], q[1], q[2]);

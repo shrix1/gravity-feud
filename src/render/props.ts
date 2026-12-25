@@ -356,6 +356,8 @@ export class Props {
       for (const v of [1, -1]) {
         const x = sd * (w + (big ? 2.2 : 1.7));
         const z = v * (big ? 3 : 2.3);
+        // a shortcut may join right beside a gate
+        if (y.room(x, z) < 1.8) continue;
         const g = y.ground(x, z);
         y.rod([sd * (w + r * 0.7), shoulder, v * r * 0.7], [x, g + 0.1, z], 0.014, 0.014, ROPE, 5);
         y.rod([x, g - 0.2, z], [x + sd * 0.08, g + 0.24, z + v * 0.08], 0.022, 0.016, STEEL, 5);

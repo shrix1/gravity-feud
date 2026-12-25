@@ -118,6 +118,6 @@ export const millrace: TrackDef = {
     { at: 'stumps+62', len: 20, side: 1, n: 26 },
     { at: 'haul road+66', len: 26, side: -1, n: 38, stand: true },
     { at: 'loading shed+54', len: 20, side: 1, n: 28 },
-    { at: 'weir+26', len: 18, side: 1, n: 24, room: 4 },
+    { at: 'weir+26', len: 18, side: -1, n: 24, room: 4 },
   ],
 };
