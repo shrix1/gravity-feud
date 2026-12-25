@@ -2,6 +2,7 @@
 import * as THREE from 'three/webgpu';
 import { TRAVEL } from '../../shared/bike.ts';
 import type { Ground } from '../../shared/ground.ts';
+import { SWING } from '../../shared/race.ts';
 import { clamp, clamp01, lerp, smoothstep } from '../../shared/math.ts';
 import { type BikeState, RiderMode, Trick, Weapon } from '../../shared/types.ts';
 import { LodLayers } from './fuse.ts';
@@ -95,7 +96,7 @@ const q = () => new THREE.Quaternion();
 const X = new THREE.Vector3(1, 0, 0);
 const Y = new THREE.Vector3(0, 1, 0);
 const Z = new THREE.Vector3(0, 0, 1);
-const T1 = v(), T2 = v(), T3 = v(), T4 = v(), T5 = v(), HIP = v();
+const T1 = v(), T2 = v(), T3 = v(), T4 = v(), T5 = v(), HIP = v(), HIT = v();
 const Q1 = q(), Q2 = q(), Q3 = q(), QC = q(), QH = q();
 const M1 = new THREE.Matrix4(), M2 = new THREE.Matrix4();
 const BACK = new THREE.Vector3(0, 0, -1);
@@ -108,8 +109,10 @@ const REACH = 0.6;
 const LOOSE = [0, 0];
 const FREE = [v(), v()];
 
-/** quick out, short hold, softer return; 0..1 over the 0.46 s of a swing */
-const strikeCurve = (t: number) => (t < 0 ? 0 : t < 0.07 ? -0.35 * smoothstep(0, 0.07, t) : t < 0.17 ? lerp(-0.35, 1, smoothstep(0.07, 0.17, t)) : 1 - smoothstep(0.22, 0.46, t));
+/** back, out, there when the blow counts (SWING in shared/race.ts), held long enough to be seen, and home again */
+const strikeCurve = (t: number) => (t < 0 ? 0 : t < 0.06 ? -0.4 * smoothstep(0, 0.06, t) : t < SWING.hit ? lerp(-0.4, 1, smoothstep(0.06, SWING.hit, t)) : 1 - smoothstep(0.29, SWING.end, t));
+/** how hard each weapon throws whoever it hits */
+const THROW = [0.8, 0.95, 1.25, 0.95, 0.7];
 
 /** Eight ways to sit on the same bike: what tells riders apart when they are too far away for colours and numbers. */
 interface Habit {
@@ -186,6 +189,22 @@ export class RiderView {
   private whip = 0;
   /** seconds this rider has been on show, for everything that never quite stands still */
   private clock = 0;
+  /** the swing under way: with what, how far into it, and where it is meant to land (seen from the bike as the race has it) */
+  private armed: Weapon = Weapon.FIST;
+  private swung = -1;
+  /** 0 … 1 how far the hand or foot that strikes has left its place on the bike */
+  private away = 0;
+  private readonly meant = v();
+  private readonly mark = v();
+  private hasMark = false;
+  /** a blow taken: the body swings away from it and back like a pendulum, to the left when positive */
+  private rock = 0;
+  private rockV = 0;
+  /** seconds since then, to which side a foot came off, and how the bars shake */
+  private struck = 9;
+  private side = 1;
+  private dab = 0;
+  private shiver = 0;
   /** before the start: 0 waiting … 1 the lights are counting, everybody down over the bars */
   ready = 0;
   private tense = 0;
@@ -286,6 +305,7 @@ export class RiderView {
       this.rag = this.wreck = null;
       this.hipV.set(0, 0, 0);
       this.bob = this.bobV = 0;
+      this.rock = this.rockV = this.dab = this.shiver = 0;
     }
     this.wasDown = down;
     if (down && this.rag && this.wreck) {
@@ -315,7 +335,15 @@ export class RiderView {
     }
     // which foot: 1 the left one
     const post = -me.foot;
-    if (st || less) this.group.quaternion.multiply(Q1.setFromAxisAngle(T1.set(0, 0, 1), less - 0.085 * st * post));
+    // ------------------------------------------------ blows given and taken
+    const e = this.swing(s, ease);
+    const out = Math.max(0, e);
+    const side = -s.attackSide; // model x of the attacked side
+    this.reel(k, ease);
+    // whoever is further away is reached with the whole body, and with the bike at last
+    const stretch = lerp(0.3, 1, clamp01((Math.abs(this.mark.x) - 0.6) / 0.45));
+    const lunge = out * s.attackSide * (this.armed === Weapon.KICK ? -0.05 : 0.17 * clamp01((Math.abs(this.mark.x) - 0.7) / 0.6)) - 0.13 * this.rock;
+    if (st || less || lunge) this.group.quaternion.multiply(Q1.setFromAxisAngle(T1.set(0, 0, 1), less - 0.085 * st * post + lunge));
     this.tense += (this.ready - this.tense) * ease(3);
     // too restless to stand still: the bike rolls to and fro under a planted foot
     const roll = me.wait === 2 ? 0.075 * Math.sin(this.clock * 2.3 * me.pace) * st * (1 - 0.8 * this.tense) : 0;
@@ -340,7 +368,7 @@ export class RiderView {
     p.pedalL.rotation.x = p.pedalR.rotation.x = -(crank % (Math.PI * 2));
     // 1 the left leg pushes … -1 the right one, times how hard
     const push = Math.cos(crank - 0.35) * this.sprint;
-    let bar = s.steer;
+    let bar = s.steer + 0.27 * this.shiver * Math.sin(this.struck * 31);
     if (tr === Trick.X_UP) bar += 1.9 * w;
     if (tr === Trick.BARSPIN) bar += turn;
     this.bikeRoot.position.set(0, 0, 0);
@@ -376,8 +404,9 @@ export class RiderView {
     // ------------------------------------------------ where the body wants to be
     const air = s.mode === RiderMode.AIR;
     const cr = this.fold > 0 ? lerp(s.crouch, 0.66, this.fold) : lerp(s.crouch, -0.12, -this.fold);
-    const e = s.attackT >= 0 ? strikeCurve(s.attackT) : 0;
-    const side = -s.attackSide; // model x of the attacked side
+    // the place the blow is meant for, as the leaning bike sees it
+    HIT.copy(this.mark).applyAxisAngle(Z, -less - lunge);
+    const kick = this.armed === Weapon.KICK;
     const slope = air ? 0 : clamp(s.pitch * 0.5, -0.3, 0.16);
     const wob = (1 - s.balance) * Math.sin(s.progress * 1.7 + s.wheelF * 0.21) * 0.14;
     // in a corner the bike is pushed down and the rider stays above it: hips to the outside, over the foot that carries the weight
@@ -389,7 +418,7 @@ export class RiderView {
     const fid = (0.6 * Math.sin(beat * 0.8 + s.id * 2.1) + 0.4 * Math.sin(beat * 0.47 + s.id)) * busy * (1 - st);
     const fid2 = (0.6 * Math.sin(beat * 0.63 + s.id * 1.3 + 2) + 0.4 * Math.sin(beat * 1.07 + s.id)) * busy * (1 - st);
     T1.set(
-      0.29 * lie + wob + 0.06 * push + 0.024 * fid + e * side * (s.weapon === Weapon.SHOVE ? 0.3 : 0.1),
+      0.29 * lie + wob + 0.06 * push + 0.024 * fid + out * side * stretch * (this.armed === Weapon.SHOVE ? 0.22 : 0.1) + 0.24 * this.rock,
       1.1 - 0.29 * cr + this.sprint * (0.055 + 0.015 * Math.cos(crank * 2 - 0.7)) - 0.03 * deep + me.hip + 0.014 * fid2,
       -0.43 - 0.13 * cr + (s.bodyZ > 0 ? 0.13 : 0.2) * s.bodyZ + slope + 0.16 * this.sprint + 0.018 * fid2,
     );
@@ -426,11 +455,11 @@ export class RiderView {
     if (tr === Trick.TABLETOP) bend = lerp(bend, 0.8, w);
     if (this.celebrate > 0) bend = lerp(bend, 0.25, this.celebrate);
     this.torso += (bend - this.torso) * (1 - Math.exp(-k * 14));
-    const twist = -0.08 * lie - s.steer * 0.1 + 0.05 * push + e * side * 0.42;
+    const twist = -0.08 * lie - s.steer * 0.1 + 0.05 * push + (kick ? 0.1 : 0.45 * stretch) * e * side;
     // chest and hips turn about the spine towards the exit: that brings the outer elbow up and makes the inner arm long
     const wind = -0.34 * lie;
     // the body stays more upright than the bike in corners
-    const stand = this.tilt * 0.62 + 0.08 * push + 0.05 * fid - e * side * (s.weapon === Weapon.SHOVE ? 0.5 : 0.2);
+    const stand = this.tilt * 0.62 + 0.08 * push + 0.05 * fid + out * side * (kick ? -0.3 : stretch * (this.armed === Weapon.SHOVE ? 0.5 : 0.3)) + 0.5 * this.rock;
     const pose = (out: THREE.Quaternion, pitch: number, roll: number, yaw: number, spin = 0) => out.setFromAxisAngle(Z, roll).multiply(Q2.setFromAxisAngle(Y, yaw)).multiply(Q3.setFromAxisAngle(X, pitch)).multiply(Q2.setFromAxisAngle(Y, spin));
     const root = rig.j.root;
     root.r.identity();
@@ -469,12 +498,14 @@ export class RiderView {
         off = this.celebrate;
         free.set(sd * 0.42, hip.y + 1.05 + 0.05 * Math.sin(s.progress), 0.12);
       }
-      if (e !== 0 && sd === side && s.weapon !== Weapon.KICK) {
-        off = clamp01(Math.abs(e) * 1.6);
-        if (s.weapon === Weapon.BOTTLE) free.set(sd * 0.36, hip.y + 0.72 + 0.25 * e, -0.2 + 0.75 * Math.max(0, e));
-        else if (s.weapon === Weapon.STICK) free.set(sd * (0.45 + 0.45 * e), hip.y + 0.55 - 0.75 * Math.max(0, e), 0.18 + 0.2 * e);
-        else if (s.weapon === Weapon.SHOVE) free.set(sd * (0.42 + 0.3 * e), hip.y + 0.32, 0.12);
-        else free.set(sd * (0.4 + 0.62 * e), hip.y + 0.36, 0.16 + 0.05 * e);
+      if (this.away > 0 && sd === side && !kick) {
+        off = this.away;
+        const back = Math.max(0, -e);
+        if (this.armed === Weapon.BOTTLE) free.set(sd * 0.36, hip.y + 0.72 + 0.25 * e, -0.2 + 0.75 * out);
+        // the stick comes down from above the shoulder; what arrives is its far end
+        else if (this.armed === Weapon.STICK) free.set(sd * 0.5, hip.y + 0.6 + 0.4 * back, hip.z + 0.45 - 0.5 * back).lerp(T1.copy(HIT).add(T2.set(-sd * 0.5, 0.1, -0.06)), out);
+        // drawn back beside the chest, then all the way to his shoulder
+        else free.set(sd * 0.42, hip.y + 0.22 + 0.1 * back, hip.z + 0.62 - 0.3 * back).lerp(T1.copy(HIT).add(T2.set(-sd * 0.09, 0, 0)), out);
       }
       LOOSE[i] = off;
     }
@@ -497,11 +528,11 @@ export class RiderView {
     // ------------------------------------------------ head: level, eyes on the way out of the corner
     // before the start they look at each other, never all at once
     const about = st * (1 - this.tense) * (me.wait === 1 ? 0.75 : 0.35) * clamp(Math.sin(this.clock * 0.55 * me.pace + s.id * 1.7) * 2.2, -1, 1);
-    const want = clamp(s.yawRate * 0.42 - 0.12 * lie, -0.55, 0.55) + e * side * 0.55 + about + 0.05 * fid2;
-    this.look += (want - this.look) * (1 - Math.exp(-k * (st > 0.5 ? 4 : 7)));
+    const want = lerp(clamp(s.yawRate * 0.42 - 0.12 * lie, -0.55, 0.55) + about + 0.05 * fid2, clamp(Math.atan2(HIT.x, Math.max(0.1, HIT.z + 0.35)), -1, 1), clamp01(Math.abs(e) * 1.4));
+    this.look += (want - this.look) * (1 - Math.exp(-k * (e !== 0 ? 16 : st > 0.5 ? 4 : 7)));
     const gaze = clamp(-s.pitch * (air ? 0.55 : 0.35), -0.5, 0.55) + 0.05;
     const nod = 0.02 * Math.sin(s.progress * 3) * clamp01(s.speed / 15) + 0.035 * this.sprint * Math.cos(crank * 2) - 0.1 * this.fold;
-    pose(QH, gaze + nod, -lean * (air ? 0.55 : 0.82) + me.head, this.look);
+    pose(QH, gaze + nod, -lean * (air ? 0.55 : 0.82) + me.head - 0.55 * this.rock, this.look);
     Q1.copy(QC).slerp(QH, 0.45);
     rig.set('neck', Q1);
     rig.set('head', QH);
@@ -536,8 +567,13 @@ export class RiderView {
       }
       const wrist = T4.copy(at ? at.local : v0).applyQuaternion(hand.r).negate();
       const target = T5.copy(g).lerp(free, off).add(wrist);
+      // a hand that is not on the bar keeps clear of its own shoulder
+      const gap = target.distanceTo(sh);
+      if (off > 0 && gap < 0.26) target.z += (0.26 - gap) * 1.3;
       // elbows out and up as seen from the ground, the outer one highest; an arm that lets go hangs from its shoulder
       const pole = T1.set(sd, lerp(lerp(0.22 + 0.3 * sd * lie + me.elbow, -0.5, st * 0.75) - 0.4 * Math.max(0, this.fold), -0.35, off), lerp(-0.35, -0.6, off)).applyAxisAngle(Z, -this.tilt * 0.9 * (1 - off));
+      // the arm of a blow goes sideways: its elbow stays behind
+      if (sd === side && !kick) pole.lerp(T4.set(sd * 0.1, -0.35, -1), this.away);
       rig.limb(`upperarm_${n}` as BoneName, `forearm_${n}` as BoneName, `hand_${n}` as BoneName, target, pole, BACK);
       hand.q.copy(hand.r).multiply(hand.q0);
     }
@@ -576,9 +612,20 @@ export class RiderView {
         free.set(0.37 * post, 0.035 + 0.14 * st * (1 - st) * 4, 0.02 - roll);
         point = 0.03;
       }
-      if (e !== 0 && sd === side && s.weapon === Weapon.KICK) {
-        off = clamp01(Math.abs(e) * 1.5);
-        free.set(sd * (0.35 + 0.72 * e), 0.66 + 0.1 * e, 0.06);
+      // a leg on the side the bike leans to has to stay clear of the ground
+      const dip = Math.max(0, -this.tilt * sd) + 0.04;
+      const clear = (x: number, y: number) => Math.max(y, (0.14 + Math.abs(x) * Math.sin(dip)) / Math.cos(dip));
+      if (this.away > 0 && sd === side && kick) {
+        // knee up, then the sole against his leg
+        off = this.away;
+        const x = HIT.x - sd * 0.1;
+        free.set(sd * 0.3, 0.72 + 0.12 * Math.max(0, -e), 0.05).lerp(T4.set(x, clear(x, 0.72), HIT.z * 0.7 - 0.08), out);
+      }
+      if (this.dab > 0.004 && sd === this.side && !tr && !st) {
+        // thrown off balance: this foot flies out to catch what the bike cannot
+        const fly = this.dab * (1 - off);
+        free.lerp(T4.set(sd * 0.56, clear(0.56, 0.4), 0.12 - 0.2 * this.dab), off > 0 ? 1 - off : 1);
+        off = Math.max(off, fly);
       }
       const heel = -0.14 + 0.24 * (1 - this.rest) * Math.sin(crank + (sd === 1 ? 0 : Math.PI)) - 0.1 * cr;
       pose(Q1, lerp(heel, point, off), 0, sd * 0.12);
@@ -588,6 +635,7 @@ export class RiderView {
       const target = T5.copy(ped).add(T3.set(0, 0.012, 0)).lerp(free, off).add(ank);
       // the inner knee points where the corner goes
       const pole = T1.set(sd * (0.3 + 0.25 * cr + 0.9 * Math.max(0, -sd * lie)), 0.12, 1);
+      if (sd === side && kick) pole.lerp(T4.set(sd * 0.25, 1, 0.45), this.away);
       rig.limb(`thigh_${n}` as BoneName, `shin_${n}` as BoneName, `foot_${n}` as BoneName, target, pole, FRONT);
       foot.q.copy(foot.r).multiply(foot.q0);
     }
@@ -666,6 +714,53 @@ export class RiderView {
     this.whip += (show - this.whip) * ease(show === 0 ? 8 : 5);
   }
 
+  /** What the blow of this rider is meant for, a point in the world; null when nobody is there. Before every update() of a swing. */
+  aim(at: THREE.Vector3 | null) {
+    this.hasMark = !!at;
+    if (at) this.meant.copy(at);
+  }
+  /** This rider has been hit and is thrown to one side: 1 his left, -1 his right. */
+  hit(side: number, weapon: Weapon) {
+    // the same blow, heard of twice
+    if (this.struck < 0.12) return;
+    this.rockV += side * 21 * THROW[weapon];
+    this.struck = 0;
+    this.shiver = 1;
+    if (this.dab < 0.1) this.side = side;
+  }
+  /** how far the arm (or leg) of a swing is out: -0.4 drawn back … 1 there */
+  private swing(s: BikeState, ease: (rate: number) => number) {
+    const t = s.attackT;
+    if (t < 0) {
+      this.swung = -1;
+      this.away = 0;
+      return 0;
+    }
+    this.away = smoothstep(0, 0.055, t) * (1 - smoothstep(0.32, SWING.end, t));
+    const fresh = this.swung < 0 || t < this.swung;
+    this.swung = t;
+    // whoever climbs a step on the ladder in the middle of a swing finishes it the way it began
+    if (fresh) this.armed = s.weapon;
+    const side = -s.attackSide;
+    // nobody there: a blow into thin air at arm's length
+    if (this.hasMark) T1.copy(this.meant).sub(this.group.position).applyQuaternion(Q1.copy(this.group.quaternion).invert());
+    else if (fresh) T1.set(side * 1.05, 1.2, 0.05);
+    else T1.copy(this.mark);
+    // whoever is half behind gets it as far round as a rider can turn, not through the rider's own body
+    T1.x = side * Math.max(0.62, side * T1.x);
+    T1.z = clamp(T1.z, this.armed === Weapon.KICK ? -0.3 : -0.45, 0.9);
+    this.mark.lerp(T1, fresh ? 1 : ease(30));
+    return strikeCurve(t);
+  }
+  /** What a blow does to whoever took it, dying out. */
+  private reel(k: number, ease: (rate: number) => number) {
+    this.struck += k;
+    this.rockV += (-this.rock * 190 - this.rockV * 9) * k;
+    this.rock = clamp(this.rock + this.rockV * k, -1.3, 1.3);
+    this.shiver *= Math.exp(-k * 5.5);
+    this.dab += ((this.struck < 0.3 ? 1 : 0) - this.dab) * ease(this.struck < 0.3 ? 20 : 11);
+  }
+
   private props(s: BikeState, e: number, side: number) {
     const hold = (o: THREE.Object3D | null, on: boolean) => {
       if (!o) return;
@@ -677,10 +772,15 @@ export class RiderView {
       const at = rig.points[`hold_${n}`];
       if (o.parent !== this.group) this.group.add(o);
       o.position.copy(at ? at.local : v0).applyQuaternion(h.r).add(h.p);
-      o.quaternion.setFromAxisAngle(Z, side * (0.4 + 1.3 * Math.max(0, e))).multiply(Q1.setFromAxisAngle(X, 0.7));
+      if (o === this.stick) {
+        // over the shoulder at first, at the end it points at whoever it is meant for
+        const out = Math.max(0, e);
+        T1.set(side * 0.35, 0.75, -0.55).lerp(T2.copy(HIT).sub(o.position).normalize(), out).normalize();
+        o.quaternion.setFromUnitVectors(Y, T1);
+      } else o.quaternion.setFromAxisAngle(Z, side * (0.4 + 1.3 * Math.max(0, e))).multiply(Q1.setFromAxisAngle(X, 0.7));
     };
-    hold(this.stick, s.weapon === Weapon.STICK && s.attackT >= 0);
-    hold(this.bottle, s.weapon === Weapon.BOTTLE && s.attackT >= 0 && s.attackT < 0.17);
+    hold(this.stick, this.armed === Weapon.STICK && s.attackT >= 0);
+    hold(this.bottle, this.armed === Weapon.BOTTLE && s.attackT >= 0 && s.attackT < 0.17);
   }
 
   // -------------------------------------------------------------------- falling

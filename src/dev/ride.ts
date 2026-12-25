@@ -183,21 +183,34 @@ W.__pose = async (o: Record<string, number>) => {
   }
   const { setQuat } = await import('../../shared/bike.ts');
   setQuat(s);
-  race.riders.forEach((r, i) => (r.group.visible = i === 0));
-  for (let i = 0; i < 60; i++) {
+  race.riders.forEach((r, i) => (r.group.visible = i === 0 || (!!o.foe && i === 1)));
+  // foe: somebody else so many metres to the left; since: seconds since the blow reached him
+  const pal = race.riders[1];
+  const q1 = race.shown[1];
+  const beat = (n: number) => {
     if (o.crank !== undefined) (v as unknown as { turn: number }).turn = o.crank;
+    if (o.foe) {
+      Object.assign(q1, s, { id: 1, attackT: -1, attackSide: 0, x: s.x + Math.cos(s.yaw) * o.foe, z: s.z - Math.sin(s.yaw) * o.foe });
+      (race as unknown as { aim(i: number, b: boolean): void }).aim(0, false);
+      if (n === 0) pal.hit(Math.sign(o.foe), s.weapon);
+      pal.update(q1, 1 / 60);
+    }
     v.update(s, 1 / 60);
-  }
+  };
+  // forget the swing of the picture before
+  v.update({ ...s, attackT: -1 }, 0);
+  for (let i = 0; i < 60; i++) beat(60 + 14 - i - Math.round((o.since ?? 9) * 60));
   const a = o.view ?? 2.5;
   const c = view.camera;
-  c.fov = 40;
+  c.fov = o.fov ?? 40;
   c.updateProjectionMatrix();
   c.position.set(s.x + Math.sin(p.yaw + a) * 3.6, s.y + (o.h ?? 1.5), s.z + Math.cos(p.yaw + a) * 3.6);
   c.lookAt(s.x, s.y + 0.95, s.z);
   v.setLod(o.lod ?? 0);
+  if (o.foe) pal.setLod(0);
   view.u.shutter.value = 0;
   for (let i = 0; i < 14; i++) {
-    v.update(s, 1 / 60);
+    beat(14 - i - Math.round((o.since ?? 9) * 60));
     stage.aim(c);
     R.updateFrame(1 / 60);
     view.render();

@@ -31,6 +31,11 @@ export const WEAPONS = [
   { name: 'Bottle', reach: 32, dmg: 0.62, pts: 420, push: 0.6, cool: 0.8 },
 ];
 
+/** seconds into a swing: somebody can be caught from … on, the blow counts once the arm is long, and after … it only comes back */
+export const SWING = { from: 0.09, hit: 0.15, to: 0.3, end: 0.46 };
+/** a blow that has landed; one swing, one hit */
+const LANDED = -2;
+
 /** seconds the others on the same screen still get once the first of them is in; online the server has a limit of its own */
 export const LAST_CALL = 90;
 
@@ -68,6 +73,8 @@ export class Sim {
   /** finish positions given out so far when a server decides them */
   serverPlaces = false;
   private miss: number[] = [];
+  /** whom each rider's swing is going to meet: -1 nobody so far */
+  private aim: number[] = [];
   private count = 4;
   private overT = 0;
   private lastThrottle: number[] = [];
@@ -98,6 +105,7 @@ export class Sim {
       this.brains.push(brain);
       this.remote.push(kind === 'remote');
       this.miss.push(0);
+      this.aim.push(-1);
       this.lastThrottle.push(9);
       this.order.push(i);
     }
@@ -349,46 +357,48 @@ export class Sim {
       const before = s.attackT;
       s.attackT += dt;
       const w = WEAPONS[s.weapon];
-      if (s.weapon !== Weapon.BOTTLE && before < 0.3 && s.attackT > 0.09 && s.attackSide !== 0) {
-        const v = this.reach(r, w.reach);
-        if (v >= 0) {
-          this.strike(i, v, s.weapon, s.attackSide);
-          // one swing, one hit
-          s.attackT = Math.max(s.attackT, 0.3);
+      if (s.weapon !== Weapon.BOTTLE && before < SWING.to && s.attackT > SWING.from && s.attackSide !== 0 && this.aim[i] !== LANDED) {
+        // caught while the arm goes out, hit when it is long: in between only a real swerve saves anybody
+        if (this.aim[i] < 0 || !(this.apart(r, this.aim[i], w.reach + 0.4) < 1e9)) this.aim[i] = this.reach(r, w.reach);
+        if (this.aim[i] >= 0 && s.attackT >= SWING.hit) {
+          this.strike(i, this.aim[i], s.weapon, s.attackSide);
+          this.aim[i] = LANDED;
         }
       }
-      if (s.weapon === Weapon.BOTTLE && before < 0.16 && s.attackT >= 0.16) this.throwBottle(r, i);
-      if (s.attackT > 0.46) {
+      // (a stick that floors somebody turns into a bottle in the same moment: that one is for the next swing)
+      if (s.weapon === Weapon.BOTTLE && before < 0.16 && s.attackT >= 0.16 && this.aim[i] !== LANDED) this.throwBottle(r, i);
+      if (s.attackT > SWING.end) {
         s.attackT = -1;
         s.attackSide = 0;
       }
     } else if (able && (L || R) && r.attackCool <= 0) {
       s.attackSide = L ? -1 : 1;
       s.attackT = 0;
+      this.aim[i] = -1;
       r.attackCool = WEAPONS[s.weapon].cool;
       this.emit({ t: 'swing', id: i, side: s.attackSide, weapon: s.weapon });
     }
   }
 
+  /** how far rider k is from a blow to the attacked side; 1e9 when it cannot get him */
+  private apart(r: Rider, k: number, reach: number): number {
+    const s = r.s;
+    const o = this.riders[k].s;
+    if (o === s || o.mode === RiderMode.CRASH || o.mode === RiderMode.FINISHED || o.mode === RiderMode.WAIT) return 1e9;
+    if (this.riders[k].grace > 0 || Math.abs(o.y - s.y) > 1.6) return 1e9;
+    const dx = o.x - s.x;
+    const dz = o.z - s.z;
+    const f = dx * Math.sin(s.yaw) + dz * Math.cos(s.yaw);
+    const right = -(dx * Math.cos(s.yaw) - dz * Math.sin(s.yaw));
+    const side = right * s.attackSide;
+    return side < 0.05 || side > reach || Math.abs(f) > 1.45 ? 1e9 : side + Math.abs(f) * 0.6;
+  }
   /** nearest rider on the attacked side within reach, or -1 */
   private reach(r: Rider, reach: number): number {
-    const s = r.s;
     let best = -1;
     let bd = 1e9;
-    const sy = Math.sin(s.yaw);
-    const cy = Math.cos(s.yaw);
     for (let k = 0; k < this.riders.length; k++) {
-      const o = this.riders[k].s;
-      if (o === s || o.mode === RiderMode.CRASH || o.mode === RiderMode.FINISHED || o.mode === RiderMode.WAIT) continue;
-      if (this.riders[k].grace > 0) continue;
-      const dx = o.x - s.x;
-      const dz = o.z - s.z;
-      if (Math.abs(o.y - s.y) > 1.6) continue;
-      const f = dx * sy + dz * cy;
-      const right = -(dx * cy - dz * sy);
-      const side = right * s.attackSide;
-      if (side < 0.05 || side > reach || Math.abs(f) > 1.45) continue;
-      const d = side + Math.abs(f) * 0.6;
+      const d = this.apart(r, k, reach);
       if (d < bd) {
         bd = d;
         best = k;

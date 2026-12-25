@@ -3,8 +3,8 @@ import * as THREE from 'three/webgpu';
 import { smoothstep, lerp } from '../../shared/math.ts';
 import { newBrain, think, type Brain } from '../../shared/ai.ts';
 import { DT } from '../../shared/bike.ts';
-import { Sim } from '../../shared/race.ts';
-import { type BikeState, emptyInput, type GameEvent, newBikeState, type RaceConfig, RiderMode, type RiderLook } from '../../shared/types.ts';
+import { Sim, SWING, WEAPONS } from '../../shared/race.ts';
+import { type BikeState, emptyInput, type GameEvent, newBikeState, type RaceConfig, RiderMode, type RiderLook, Weapon } from '../../shared/types.ts';
 import { RideCamera } from '../render/camera.ts';
 import type { Level } from '../render/gfx.ts';
 import { handProps, type Models } from '../render/models.ts';
@@ -16,6 +16,7 @@ import { lerpState } from './lerpstate.ts';
 import type { Stage } from './stage.ts';
 
 const D = new THREE.Vector3();
+const Q = new THREE.Quaternion();
 export interface RiderSet {
   bikes: THREE.Object3D[];
   bodies: THREE.Object3D[];
@@ -47,6 +48,8 @@ export class Race3D {
   /** bottles in the air */
   private readonly flying: THREE.Object3D[] = [];
   private readonly kits: Kit[];
+  /** whom the swing of each rider is meant for (-1 nobody), and how far it was a picture ago */
+  private readonly foes: { who: number; t: number }[] = [];
 
   constructor(stage: Stage, cfg: RaceConfig, looks: RiderLook[], kinds: ('human' | 'bot' | 'remote')[], seed: number, sets: RiderSet[]) {
     this.stage = stage;
@@ -64,6 +67,7 @@ export class Race3D {
       this.shown.push({ ...this.sim.riders[i].s });
       this.prev.push(newBikeState(i));
       this.pilots.push(null);
+      this.foes.push({ who: -1, t: -1 });
       if (k === 'human') {
         this.cams.push(new RideCamera(stage.ground));
         this.back.push(false);
@@ -129,6 +133,7 @@ export class Race3D {
       if (this.sim.remote[i]) Object.assign(this.shown[i], r.s);
       else lerpState(this.prev[i], r.s, t, this.shown[i]);
     });
+    for (const e of out) if (e.t === 'hit' && !e.down) this.struck(e.id, e.by, e.side, e.weapon);
     this.pose(d);
     this.haunt(d);
     this.flying.forEach((o, i) => {
@@ -150,10 +155,51 @@ export class Race3D {
     const open = i < 0 || j < 0 || i >= h.nx || j >= h.nz ? 1 : maps.shape[(j * h.nx + i) * 4 + 2] / 255;
     return lerp(0.34, 1, open) * lerp(1, 0.34, this.stage.canopyAt(x, z));
   }
+  /** Rider `id` is thrown away from whoever hit him to that side. */
+  private struck(id: number, by: number, side: number, weapon: Weapon) {
+    const turned = Math.cos((this.shown[by]?.yaw ?? 0) - this.shown[id].yaw) < 0 ? -1 : 1;
+    this.riders[id].hit(-side * turned, weapon);
+  }
+  /** Points a swing at the shoulder of the nearest rider on that side. `blind`: nobody reports the blows, so the pictures have to tell. */
+  private aim(i: number, blind: boolean) {
+    const s = this.shown[i];
+    const f = this.foes[i];
+    const was = f.t;
+    f.t = s.attackT;
+    if (s.attackT < 0 || s.weapon === Weapon.BOTTLE) return this.riders[i].aim(null);
+    const sy = Math.sin(s.yaw);
+    const cy = Math.cos(s.yaw);
+    const near = (o: BikeState, reach: number) => {
+      const x = o.x - s.x;
+      const z = o.z - s.z;
+      const ahead = Math.abs(x * sy + z * cy);
+      const side = (z * sy - x * cy) * s.attackSide;
+      return o === s || o.mode === RiderMode.CRASH || Math.abs(o.y - s.y) > 1.7 || side < 0.05 || side > reach || ahead > 1.6 ? 1e9 : side + ahead * 0.6;
+    };
+    if (was < 0 || s.attackT < was || f.who < 0) {
+      f.who = -1;
+      let best = 1e9;
+      this.shown.forEach((o, k) => {
+        const g = near(o, 2.4);
+        if (g < best) {
+          best = g;
+          f.who = k;
+        }
+      });
+    }
+    const o = this.shown[f.who];
+    if (!o || o.mode === RiderMode.CRASH) return this.riders[i].aim(null);
+    const turned = Math.cos(s.yaw - o.yaw) < 0 ? -1 : 1;
+    // the shoulder on this side, where it is now: his posture is a picture old, the place he is at is not
+    D.copy(this.riders[f.who].rig.j[s.attackSide * turned > 0 ? 'upperarm_l' : 'upperarm_r'].p).applyQuaternion(Q.set(o.qx, o.qy, o.qz, o.qw));
+    this.riders[i].aim(D.set(D.x + o.x, D.y + o.y, D.z + o.z));
+    if (blind && was < SWING.hit && s.attackT >= SWING.hit && s.attackT < SWING.to + 0.1 && near(o, WEAPONS[s.weapon].reach) < 1e9) this.struck(f.who, i, s.attackSide, s.weapon);
+  }
   /** Bikes and bodies follow the states on show. */
-  private pose(d: number) {
+  private pose(d: number, replay = false) {
     this.riders.forEach((v, i) => {
       const s = this.shown[i];
+      this.aim(i, replay || this.sim.remote[i]);
       // the hill leaves its mark: slowly while riding, all at once in a fall
       const kit = this.kits[i];
       if (kit) kit.dirt = Math.min(1, kit.dirt + d * (s.speed > 4 && s.onR ? 0.0032 * (s.surface === 5 || s.surface === 1 ? 2.2 : 1) : 0) + (s.mode === RiderMode.CRASH ? d * 0.06 : 0));
@@ -175,7 +221,7 @@ export class Race3D {
       this.cams.forEach((c) => c.cut());
       this.shot.until = 0;
     }
-    this.pose(d);
+    this.pose(d, true);
     for (const o of this.flying) o.visible = false;
   }
 
