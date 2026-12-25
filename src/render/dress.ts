@@ -26,7 +26,12 @@ export interface Kit {
   inside: number;
   /** 1: the frame is bare metal in the colour bikeA */
   metal: number;
+  /** how much of the sky reaches this rider: 1 in the open, a third under thick trees or between high walls */
+  sky: number;
+  /** hands are what the eye looks for first: the main colour, or the accent when that is nearly black */
+  gloves: THREE.Color;
 }
+const lum = (c: THREE.Color) => c.r * 0.3 + c.g * 0.6 + c.b * 0.1;
 /** bronze, silver, gold: what light does to them, not what they look like on paper */
 const METAL = [0xffffff, 0xc0703a, 0xe4e8ec, 0xffbe3c];
 export const kitOf = (l: RiderLook): Kit => ({
@@ -42,6 +47,8 @@ export const kitOf = (l: RiderLook): Kit => ({
   clear: 0,
   inside: 0,
   metal: l.frame ? 1 : 0,
+  sky: 1,
+  gloves: new THREE.Color(lum(new THREE.Color(l.primary)) > 0.04 ? l.primary : l.accent),
 });
 
 const colour = (k: keyof Kit) => T.uniform(new THREE.Color(1, 1, 1)).onObjectUpdate(({ object }: { object: THREE.Object3D }, self: { value: THREE.Color }) => self.value.copy(((object.userData.kit as Kit | undefined)?.[k] as THREE.Color | undefined) ?? WHITE));
@@ -49,20 +56,31 @@ const value = (k: keyof Kit, d: number) => T.uniform(d).onObjectUpdate(({ object
 const WHITE = new THREE.Color(0.8, 0.8, 0.8);
 
 let digits: THREE.CanvasTexture | null = null;
-/** 0-9 side by side in race-plate lettering */
+/** 0-9 side by side in race-plate lettering: the figure in red, the figure with its outline in green */
 function digitSheet() {
   if (digits) return digits;
   const c = document.createElement('canvas');
-  c.width = 1280;
-  c.height = 192;
+  c.width = 1920;
+  c.height = 256;
   const g = c.getContext('2d')!;
   g.fillStyle = '#000';
-  g.fillRect(0, 0, 1280, 192);
-  g.fillStyle = '#fff';
+  g.fillRect(0, 0, 1920, 256);
   g.textAlign = 'center';
-  g.textBaseline = 'middle';
-  g.font = '900 186px "Barlow Condensed","Avenir Next Condensed","Arial Narrow",Impact,sans-serif';
-  for (let i = 0; i < 10; i++) g.fillText(String(i), i * 128 + 64, 104, 116);
+  g.textBaseline = 'alphabetic';
+  g.lineJoin = 'round';
+  g.font = '900 296px "Barlow Condensed","Avenir Next Condensed","Arial Narrow",Impact,sans-serif';
+  const m = g.measureText('8');
+  // whichever of the fonts it is: figures of the same height, in the middle of their field
+  const k = 208 / Math.max(1, m.actualBoundingBoxAscent + m.actualBoundingBoxDescent);
+  const wide = Math.min(k, 146 / Math.max(1, m.width));
+  for (let i = 0; i < 10; i++) {
+    g.setTransform(wide, 0, 0, k, i * 192 + 96, 128 + (k * (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent)) / 2);
+    g.strokeStyle = g.fillStyle = '#0f0';
+    g.lineWidth = 28 / k;
+    g.strokeText(String(i), 0, 0);
+    g.fillStyle = '#ff0';
+    g.fillText(String(i), 0, 0);
+  }
   digits = new THREE.CanvasTexture(c);
   digits.flipY = false;
   digits.colorSpace = THREE.NoColorSpace;
@@ -70,21 +88,22 @@ function digitSheet() {
   digits.needsUpdate = true;
   return digits;
 }
-/** 1 where the two-digit number is, inside the unit square `uv` (v down) */
-export function numberMask(uv: N, num: N): N {
-  const t = digitSheet();
+/**
+ * How much of a one- or two-digit number (x) and of the number with its outline (y) covers a point. `at`: from the middle of its upper
+ * edge, x to the right and y down, in heights of a single digit; two digits are a fifth smaller.
+ */
+export function numberMask(at: N, num: N): N {
   const n = num.add(0.5).floor();
-  const tens = n.div(10).floor().mod(10);
-  const ones = n.mod(10);
   const two = n.greaterThanEqual(10);
-  // one digit is centred, two share the width
-  const x2 = uv.x.mul(2);
-  const x1 = uv.x.sub(0.25).mul(2);
-  const x = T.select(two, x2.fract(), x1);
-  const d = T.select(two, T.select(x2.lessThan(1), tens, ones), ones);
-  const inside = uv.x.greaterThan(0.01).and(uv.x.lessThan(0.99)).and(uv.y.greaterThan(0.01)).and(uv.y.lessThan(0.99)).and(T.select(two, T.bool(true), x1.greaterThan(0.02).and(x1.lessThan(0.98))));
-  const s = T.texture(t, T.vec2(x.clamp(0.02, 0.98).add(d).div(10), uv.y)).level(T.float(1)).r;
-  return T.select(inside, T.smoothstep(0.35, 0.6, s), 0);
+  const q = at.sub(T.vec2(0, 0.5)).mul(T.select(two, 1.25, 1)).toVar();
+  // the fields are cut out of the sheet and put together anew: how sharp the picture has to be follows from where they lie on the cloth
+  const px = T.vec2(q.dFdx().mul(T.vec2(256 / 1920, 1))).toVar();
+  const py = T.vec2(q.dFdy().mul(T.vec2(256 / 1920, 1))).toVar();
+  const x = T.select(two, q.x.add(0.625).mod(0.625).sub(0.3125), q.x).toVar();
+  const d = T.select(two, T.select(q.x.lessThan(0), n.div(10).floor().mod(10), n.mod(10)), n.mod(10));
+  const inside = q.y.abs().lessThan(0.49).and(q.x.abs().lessThan(T.select(two, 0.625, 0.36)));
+  const s = T.texture(digitSheet(), T.vec2(d.mul(192).add(96).add(x.mul(256)).div(1920), q.y.add(0.5))).grad(px, py).rg;
+  return T.select(inside, s, T.vec2(0));
 }
 
 /** What a see-through rider is drawn with: first only how far away it is, then its nearest surface, blended over the picture. */
@@ -92,6 +111,12 @@ export interface Panes {
   depth: THREE.Material;
   glass: THREE.Material;
 }
+
+/**
+ * The sky that reaches a rider, for the occlusion of a material. Pale cloth is taken to light itself up again in its folds, which is
+ * right for folds but not for the shade of a wood: so the paler, the darker this has to be to end up like the ground next to it.
+ */
+const skylight = (): N => value('sky', 1).pow(T.mix(1, 1.6, T.diffuseColor.r.max(T.diffuseColor.g).clamp(0, 1)));
 
 export class Dresser {
   private bike: Record<string, THREE.Material> | null = null;
@@ -220,6 +245,7 @@ export class Dresser {
     const d = own.mul(dirt.mul(1.25)).add(dirt.sub(0.35).max(0).mul(0.55).mul(patchy)).clamp(0, 0.96).toVar();
     m.colorNode = T.Fn(() => {
       const c = a1.rgb.toVar();
+      const plate = numberMask(uv.sub(T.vec2(0.5, 0.17)).mul(1.5), value('number', 7)).toVar();
       T.If(is('paint'), () => {
         c.assign(T.mix(T.mix(A, B, mk3.g), C, mk3.b));
       })
@@ -230,7 +256,7 @@ export class Dresser {
           c.assign(c.mul(link.rgb));
         })
         .ElseIf(is('plate'), () => {
-          const n = numberMask(uv.sub(T.vec2(0.13, 0.2)).div(T.vec2(0.74, 0.62)), value('number', 7));
+          const n = plate.x;
           const band = T.step(uv.y, 0.13).max(T.step(0.9, uv.y));
           c.assign(T.mix(T.mix(c, A, band), rgb(0x0c0c0c), n));
         });
@@ -244,7 +270,7 @@ export class Dresser {
     const bare = T.select(is('paint'), mk3.g.oneMinus().mul(mk3.b.oneMinus()), T.float(0)).mul(value('metal', 0)).toVar();
     m.roughnessNode = T.mix(T.mix(a1.w, T.float(0.21), bare), T.float(0.94), d).mul(damp).max(0.05);
     m.metalnessNode = T.mix(a2.x, T.float(1), bare).mul(d.oneMinus());
-    m.aoNode = T.select(is('chain').or(is('plate')), T.float(1), surf.r);
+    m.aoNode = T.select(is('chain').or(is('plate')), T.float(1), surf.r).mul(skylight());
     m.clearcoatNode = a2.y.mul(d.oneMinus());
     m.clearcoatRoughnessNode = T.float(0.08);
     m.normalNode = T.select(is('rubber'), T.normalMap(T.texture(tyreN), T.vec2(1, -1)), T.normalView);
@@ -288,7 +314,13 @@ export class Dresser {
     const S = colour('secondary');
     const C = colour('accent');
     const H = colour('helmet');
+    const G = colour('gloves');
     const m = new THREE.MeshPhysicalNodeMaterial();
+    // sleeves from the shoulder down, measured along and across the arms of the standing figure (docs/RIDER.md)
+    const ax = T.positionGeometry.x.abs().sub(0.204);
+    const ay = T.float(1.471).sub(T.positionGeometry.y);
+    const sleeve = T.select(is('jersey'), T.step(0.17, ax.add(ay)).mul(T.step(-0.18, ax.sub(ay))), T.float(0)).toVar();
+    const bump = T.texture(normal).toVar();
     const splash = T.mx_fractal_noise_float(T.positionGeometry.mul(T.vec3(9, 5, 9)), 3).mul(0.5).add(0.5);
     // spray from the rear wheel climbs up legs and back over the run
     const d = T.smoothstep(T.float(0.98).sub(dirt.mul(L.w).mul(0.72)), T.float(1.14).sub(dirt.mul(L.w).mul(0.4)), splash).mul(0.88).toVar();
@@ -297,26 +329,33 @@ export class Dresser {
       const main = T.select(L.x.lessThan(0.5), P, T.select(L.x.lessThan(1.5), H, T.select(L.x.lessThan(2.5), S, C)));
       const c = b.rgb.toVar();
       // the painted areas keep the weave and shading of the photograph underneath
-      const cloth = b.rgb.mul(1.3).toVar();
+      const cloth = b.rgb.mul(1.08).toVar();
       c.assign(T.mix(c, cloth.mul(main), k.r));
       c.assign(T.mix(c, cloth.mul(S), k.g));
       c.assign(T.mix(c, cloth.mul(C), k.b));
+      // one colour from the shoulder to the wrist, and gloves that stand out from it
+      c.assign(T.mix(c, S.mul(0.9), sleeve.mul(k.b.oneMinus())));
+      c.assign(T.mix(c, G.mul(0.9), T.select(is('gloves'), T.float(0.85), T.float(0))));
       if (meta.back) {
-        const [u0, v0, u1, v1] = meta.back;
-        const box = T.uv().sub(T.vec2(u0, v0)).div(T.vec2(u1 - u0, v1 - v0));
-        const n = T.select(is('jersey'), numberMask(box.sub(T.vec2(0.14, 0.2)).div(T.vec2(0.72, 0.62)), value('number', 7)), T.float(0));
-        // a number has to be readable on any jersey: light on dark, dark on light
-        const bright = main.dot(T.vec3(0.3, 0.6, 0.1));
-        c.assign(T.mix(c, T.select(bright.greaterThan(0.32), T.vec3(0.012), T.vec3(0.82)).mul(cloth.add(0.2)), n));
+        const [u0, v0, u1] = meta.back;
+        // the field is a quarter of a metre wide, and nearly as high is a single digit
+        const n = T.select(is('jersey'), numberMask(T.uv().sub(T.vec2((u0 + u1) / 2, v0)).div((u1 - u0) * 0.92), value('number', 7)), T.vec2(0)).toVar();
+        // a number has to be readable on any jersey: light on dark, dark on light, with an edge between the two
+        const pale = T.step(0.32, main.dot(T.vec3(0.3, 0.6, 0.1)));
+        c.assign(T.mix(c, T.mix(T.vec3(0.012), S.mul(0.8), pale), n.y));
+        c.assign(T.mix(c, T.mix(T.vec3(0.7), T.vec3(0.012), pale), n.x));
       }
+      // no cloth throws back more light than this, or the sun wipes out every fold; and what is steep in a fold catches less of it
+      c.divAssign(c.r.max(c.g).max(c.b).div(0.74).max(1));
+      c.mulAssign(T.select(L.x.equal(1), T.float(1), T.mix(0.62, 1, T.smoothstep(0.8, 0.99, bump.b))));
       const view = T.normalView.dot(T.positionViewDirection).abs().oneMinus();
       c.assign(T.select(lens, T.mix(T.mix(rgb(0x18306a), C, 0.5), rgb(0xff9a3c), view.mul(1.4).clamp(0, 1)), c));
       return T.mix(c, this.uDirt, d);
     })();
     m.roughnessNode = T.mix(T.select(lens, T.float(0.07), o.g), T.float(0.95), d).mul(uWet.mul(0.48).oneMinus()).clamp(0.04, 1);
     m.metalnessNode = T.select(lens, T.float(0.85), o.b).mul(d.oneMinus());
-    m.aoNode = o.r;
-    m.normalNode = T.normalMap(T.texture(normal), T.vec2(1, -1));
+    m.aoNode = o.r.mul(skylight());
+    m.normalNode = T.normalMap(bump, T.vec2(1, -1).mul(T.select(L.x.equal(1), 1, 1.35)));
     m.clearcoatNode = L.y.mul(d.oneMinus());
     m.clearcoatRoughnessNode = T.float(0.1);
     m.sheenNode = T.vec3(L.z);

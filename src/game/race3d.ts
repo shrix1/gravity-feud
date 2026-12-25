@@ -141,6 +141,15 @@ export class Race3D {
     return out;
   }
 
+  /** How much of the sky a place sees, by the same measure as the ground there (terrain.ts): less under trees and between walls. */
+  private skyAt(x: number, z: number) {
+    const { maps, world } = this.stage;
+    const h = world.hf;
+    const i = Math.round((x - h.x0) * 2);
+    const j = Math.round((z - h.z0) * 2);
+    const open = i < 0 || j < 0 || i >= h.nx || j >= h.nz ? 1 : maps.shape[(j * h.nx + i) * 4 + 2] / 255;
+    return lerp(0.34, 1, open) * lerp(1, 0.34, this.stage.canopyAt(x, z));
+  }
   /** Bikes and bodies follow the states on show. */
   private pose(d: number) {
     this.riders.forEach((v, i) => {
@@ -148,6 +157,7 @@ export class Race3D {
       // the hill leaves its mark: slowly while riding, all at once in a fall
       const kit = this.kits[i];
       if (kit) kit.dirt = Math.min(1, kit.dirt + d * (s.speed > 4 && s.onR ? 0.0032 * (s.surface === 5 || s.surface === 1 ? 2.2 : 1) : 0) + (s.mode === RiderMode.CRASH ? d * 0.06 : 0));
+      if (kit) kit.sky += (this.skyAt(s.x, s.z) - kit.sky) * (1 - Math.exp(-d * 6));
       const fin = s.mode === RiderMode.FINISHED && this.sim.place(i) <= 3 ? 1 : 0;
       v.celebrate += (fin - v.celebrate) * (1 - Math.exp(-d * 4));
       v.update(s, d);
