@@ -130,7 +130,7 @@ const EVENING: Record<string, Pick<BiomeLook, 'grade' | 'shafts' | 'ranges' | 'd
 const STORM: Record<string, Pick<BiomeLook, 'grade' | 'shafts' | 'ranges' | 'rangeFade' | 'weather' | 'dustLight'> & { sky: Partial<BiomeLook['sky']>; far?: Partial<FarLook> }> = {
   evergreen: {
     sky: { image: 'assets/sky/storm_rain.webp', sunU: 0.46667, sunV: 0.30737, azimuth: 38 * DEG, elevation: 38, skySat: 1.1, skyTint: 0xc3cfdf, sunColour: 0xdde8f6, sunPower: 1.7, ground: 0x24251c, hazeDensity: 0.00042, hazeTint: 0x9db0c4, mistHeight: 20, mistDensity: 0.0012, clouds: 0, glow: 0.04 },
-    grade: { exposure: 1.42, contrast: 1.25, saturation: 1.08, cool: 0x060b13, warm: 0xf6f6fa, vignette: 0.34, grain: 0.034 },
+    grade: { exposure: 1.66, contrast: 1.24, saturation: 1.1, cool: 0x060b13, warm: 0xf6f6fa, vignette: 0.34, grain: 0.034 },
     shafts: 0,
     ranges: 0xa9b4c2,
     rangeFade: 0.7,
