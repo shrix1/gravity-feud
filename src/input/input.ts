@@ -180,8 +180,13 @@ interface Memory {
   kSteer: number;
   /** the up or down key that was already held when the wheels left the ground: that one still pedals or brakes */
   vHeld: number;
+  /** hop is still down from the ground: letting go a moment late is not a trick */
+  hopHeld: boolean;
+  /** the same for a button that slides on the ground and flips in the air, and since when it is down */
+  flipHeld: boolean;
+  flipAt: number;
 }
-const newMemory = (): Memory => ({ pedalUp: -9, pedalWas: false, dash: false, leftT: -9, rightT: -9, dirWas: 0, slideTap: 0, held: 0, airWas: false, menu: {}, camWas: false, kSteer: 0, vHeld: 0 });
+const newMemory = (): Memory => ({ pedalUp: -9, pedalWas: false, dash: false, leftT: -9, rightT: -9, dirWas: 0, slideTap: 0, held: 0, airWas: false, menu: {}, camWas: false, kSteer: 0, vHeld: 0, hopHeld: false, flipHeld: false, flipAt: -9 });
 
 export interface PlayerExtras {
   lookBack: boolean;
@@ -347,8 +352,18 @@ export class InputManager {
     if (air && !m.airWas) m.held = sh;
     m.airWas = air;
     m.held &= sh;
+    if (!on('hop')) m.hopHeld = false;
+    else if (!air) m.hopHeld = true;
+    if (!on('flip')) {
+      m.flipHeld = false;
+      m.flipAt = -9;
+    } else if (!air) {
+      if (m.flipAt < 0) m.flipAt = this.now;
+      // pressed a blink before the lip is meant for the air; held for longer it was a slide
+      m.flipHeld = this.now - m.flipAt > 0.25 && c.pad.flip.some((q) => c.pad.slide.includes(q));
+    }
     if (!air) return;
-    const flipHeld = on('flip') || on('hop');
+    const flipHeld = (on('flip') && !m.flipHeld) || (on('hop') && !m.hopHeld);
     if (flipHeld && Math.hypot(sx, sy) > 0.55) {
       out.trick = Math.abs(sy) > Math.abs(sx) ? (sy > 0 !== c.invertLean ? Trick.BACKFLIP : Trick.FRONTFLIP) : Trick.SPIN_360;
       return;
@@ -391,8 +406,10 @@ export class InputManager {
     ex.camera ||= cam && !m.camWas;
     m.camWas = cam;
     ex.pause ||= on('pause');
+    if (!on('hop')) m.hopHeld = false;
+    else if (!air) m.hopHeld = true;
     if (!air) return;
-    if (on('flip') || (on('hop') && (dir !== 0 || fresh !== 0))) {
+    if (on('flip') || (on('hop') && !m.hopHeld && (dir !== 0 || fresh !== 0))) {
       if (v !== 0) out.trick = v < 0 ? Trick.BACKFLIP : Trick.FRONTFLIP;
       else if (dir !== 0) out.trick = Trick.SPIN_360;
     } else if (on('pose')) {

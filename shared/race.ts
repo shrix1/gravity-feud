@@ -87,6 +87,7 @@ export class Sim {
       placeRider(r, this.ground, q.x, q.z, q.yaw);
       r.s.mode = RiderMode.WAIT;
       if (kind === 'bot') r.assist = 0.85;
+      r.helped = kind === 'human';
       this.riders.push(r);
       const brain = kind === 'bot' ? newBrain(i, opts.difficulty, opts.seed) : null;
       // two aces somewhere in the field

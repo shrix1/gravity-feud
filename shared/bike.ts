@@ -68,6 +68,10 @@ export interface Rider {
   tLand: number;
   landPitch: number;
   probe: number;
+  /** the landing help may lift this rider over a gap: people only, rivals know when to hop */
+  helped: boolean;
+  /** flying over a gap: where its far side begins on the line; 0 = not looked yet, -1 = no gap, or out of reach */
+  over: number;
   grace: number;
   quickMount: number;
   safeS: number;
@@ -124,6 +128,7 @@ export function newRider(id: number, g: Ground): Rider {
     takeoffPitch: 0, takeoffYaw: 0, peakY: 0, takeoffV: 0,
     flipDir: 0, spinDir: 0, flipRate: 0,
     tLand: 0, landPitch: 0, probe: 0,
+    helped: false, over: 0,
     grace: 0, quickMount: 0,
     safeS: 6, safeLine: 0,
     crashFor: TUNE.crashTime,
@@ -414,6 +419,7 @@ export function stepRider(r: Rider, g: Ground, dt: number, emit: Emit) {
       s.flipAcc = s.spinAcc = 0;
       r.flipDir = r.spinDir = 0;
       s.airTime = 0;
+      r.over = 0;
     }
     r.sinceGround = 0;
     r.takeoffPitch = s.pitch;
@@ -729,8 +735,39 @@ function probeLanding(r: Rider, g: Ground) {
   r.landPitch = Math.atan2(vy, Math.hypot(s.vx, s.vz)) * 0.6;
 }
 
+/** how much upward speed may be missing, m/s; a perfect hop is worth about 4.5 */
+const CARRY = 9.5;
+const far = { x: 0, y: 0, z: 0, yaw: 0 };
+/**
+ * The big gaps want a hop. Who is fast enough but forgets it, or lets go too early, gets what is missing from the landing help: just
+ * enough to touch down at the top of the far side. A hop of one's own flies further and lands better. Too slow is still too slow.
+ */
+function carry(r: Rider, g: Ground, dt: number) {
+  const s = r.s;
+  if (r.over < 0 || s.airTime > 1 || r.assist < 0.35) return;
+  const vh = Math.hypot(s.vx, s.vz);
+  const lack = () => {
+    const t = Math.max(0.2, (r.over - r.t.s) / vh);
+    g.point(r.t.line, r.over, r.t.d, far);
+    return (far.y + 0.4 - s.y) / t + 0.5 * GRAV * t - s.vy;
+  };
+  if (r.over === 0) {
+    const q = g.w.lines[r.t.line].shapes.find((p) => p.k === 'gap' && Math.abs(r.t.s - p.s0 - p.up - 2) < 6);
+    r.over = q ? q.s0 + q.up + q.top + 2.5 : -1;
+    if (q && (vh < 12 || lack() > CARRY)) r.over = -1;
+    if (r.over < 0) return;
+  }
+  const v = lack();
+  if (v <= 0) return;
+  // some of it forwards, so that nobody seems to hang on a string
+  s.vy += Math.min(v, 13 * dt);
+  s.vx += (s.vx / vh) * Math.min(v, 9) * dt;
+  s.vz += (s.vz / vh) * Math.min(v, 9) * dt;
+}
+
 function stepAir(r: Rider, g: Ground, steerIn: number, lean: number, dt: number) {
   const s = r.s;
+  if (r.helped && s.mode === RiderMode.AIR) carry(r, g, dt);
   if ((r.probe -= dt) <= 0) {
     r.probe = 0.06;
     probeLanding(r, g);

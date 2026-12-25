@@ -1,7 +1,7 @@
 /** The rules of the game without any picture: courses, physics, obstacles, fights, results. */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { newBrain, think } from '../../shared/ai.ts';
-import { DT } from '../../shared/bike.ts';
+import { DT, placeRider } from '../../shared/bike.ts';
 import { hazardPose, gustPush, newPose } from '../../shared/hazards.ts';
 import { mulberry32 } from '../../shared/math.ts';
 import { Sim } from '../../shared/race.ts';
@@ -122,6 +122,27 @@ describe(`${id}: racing`, () => {
     // nobody falls through the world
     for (const r of s.riders) expect(r.s.y - w.hf.h(r.s.x, r.s.z)).toBeGreaterThan(-1.5);
   }, 30000);
+  it('carries whoever forgets to hop over the gaps, if they come at a newcomer\'s speed', () => {
+    for (const q of w.lines[0].shapes.filter((k) => k.k === 'gap'))
+      for (const v of [20, 22, 25]) {
+        const s = race({ riders: ['human'], fighting: false });
+        s.startCountdown(0.05);
+        run(s, 0.1);
+        const r = s.riders[0];
+        r.assist = 0.7;
+        const p = s.ground.point(0, q.s0 - 2, 0, { x: 0, y: 0, z: 0, yaw: 0 });
+        placeRider(r, s.ground, p.x, p.z, p.yaw);
+        Object.assign(r.s, { vx: Math.sin(p.yaw) * v, vz: Math.cos(p.yaw) * v, vy: -v * 0.15, mode: RiderMode.RIDE });
+        let how = '';
+        for (let i = 0; i < 7 * 120 && !how; i++) {
+          Object.assign(r.in, { throttle: r.s.speed < v ? 1 : 0, hop: false, steer: 0 });
+          s.step();
+          for (const e of s.takeEvents()) if (e.t === 'land' && e.airTime > 0.4) how = e.quality;
+        }
+        expect(['perfect', 'good'], `${v} m/s at ${q.s0.toFixed(0)} m`).toContain(how);
+        expect(r.t.s).toBeGreaterThan(q.s0 + q.up + q.top - 1);
+      }
+  }, 20000);
   it('puts a crashed rider back on the trail', () => {
     const s = race({ riders: ['human'], fighting: false });
     s.startCountdown(0.1);
@@ -144,7 +165,7 @@ describe(`${id}: racing`, () => {
 
 /** Things everybody does on the first evening. The game's own input code turns the keys and the stick into riding. */
 describe(`${id}: habits of new players`, () => {
-  const down = (habit: 'W' | 'stick') => {
+  const down = (habit: 'W' | 'stick' | 'hop') => {
     const on: Record<string, (e: unknown) => void> = {};
     const input = new InputManager(defaultControls(), { addEventListener: (n: string, f: (e: unknown) => void) => (on[n] = f) } as never);
     const pad = { id: 'Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 0b13)', index: 0, connected: true, mapping: 'standard', timestamp: 0, axes: [0, 0, 0, 0], buttons: Array.from({ length: 18 }, () => ({ pressed: false, touched: false, value: 0 })) };
@@ -160,7 +181,8 @@ describe(`${id}: habits of new players`, () => {
     const s = race({ riders: [...Array(7).fill('bot'), 'human'], difficulty: 1, seed: 3 });
     const r = s.riders[7];
     r.assist = 0.7;
-    const who = new Human(habit === 'W' ? PEOPLE.regularKeys : PEOPLE.regularPad, 3);
+    const who = new Human(habit === 'stick' ? PEOPLE.regularPad : PEOPLE.regularKeys, 3);
+    let late = 0;
     let falls = 0;
     s.startCountdown(1);
     for (let f = 0; f < 240 * 60 && r.s.finishTime === 0; f++) {
@@ -170,7 +192,9 @@ describe(`${id}: habits of new players`, () => {
         key('KeyD', q.key > 0);
         key('KeyS', q.brake);
         key('KeyW', !q.brake);
-        key('Space', q.hop);
+        // lets go of hop a third of a second after the lip
+        if (q.hop) late = f + 20;
+        key('Space', q.hop || (habit === 'hop' && f < late));
         // forward and to the side at once: the stick is at the rim
         pad.axes[0] = q.steer * 0.95;
         pad.axes[1] = -Math.sqrt(1 - pad.axes[0] ** 2);
@@ -180,14 +204,14 @@ describe(`${id}: habits of new players`, () => {
       }
       input.poll(f / 60);
       input.takeMenu();
-      input.read(habit === 'W' ? 'kb1' : 'pad:0', r.in, r.s.mode === RiderMode.AIR, true);
+      input.read(habit === 'stick' ? 'pad:0' : 'kb1', r.in, r.s.mode === RiderMode.AIR, true);
       s.step();
       s.step();
       for (const e of s.takeEvents()) if (e.t === 'crash' && e.id === 7) falls++;
     }
     return { time: r.s.finishTime, falls };
   };
-  for (const [habit, text] of [['W', 'never letting go of W'], ['stick', 'keeping the stick pushed forward']] as const)
+  for (const [habit, text] of [['W', 'never letting go of W'], ['stick', 'keeping the stick pushed forward'], ['hop', 'letting go of hop too late']] as const)
     it(`${text} gets you down without a pile of falls`, () => {
       const { time, falls } = down(habit);
       expect(time, `after ${falls} falls`).toBeGreaterThan(75);
