@@ -161,3 +161,89 @@ W.__pose = async (o: Record<string, number>) => {
 };
 W.__ready = true;
 lap('ready');
+/** What does each step of a frame cost on the graphics card? Average milliseconds per pass name over some frames. */
+W.__gpu = async (o: Record<string, number>) => {
+  const until = Number(o.t ?? 10);
+  while (race.sim.time < until - 0.7 && race.sim.phase !== 'over') race.update(1 / 30);
+  if (!o.hold) race.cams[0].cut();
+  view.u.shutter.value = 0.5;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const dev = R.backend.device as any;
+  if (!dev.features.has('timestamp-query')) return { error: 'no timers' };
+  for (let i = 0; i < (o.hold ? 6 : 40); i++) {
+    frame(o.hold ? 0 : 1 / 60);
+    if (i % 3 === 2) await dev.queue.onSubmittedWorkDone();
+  }
+  // leave something out to see what it costs
+  const kids = stage.scene.children;
+  if (o.list) return { kids: kids.map((k, i) => `${i}:${k.name || k.type}`).join(' ') } as never;
+  const was = kids.map((k) => k.visible);
+  if (o.hide !== undefined && o.hide >= 0) kids[o.hide].visible = false;
+  const N = 4096;
+  const set = dev.createQuerySet({ type: 'timestamp', count: N });
+  const a = dev.createBuffer({ size: N * 8, usage: 0x0200 | 0x0004 });
+  const b = dev.createBuffer({ size: N * 8, usage: 0x0008 | 0x0001 });
+  const names: string[] = [];
+  const stack: string[] = [];
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const r = R as any;
+  const render = r.render;
+  const encoder = dev.createCommandEncoder;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  r.render = function (s: any, c: any) {
+    stack.push(s.isQuadMesh ? `fx ${s.name || s.material?.name || 'quad'}` : c.isOrthographicCamera || c.isArrayCamera ? 'shadows' : 'scene');
+    try {
+      return render.call(this, s, c);
+    } finally {
+      stack.pop();
+    }
+  };
+  dev.createCommandEncoder = function (d: unknown) {
+    const e = encoder.call(this, d);
+    const begin = e.beginRenderPass;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    e.beginRenderPass = function (q: any) {
+      const i = names.length * 2;
+      if (i + 2 > N) return begin.call(this, q);
+      names.push(stack[stack.length - 1] ?? '?');
+      return begin.call(this, { label: q.label, colorAttachments: q.colorAttachments, depthStencilAttachment: q.depthStencilAttachment, occlusionQuerySet: q.occlusionQuerySet, maxDrawCount: q.maxDrawCount, timestampWrites: { querySet: set, beginningOfPassWriteIndex: i, endOfPassWriteIndex: i + 1 } });
+    };
+    return e;
+  };
+  const F = Number(o.n ?? 30);
+  const marks: number[] = [];
+  for (let i = 0; i < F; i++) {
+    marks.push(names.length);
+    frame(o.hold ? 0 : 1 / 60);
+    // one frame at a time, or their passes would overlap on the card
+    await dev.queue.onSubmittedWorkDone();
+  }
+  r.render = render;
+  dev.createCommandEncoder = encoder;
+  kids.forEach((k, i) => (k.visible = was[i]));
+  const e = dev.createCommandEncoder();
+  e.resolveQuerySet(set, 0, names.length * 2, a, 0);
+  e.copyBufferToBuffer(a, 0, b, 0, N * 8);
+  dev.queue.submit([e.finish()]);
+  await b.mapAsync(1);
+  const t = new BigUint64Array(b.getMappedRange());
+  const sum = new Map<string, number>();
+  let all = 0;
+  marks.push(names.length);
+  for (let f = 0; f < F; f++) {
+    // tile-based cards do the geometry of all passes early on: what a pass costs is the time from the end of the one before
+    const list: { name: string; from: number; to: number }[] = [];
+    const zero = t[marks[f] * 2 + 1];
+    for (let i = marks[f]; i < marks[f + 1]; i++) if (t[i * 2 + 1] > 0n) list.push({ name: names[i], from: t[i * 2] > 0n ? Number(t[i * 2] - zero) / 1e6 : -1e9, to: Number(t[i * 2 + 1] - zero) / 1e6 });
+    list.sort((x, y) => x.to - y.to);
+    let last = Math.min(...list.filter((q) => q.from > -1e8).map((q) => q.from));
+    const start = last;
+    for (const q of list) {
+      sum.set(q.name, (sum.get(q.name) ?? 0) + (q.to - Math.max(last, q.from)) / F);
+      last = Math.max(last, q.to);
+    }
+    all += (last - start) / F;
+  }
+  b.unmap();
+  return { total: +all.toFixed(2), passes: Object.fromEntries([...sum].sort((x, y) => y[1] - x[1]).map(([k, v]) => [k, +v.toFixed(2)])) };
+};
