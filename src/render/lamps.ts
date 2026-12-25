@@ -126,8 +126,10 @@ export class Lamps {
       const l = q.div(d).toVar();
       const e = this.beam(a, b, l, d).toVar();
       const nl = n.dot(l).toVar();
-      // a lamp at head height only grazes the trail ahead: every bump and rut stands out, but flat ground must not go black
-      dif.addAssign(e.mul(nl.add(0.26).div(1.26).max(0)));
+      // a lamp at head height only grazes the trail ahead: every bump and rut stands out, but flat ground must not go black.
+      // What stands upright in the beam gets four times as much; the eye would adapt, a picture burns out. And up there the dark begins.
+      const wall = T.mix(1, 0.5, T.smoothstep(0.3, 0.95, nl)).mul(T.mix(1, 0.3, T.smoothstep(1.5, 13, p.y.sub(a.y))));
+      dif.addAssign(e.mul(nl.add(0.26).div(1.26).max(0)).mul(wall));
       if (!gloss) return;
       const h = l.add(v).normalize();
       const nh = n.dot(h).max(0);
