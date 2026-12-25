@@ -189,6 +189,8 @@ export class Terrain {
 
     // in the desert hollows are not damp, only a little darker
     const moist = this.w.def.biome === 'canyon' ? 0.3 : 1;
+    // (and what is moss elsewhere is a sheet of gravel there: it stays whole)
+    const cushions = this.w.def.biome !== 'canyon';
 
     const shade = T.Fn(() => {
       const p = T.positionWorld.toVar();
@@ -217,7 +219,8 @@ export class Terrain {
       const canopy = cv.r;
       const grass = cv.g.mul(shoulder.mul(0.75).oneMinus()).toVar();
       // moss gives way to litter and earth where the trail begins, and stands in cushions there, not as a lawn
-      const moss = T.smoothstep(0.35, 0.7, cv.b.add(n1.mul(0.22)).add(n3.mul(0.12))).mul(T.mix(T.float(1), T.smoothstep(-0.02, 0.34, n2.add(n3.mul(0.7))), shoulder)).toVar();
+      const mossy = T.smoothstep(0.35, 0.7, cv.b.add(n1.mul(0.22)).add(n3.mul(cushions ? 0.12 : 0)));
+      const moss = (cushions ? mossy.mul(T.mix(T.float(1), T.smoothstep(-0.02, 0.34, n2.add(n3.mul(0.7))), shoulder)) : mossy).toVar();
       const wet = tr.b;
       // gravel comes in patches, not as an even spread
       const stony = T.smoothstep(0.28, 0.5, tr.a.add(n1.mul(0.26)).add(n0.mul(0.1)));
@@ -228,7 +231,7 @@ export class Terrain {
 
       const w: N[] = [
         trail.mul(stony.mul(0.75).oneMinus()).mul(soil.mul(0.55).oneMinus()).mul(margin.mul(0.4).oneMinus()).add(shoulder.mul(0.35)), // 0 packed dirt
-        off.mul(grass.oneMinus()).mul(moss.mul(0.62).oneMinus()).add(shoulder.mul(0.25)), // 1 needles; they lie in the hollows of the moss, too
+        off.mul(grass.oneMinus()).mul(moss.mul(cushions ? 0.62 : 0.8).oneMinus()).add(shoulder.mul(0.25)), // 1 needles; they lie in the hollows of the moss, too
         off.mul(grass.oneMinus()).mul(moss), // 2 mossy ground
         wet.mul(1.4).add(trail.mul(T.smoothstep(0.35, 0.8, n0.add(canopy.mul(0.55)).add(shape.a.sub(0.5).mul(2.2)))).mul(0.85 * moist)), // 3 mud
         rock.mul(3).mul(trail.mul(0.94).oneMinus()), // 4 mossy rock; what people have built and ride on is earth, however steep
@@ -301,7 +304,7 @@ export class Terrain {
           const grey = c.rgb.dot(T.vec3(0.3, 0.59, 0.11));
           c.assign(T.vec4(T.mix(T.vec3(grey), c.rgb, q.sat).mul(T.vec3(...q.tint)), c.a));
           // cushions: pale tops, dark gaps
-          if (l === 2) c.mulAssign(T.vec4(T.vec3(n3.mul(0.6).add(n2.mul(0.35)).add(c.a.mul(0.9)).add(0.5).clamp(0.3, 1.7)), 1));
+          if (l === 2 && cushions) c.mulAssign(T.vec4(T.vec3(n3.mul(0.6).add(n2.mul(0.35)).add(c.a.mul(0.9)).add(0.5).clamp(0.3, 1.7)), 1));
           h.assign(w[l].mul(c.a.mul(0.75).add(0.3)));
         });
         best.assign(best.max(h));
