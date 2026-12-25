@@ -460,16 +460,20 @@ export class Terrain {
         const white = T.mix(rgb(0xacb6c4), rgb(0x888d95), trod.mul(0.75)).mul(T.float(1).add(big.mul(0.06)));
         col.assign(T.mix(col, white, sn.mul(trail.mul(0.16).oneMinus())));
         rough.assign(T.mix(rough, T.mix(T.float(0.86), T.float(0.9), trod), sn));
-        bump.assign(sn.mul(T.mix(T.float(0.8), T.float(0.45), trod)).oneMinus());
+        // up close the crust is pitted and lets the ground below be guessed; from afar it is smooth
+        const crust = falloff(7, 42, dist).toVar();
+        bump.assign(sn.mul(T.mix(T.float(0.8).sub(crust.mul(0.3)), T.float(0.45), trod)).oneMinus());
         // drifts and ripples the wind has carved, and grains that catch the sun
         const drift = (q: N) => T.mx_noise_float(T.vec2(q.x.mul(0.42).add(q.y.mul(0.16)), q.y.mul(0.13))).mul(0.62).add(T.mx_noise_float(T.vec2(q.x.mul(1.7).add(q.y.mul(0.5)), q.y.mul(0.5)).add(9)).mul(0.2));
         const d0 = drift(xz).toVar();
         const lift = sn.mul(falloff(40, 260, dist).mul(0.8).add(0.2)).mul(trod.mul(0.45).oneMinus());
         t.addAssign(T.vec2(drift(xz.add(T.vec2(0.28, 0))).sub(d0), drift(xz.add(T.vec2(0, 0.28))).sub(d0).negate()).mul(1.7).mul(lift));
-        const ripple = T.mx_noise_float(T.vec2(xz.x.mul(6.5).add(xz.y.mul(1.9)), xz.y.mul(1.6))).mul(0.13).mul(lift).mul(falloff(6, 26, dist));
+        const ripple = T.mx_noise_float(T.vec2(xz.x.mul(6.5).add(xz.y.mul(1.9)), xz.y.mul(1.6))).mul(0.24).mul(lift).mul(crust).toVar();
         t.addAssign(T.vec2(ripple, ripple.mul(0.3)));
         // hollows gather blue shade, crests are swept clean
         col.mulAssign(T.mix(T.vec3(1), T.vec3(0.8, 0.87, 0.97), falloff(-0.4, 0.1, d0).mul(sn).mul(0.75)));
+        const pits = T.smoothstep(-0.12, 0.5, n2.mul(0.7).add(n3.mul(0.6))).mul(crust.mul(0.8).add(0.2)).mul(sn);
+        col.mulAssign(T.mix(T.vec3(1), T.vec3(0.8, 0.86, 0.94), pits.mul(0.8)));
         const spark = wx ? T.float(0) : T.smoothstep(0.965, 0.995, T.mx_cell_noise_float(xz.mul(95))).mul(falloff(1.5, 4.5, dist)).mul(sn);
         rough.subAssign(spark.mul(0.6));
         gShine.assign(T.mix(gShine, T.float(0.4).add(spark.mul(2)), sn));
