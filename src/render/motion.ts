@@ -123,7 +123,7 @@ export function smear(tex: N, vel: N, rush: Rush, shutter: N, taps: number, open
     const out = open(plain).toVar();
     const noise = (k: number) => T.interleavedGradientNoise(p.add(T.frameId.mod(16).mul(3.777)).add(k));
     // a short way needs few looks
-    const looks = (l: N): N => T.int(l.div(3)).add(3).min(taps).toVar();
+    const looks = (l: N, max: number): N => T.int(l.div(3.5)).add(2).min(max).toVar();
     const along = (n: N, look: (i: N) => void) => T.Loop({ start: T.int(0), end: n, type: 'int', condition: '<' }, ({ i }: { i: N }) => look(i));
 
     // the strongest movement around here. The tiles must not show, so now and then look into the next one
@@ -152,7 +152,7 @@ export function smear(tex: N, vel: N, rush: Rush, shutter: N, taps: number, open
       const sum = out.mul(w).toVar();
       // a rider who hardly moves keeps his outline; whatever rushes past becomes see-through at its edges
       const back = T.mix(0.35, 1, T.smoothstep(2, 8, l)).toVar();
-      const n = looks(l);
+      const n = looks(l, taps);
       along(n, (i) => {
         const t = T.float(i).add(j).div(T.float(n)).sub(0.5).toVar();
         const at = p.add(v.mul(t)).clamp(T.vec2(0.5), last).toVar();
@@ -171,7 +171,8 @@ export function smear(tex: N, vel: N, rush: Rush, shutter: N, taps: number, open
     });
     T.If(other, () => {
       const j = noise(71.7).toVar();
-      const n = looks(far);
+      // a thin post has to be hit a few times, or its smear is a scatter of dots
+      const n = looks(far, Math.round(taps * 1.4));
       along(n, (i) => {
         const t = T.float(i).add(j).div(T.float(n)).sub(0.5).toVar();
         const at = p.add(dom.mul(t)).clamp(T.vec2(0.5), last).toVar();
