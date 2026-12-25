@@ -196,6 +196,7 @@ nav .btn.on::after { right: .7rem; }
 .slot { position: relative; min-height: 35rem; padding: 2.4rem 1.2rem 1.2rem; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .9rem; overflow: hidden; background: #0d0e0c; border: .16rem dashed #6d6b60; border-radius: .6rem; cursor: pointer; font-size: 1.5rem; font-weight: 700; }
 .slot .ghost { font: italic 900 9rem/.9 'GF Display'; color: var(--ink3); }
 .slot .how { display: flex; flex-wrap: wrap; justify-content: center; gap: .6rem; font-size: 1.7rem; }
+.slot:not(.in) { margin-top: 2.7rem; min-height: 32.3rem; }
 .slot.in { border: 0; justify-content: flex-start; background: linear-gradient(#0000 9rem, var(--ink) 9rem); overflow: visible; padding-top: 2rem; }
 .slot.ready { box-shadow: inset 0 -.5rem 0 var(--acid); }
 .slot.hit { animation: slam 190ms var(--snap); }
@@ -243,12 +244,12 @@ nav .btn.on::after { right: .7rem; }
 .board .row:not(.on) .trk { background: #aaa697; }
 .board .row:not(.on) .trk i { background: #55534a; }
 .board .row.on { background: #fffef8; }
-.board .mix-hue .trk { background: linear-gradient(90deg, red, #ff0, lime, cyan, blue, #f0f, red); }
-.board .mix-sat .trk { background: linear-gradient(90deg, #888, var(--c)); }
-.board .mix-lig .trk { background: linear-gradient(90deg, #000, var(--c), #fff); }
+.board .row.mix-hue .trk { background: linear-gradient(90deg, red, #ff0, lime, cyan, blue, #f0f, red); }
+.board .row.mix-sat .trk { background: linear-gradient(90deg, #888, var(--c)); }
+.board .row.mix-lig .trk { background: linear-gradient(90deg, #000, var(--c), #fff); }
 .board .row[class*='mix-'] .trk i { display: none; }
 .board .row[class*='mix-'] .trk b { background: var(--ink); box-shadow: 0 0 0 .14rem #fff; }
-.board .row[class*='mix-'] .trk { width: 20rem; }
+.board .row[class*='mix-'] .trk { width: 17rem; }
 .swatch { height: 5rem; border-radius: .3rem; box-shadow: inset 0 0 0 .14rem #0003; }
 .fuse { height: .8rem; background: #b5b1a2; margin: 1rem 0; }
 .fuse i { display: block; height: 100%; background: var(--hi); transform-origin: 0 50%; }

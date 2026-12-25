@@ -157,7 +157,6 @@ def vents(x, y, z, S):
     rib = np.minimum(np.abs(x - 0.0) - 0.0022, np.abs(x - 0.0190 - 0.12 * (y - 1.615)) - 0.0018)
     f1 = np.maximum(f, -rib)
     out.append(np.where(z > 0.19, np.maximum(deep(f1, 0.010), -1), 1))
-    out.append(np.where(z > 0.19, np.maximum(f, np.maximum(-(S + 0.018), (S + 0.0065))), 1))
     for k in range(3):
         o = 0.0175 * k
         g = polygon(z, y, [(0.132 + o, 1.6010), (0.1395 + o, 1.6010), (0.1480 + o, 1.6260 + 0.002 * k), (0.1405 + o, 1.6260 + 0.002 * k)], 0.0022)

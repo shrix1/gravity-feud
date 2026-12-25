@@ -112,9 +112,9 @@ def chain_tile(out, W=256, H=256):
         r = np.hypot(X - c, y); g_ = np.where(side, np.where(r < 1.75, .25, g_), g_); g_ = np.where(side, np.where(r < 1.45, 1.0, g_), g_)
     al = np.where(side, body, al)
     x = np.abs(Y - 15)                                        # from above
-    g2 = np.full((H, W), .06); roll = np.zeros((H, W))
+    g2 = np.full((H, W), .14); roll = np.zeros((H, W))
     for c in (0, 12.7, 25.4): roll = np.maximum(roll, e(np.abs(X - c) - 3.7) * np.sqrt(np.clip(1 - ((X - c) / 3.9) ** 2, 0, 1)))
-    g2 = np.where(x < 1.45, .08 + .75 * roll, g2); inner = (X > 9.4) & (X < 28.7) | (X < 3.3); g2 = np.where((x > 1.55) & (x < 2.5) & inner, .55, g2); outer = (X < 16) | (X > 22); g2 = np.where((x > 2.7) & (x < 3.9) & outer, .85, g2); g2 = np.where((x > 2.7) & ~outer, .04, g2)
+    g2 = np.where(x < 1.45, .16 + .30 * roll, g2); inner = (X > 9.4) & (X < 28.7) | (X < 3.3); g2 = np.where((x > 1.55) & (x < 2.5) & inner, .40, g2); outer = (X < 16) | (X > 22); g2 = np.where((x > 2.7) & (x < 3.9) & outer, .46, g2); g2 = np.where((x > 2.7) & ~outer, .16, g2)
     g_ = np.where(side, g_, g2); al = np.where(side, al, 1 - sst(4.2, 4.5, x)); f = noise(np.stack([X, Y, X * 0], -1).reshape(-1, 3), 1.1, 3).reshape(H, W); g_ = g_ * (.86 + .28 * f)
     c = np.stack([g_, g_ * .97, g_ * .92, al], -1); save_img(f'{out}/bike_chain.png', c)
 

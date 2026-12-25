@@ -129,3 +129,22 @@ def compact(v, f, *attrs):
     m = -np.ones(len(v), int)
     m[used] = np.arange(len(used))
     return (v[used], m[f], used) + tuple(a[used] for a in attrs)
+
+
+def drop_crumbs(f, least=12):
+    """Remove tiny loose pieces and duplicate faces left behind by decimation."""
+    f = f[(f[:, 0] != f[:, 1]) & (f[:, 1] != f[:, 2]) & (f[:, 0] != f[:, 2])]
+    _, i = np.unique(np.sort(f, 1), axis=0, return_index=True)
+    f = f[np.sort(i)]
+    n = f.max() + 1
+    lab = np.arange(n)
+    while True:
+        m = lab[f].min(1)
+        new = lab.copy()
+        for k in range(3):
+            np.minimum.at(new, f[:, k], m)
+        if (new == lab).all():
+            break
+        lab = new
+    c = np.bincount(lab[f[:, 0]], minlength=n)
+    return f[c[lab[f[:, 0]]] >= least]

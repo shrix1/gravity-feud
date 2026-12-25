@@ -8,6 +8,7 @@ import type { Gfx, Level } from '../render/gfx.ts';
 import type { Loaders } from '../render/loaders.ts';
 import { type BiomeLook, LOOKS } from '../render/looks.ts';
 import type { Models } from '../render/models.ts';
+import { Props } from '../render/props.ts';
 import { Sky } from '../render/sky.ts';
 import { Terrain } from '../render/terrain.ts';
 import { loadWorld } from './loadworld.ts';
@@ -21,6 +22,7 @@ export class Stage {
   readonly terrain: Terrain;
   readonly foliage: Foliage;
   readonly look: BiomeLook;
+  props!: Props;
 
   static async load(gfx: Gfx, load: Loaders, models: Models, base: string, id: string, level: Level, progress: (p: number, what: string) => void): Promise<Stage> {
     progress(0.02, 'Shaping the mountain');
@@ -34,7 +36,9 @@ export class Stage {
     await models.scatter(world, st.foliage);
     st.foliage.finish();
     st.foliage.setLevel(level);
-    progress(0.8, 'Letting the sun up');
+    progress(0.8, 'Hanging the banners');
+    st.props = await Props.build(world, st.ground, models, sky, base);
+    st.scene.add(st.props.group);
     return st;
   }
 

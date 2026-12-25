@@ -4,7 +4,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from meshlib import *
 from imgutil import dilate
 SC = {   # id: (source, quadrant, scale, sink, moss amount, brightness)
-    'stump_1': ('tree_stump_01', (0, 0), 1.0, -.02, .75, .92), 'stump_2': ('tree_stump_02', (1, 0), 1.05, .02, .85, .92), 'log_1': ('dead_tree_trunk', (0, 1), 1.85, -.05, 1., .95), 'log_2': ('dead_tree_trunk_02', (1, 1), 1.22, -.22, .9, .62)}
+    'stump_1': ('tree_stump_01', (0, 0), 1.3, -.02, .22, .95), 'stump_2': ('tree_stump_02', (1, 0), 1.3, .02, .34, .95), 'log_1': ('dead_tree_trunk', (0, 1), 1.85, -.05, .62, .95), 'log_2': ('dead_tree_trunk_02', (1, 1), 1.22, -.22, .55, .62)}
 Q = 1024
 
 
@@ -27,8 +27,8 @@ if __name__ == '__main__':
     for i, (src, (qx, qy), sc, sink, moss, br) in SC.items():
         D = np.load(f'{WORK}/scan_{i}.npz'); L = lambda k, m='RGB': np.asarray(Image.open(f'{SRC}/{src}/textures/{src}_{k}_2k.jpg').convert(m).resize((Q, Q), Image.BOX)).astype(np.float32) / 255
         col, nor, arm = L('diff') * br, L('nor_gl') * 2 - 1, L('arm'); g, m = texgrid(D, sc); n, p = g[..., :3], g[..., 3:]; n /= np.maximum(np.linalg.norm(n, axis=-1, keepdims=True), 1e-6)
-        up = n[..., 1] + .55 * nor[..., 1] * 0 + .5 * (noise3(p, 2.6, 1) - .5) + .55 * (noise3(p, 7, 2) - .5) + .35 * (noise3(p, 22, 3) - .5); edge = .62 - .55 * moss; k = np.clip((up - edge) / .34, 0, 1); k = k * k * (3 - 2 * k)
-        lum = ms @ np.array([.3, .6, .1]); d = np.clip(lum / lum.mean(), .4, 1.9)[..., None]; hue = noise3(p, 3.1, 5)[..., None]; mc = (np.array([.235, .285, .085]) * (1 - hue) + np.array([.33, .36, .12]) * hue) * (d ** .8) * (.8 + .4 * noise3(p, 40, 6)[..., None])
+        up = n[..., 1] + .55 * nor[..., 1] * 0 + .95 * (noise3(p, 2.4, 1) - .5) + .8 * (noise3(p, 6.5, 2) - .5) + .5 * (noise3(p, 21, 3) - .5) + .3 * (noise3(p, 60, 4) - .5) + .8 * (1 - arm[..., 0]); edge = 1.02 - .62 * moss; k = np.clip((up - edge) / .34, 0, 1); k = k * k * (3 - 2 * k)
+        lum = ms @ np.array([.3, .6, .1]); d = np.clip(lum / lum.mean(), .4, 1.9)[..., None]; hue = noise3(p, 3.1, 5)[..., None]; mc = (np.array([.165, .195, .075]) * (1 - hue) + np.array([.27, .275, .10]) * hue) * (d ** .8) * (.8 + .4 * noise3(p, 40, 6)[..., None])
         col = col * (1 - k[..., None]) * (1 - .25 * np.clip(.35 - k, 0, .35)[..., None]) + mc * k[..., None]; nn = nor * (1 - k[..., None] * .75) + msn * k[..., None] * .75; nn /= np.maximum(np.linalg.norm(nn, axis=-1, keepdims=True), 1e-6)
         orm = np.dstack([arm[..., 0] * (1 - .15 * k), arm[..., 1] * (1 - k) + .95 * k, arm[..., 0] * 0]); sl = np.s_[qy * Q:(qy + 1) * Q, qx * Q:(qx + 1) * Q]; solid = ndi.binary_dilation(m, iterations=1); C[sl] = dilate(col, solid, False); NM[sl] = nn; O[sl] = orm
         lods = []; tris = []

@@ -9,7 +9,7 @@ const TEX = {}, GEO = {}, MAT = {}, TRANS = window.TRANS = { fir: '#7fa016', pin
 const tex = ( u, srgb, wrap ) => TEX[ u ] ??= ( u.endsWith( 'ktx2' ) ? ktx : tl ).loadAsync( u ).then( t => { t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; if ( wrap ) t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; if ( ! u.endsWith( 'ktx2' ) ) t.flipY = false; t.needsUpdate = true; return t; } );
 async function material( name, ex ) {
 	const k = name + ex.family; if ( MAT[ k ] ) return MAT[ k ]; const A = '/assets/', T = { color: await tex( A + ex.color, 1, name === 'bark' ), normal: await tex( A + ex.normal, 0, name === 'bark' ) }; if ( ex.orm ) T.orm = await tex( A + ex.orm, 0, 1 );
-	return MAT[ k ] = name === 'leaf' ? leafMaterial( T, TRANS[ ex.family ] ) : barkMaterial( T, { moss: ex.family === 'pine' ? .5 : .75 } );
+	const m = MAT[ k ] = name === 'leaf' ? leafMaterial( T, TRANS[ ex.family ] ) : barkMaterial( T, { moss: ex.family === 'pine' ? .5 : ex.family === 'dead' ? 0 : .75 } ); m.userData.T = T; if ( name === 'bark' ) m.userData.albedo = m.colorNode; return m;
 }
 window.model = async function ( url ) {
 	return GEO[ url ] ??= gltf.loadAsync( url ).then( async g => { const lods = {}; g.scene.updateMatrixWorld( true );
@@ -40,3 +40,23 @@ window.scene = async function ( J ) {
 	return { tris: Math.round( tris ), draws, items: items.length, backend: R.backend.constructor.name };
 };
 window.ready = true;
+// ---- impostor baking: 8 orthographic views, 4x4 supersampled, returned as float averages (premultiplied by coverage)
+window.bakeImpostor = async function ( url, lod, W = 256, H = 512, SS = 4, pad = 1.03 ) {
+	const md = await model( url ), S = new THREE.Scene(), parts = md[ 'LOD' + lod ], box = new THREE.Box3(); let rad = 0;
+	for ( const p of parts ) { p.geo.computeBoundingBox(); box.union( p.geo.boundingBox ); const a = p.geo.attributes.position; for ( let i = 0; i < a.count; i ++ ) rad = Math.max( rad, Math.hypot( a.getX( i ), a.getZ( i ) ) ); }
+	const w = 2 * rad * pad, h = box.max.y * 1.015, cam = new THREE.OrthographicCamera( - w / 2, w / 2, h, 0, .1, 200 ), data = TSL.attribute( 'color', 'vec4' );
+	const mk = ( p, normal ) => { const m = new THREE.MeshBasicNodeMaterial( { side: p.name === 'leaf' ? THREE.DoubleSide : THREE.FrontSide } ), src = p.mat, t = src.userData.T, uv = TSL.uv(); const c = TSL.texture( t.color, uv );
+		if ( p.name === 'leaf' ) m.alphaTest = .4; const a = p.name === 'leaf' ? c.a : TSL.float( 1 );
+		if ( normal ) { const n = src.normalNode.mul( .5 ).add( .5 ); m.colorNode = TSL.vec4( n, a ); m.fragmentNode = null; } else m.colorNode = TSL.vec4( p.name === 'leaf' ? c.rgb : ( src.userData.albedo || c.rgb ), a );
+		m.fog = false; m.toneMapped = false; return m; };
+	const mkAO = p => { const m = mk( p, false ), c = TSL.texture( p.mat.userData.T.color, TSL.uv() ); m.colorNode = TSL.vec4( TSL.vec3( data.b ), p.name === 'leaf' ? c.a : 1 ); return m; };
+	const rt = new THREE.RenderTarget( W * SS, H * SS, { type: THREE.HalfFloatType, format: THREE.RGBAFormat, colorSpace: THREE.LinearSRGBColorSpace, generateMipmaps: false } ), out = new Float32Array( 8 * W * H * 8 );   // rgb a nx ny nz ao
+	const half = THREE.DataUtils.fromHalfFloat, tm = R.toneMapping, ms = parts.map( p => { const m = new THREE.Mesh( p.geo, null ); S.add( m ); return m; } ); R.toneMapping = THREE.NoToneMapping; const cc = R.getClearColor( new THREE.Color() ).clone(), ca = R.getClearAlpha(); R.setClearColor( 0x000000, 0 );
+	for ( const pass of [ 0, 1, 2 ] ) { parts.forEach( ( p, i ) => ms[ i ].material = pass === 2 ? mkAO( p ) : mk( p, pass === 1 ) );
+		for ( let k = 0; k < 8; k ++ ) { const y = k * Math.PI / 4; cam.position.set( Math.sin( y ) * 100, 0, Math.cos( y ) * 100 ); cam.lookAt( 0, 0, 0 ); cam.updateMatrixWorld(); R.setRenderTarget( rt ); R.clear(); R.render( S, cam );
+			const px = await R.readRenderTargetPixelsAsync( rt, 0, 0, W * SS, H * SS ), isH = px instanceof Uint16Array, st = px.length / ( W * SS * H * SS ), f = v => isH ? half( v ) : v;
+			for ( let j = 0; j < H * SS; j ++ ) for ( let i = 0; i < W * SS; i ++ ) { const o = ( j * W * SS + i ) * st; if ( f( px[ o + 3 ] ) < .3 ) continue; const q = ( ( ( j / SS ) | 0 ) * W * 8 + k * W + ( ( i / SS ) | 0 ) ) * 8;
+				if ( pass === 0 ) { out[ q ] += f( px[ o ] ); out[ q + 1 ] += f( px[ o + 1 ] ); out[ q + 2 ] += f( px[ o + 2 ] ); out[ q + 3 ] += 1; } else if ( pass === 1 ) { out[ q + 4 ] += f( px[ o ] ) * 2 - 1; out[ q + 5 ] += f( px[ o + 1 ] ) * 2 - 1; out[ q + 6 ] += f( px[ o + 2 ] ) * 2 - 1; } else out[ q + 7 ] += f( px[ o ] ); } } }
+	R.setRenderTarget( null ); R.toneMapping = tm; R.setClearColor( cc, ca ); rt.dispose(); let s = ''; const b = new Uint8Array( out.buffer ), C = 0x8000; for ( let i = 0; i < b.length; i += C ) s += String.fromCharCode.apply( null, b.subarray( i, i + C ) );
+	return { w, h, ss: SS * SS, data: btoa( s ) };
+};

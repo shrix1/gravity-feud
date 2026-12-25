@@ -55,7 +55,7 @@ for (const [lod, L] of LODS.entries()) {
   const mine = parts.filter((p) => p.lods.includes(lod)); let res = mine.map((p) => p.idx), err = 0;
   const count = (r) => r.reduce((s, i) => s + i.length / 3, 0);
   if (lod) { let lo = 1e-4, hi = .06; for (let k = 0; k < 16; k++) { err = Math.sqrt(lo * hi); res = mine.map((p) => reduce(p, err, L)); if (count(res) > L.budget) lo = err; else hi = err; } err = hi; res = mine.map((p) => reduce(p, err, L)); }
-  const doc = new Document(); doc.createBuffer(); const scene = doc.createScene('bike'); const nodes = {}, mats = {};
+  const doc = new Document(); doc.createBuffer(); const scene = doc.createScene(''); /* unnamed: a scene called bike would make three.js rename the node to bike_1 */ const nodes = {}, mats = {};
   for (const [k, n] of Object.entries(src.nodes)) nodes[k] = doc.createNode(k).setTranslation(n.t).setRotation(n.r);
   for (const [k, n] of Object.entries(src.nodes)) n.parent ? nodes[n.parent].addChild(nodes[k]) : scene.addChild(nodes[k]);
   const lin = (c) => [...c, 1];

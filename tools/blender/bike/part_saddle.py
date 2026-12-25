@@ -7,7 +7,7 @@ from geo import *
 
 AX = np.array([0, 1., -.300]); AX /= np.linalg.norm(AX)
 TOPC = np.array([0, .776, seat_tube(.776)])
-SAD = np.array([0, .8520, -.2830])             # top centre of the saddle, also the `seat` empty
+SAD = np.array([0, .8620, -.2650])             # top centre of the saddle, also the `seat` empty
 PITCH = math.radians(7)                        # nose up
 
 
@@ -31,9 +31,9 @@ def saddle_field():
 
 def build():
     out = []; add = lambda *ms: out.extend(('frame', 'world', m) for m in ms if m is not None)
-    head = TOPC + AX * .0290
-    add(lathe([(.0154, -.020), (.0154, .024)], 20, 'metal_dark').at(TOPC, TOPC + AX))
-    clamp = U(.006, cyl(TOPC + AX * .014, TOPC + AX * .034, .0158, .003, .0130), box(head + [0, .0055, -.002], (.0175, .0055, .0200), .003), cyl(head + [-.0205, .010, -.002], head + [.0205, .010, -.002], .0075, .001))
+    head = TOPC + AX * .0395
+    add(lathe([(.0154, -.020), (.0154, .035)], 20, 'metal_dark').at(TOPC, TOPC + AX))
+    clamp = U(.006, cyl(TOPC + AX * .0245, TOPC + AX * .0445, .0158, .003, .0130), box(head + [0, .0055, -.002], (.0175, .0055, .0200), .003), cyl(head + [-.0205, .010, -.002], head + [.0205, .010, -.002], .0075, .001))
     add(solid('post_head', clamp, head - .035, head + .035, .0010, 200, 'metal_dark', eps=2e-4))
     add(solid('saddle', saddle_field(), SAD - [.075, .045, .140], SAD + [.075, .035, .140], .0016, 560, 'saddle', eps=4e-4))
     # rails

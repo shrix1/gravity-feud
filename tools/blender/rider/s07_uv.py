@@ -96,7 +96,50 @@ def helmet_groups(v, f):
     return g
 
 
-CHARTS = {"visor": 8, "goggle_lens": 1, "goggle_frame": 9, "strap": 6, "pads": 5, "gloves_l": 13, "gloves_r": 13, "shoes_l": 15, "shoes_r": 15}
+def components(f, lab):
+    """Split labels into edge-connected pieces."""
+    ed = {}
+    for i, t in enumerate(f.tolist()):
+        for a, b in ((t[0], t[1]), (t[1], t[2]), (t[2], t[0])):
+            ed.setdefault((min(a, b), max(a, b)), []).append(i)
+    par = list(range(len(f)))
+
+    def find(i):
+        while par[i] != i:
+            par[i] = par[par[i]]
+            i = par[i]
+        return i
+    for q in ed.values():
+        for j in q[1:]:
+            if lab[q[0]] == lab[j]:
+                par[find(j)] = find(q[0])
+    return np.unique([find(i) for i in range(len(f))], return_inverse=True)[1]
+
+
+def euler(f):
+    e = np.unique(np.sort(np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]]), 1), axis=0)
+    return len(np.unique(f)) - len(e) + len(f)
+
+
+def make_disks(v, f, lab):
+    """Cut every chart that is not a topological disk in half until all are."""
+    c = v[f].mean(1)
+    lab = components(f, lab)
+    for _ in range(9):
+        bad = [k for k in range(lab.max() + 1) if (lab == k).sum() > 3 and euler(f[lab == k]) != 1]
+        if not bad:
+            break
+        for k in bad:
+            m = np.where(lab == k)[0]
+            q = c[m] - c[m].mean(0)
+            ax = np.linalg.svd(q, full_matrices=False)[2][0]
+            t = q @ ax
+            lab[m[t > np.median(t)]] = lab.max() + 1
+        lab = components(f, lab)
+    return lab
+
+
+CHARTS = {"visor": 8, "goggle_lens": 1, "goggle_frame": 9, "strap": 6, "pads": 5, "gloves_l": 13, "gloves_r": 13, "shoes_l": 9, "shoes_r": 9}
 
 
 def unwrap(ob, name, v, f):
@@ -106,6 +149,8 @@ def unwrap(ob, name, v, f):
         lab = None
     else:
         lab = clusters(v, f, CHARTS[name], 0.45 if name.startswith("gloves") else 0.25)
+    if lab is not None:
+        lab = make_disks(v, f, lab)
     me = ob.data
     bm = bmesh.new()
     bm.from_mesh(me)
@@ -131,6 +176,21 @@ def unwrap(ob, name, v, f):
     bpy.ops.mesh.select_all(action="SELECT")
     bpy.ops.uv.unwrap(method="MINIMUM_STRETCH", fill_holes=True, iterations=40, margin=0.002)
     bpy.ops.object.mode_set(mode="OBJECT")
+    if lab is not None:                                   # planar fallback where the solver gave up
+        uv = loops_uv(me).reshape(-1, 3, 2)
+        for k in range(lab.max() + 1):
+            m = lab == k
+            e1, e2 = uv[m][:, 1] - uv[m][:, 0], uv[m][:, 2] - uv[m][:, 0]
+            d = e1[:, 0] * e2[:, 1] - e1[:, 1] * e2[:, 0]
+            P = v[f[m]]
+            n = np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0])
+            if np.abs(d).sum() < 1e-7 or min((d > 0).sum(), (d < 0).sum()) > 0.15 * m.sum():
+                nn = L.unit(n.sum(0))
+                a = L.unit(np.cross(nn, [0, 0, 1.0] if abs(nn[2]) < 0.9 else [0, 1.0, 0]))
+                b = np.cross(nn, a)
+                uv[m] = np.stack([P @ a, P @ b], -1)
+                print("  planar fallback", name, "chart", k, "faces", m.sum())
+        me.uv_layers.active.data.foreach_set("uv", uv.astype(np.float32).ravel())
     return lab
 
 

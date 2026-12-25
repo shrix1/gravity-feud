@@ -75,13 +75,16 @@ def to_mesh(a, org, h):
     return p, q, n
 
 
-def save(name, p, q, n, target, w, extra=None, mirror=True, keep=None):
-    """Save hi and low versions for the left side and mirrored for the right side."""
+def save(name, p, q, n, target, w, extra=None, mirror=True, plain=None):
+    """Save hi and low versions for the left side and mirrored for the right side.
+    plain: (p, q) of a version without fine relief to build the light mesh from."""
     t = np.concatenate([q[:, [0, 1, 2]], q[:, [0, 2, 3]]])
-    ob = B.mesh_obj(name, p, q)
+    ob = B.mesh_obj(name, *(plain or (p, q)))
     m = ob.modifiers.new("d", "DECIMATE")
-    m.ratio = target / len(t)
+    m.ratio = target / (2 * len(ob.data.polygons))
     lv, lf = B.get_mesh(ob, evaluated=True)
+    lf = L.drop_crumbs(lf)
+    lv, lf, _ = L.compact(lv, lf)
     bpy.data.objects.remove(ob)
     for s in ("l", "r") if mirror else ("",):
         mm = MX if s == "r" else np.ones(3)
@@ -235,6 +238,7 @@ def shoe():
     stay = 0.0016 * H.plateau(lane, 0.0012) * H.plateau(0.0150 - lane, 0.0014) * smoothstep(0.050, 0.060, Z) * smoothstep(0.172, 0.160, Z)
     up = up - stay
     up = H.smin(up, ton, 0.002)
+    up_plain = up
     # laces
     for k in range(5):
         zk = 0.086 + 0.0165 * k
@@ -248,11 +252,13 @@ def shoe():
     st = np.where((Z > 0.02) & (Y > 0.040), st, 1)
     st = H.smax(st, 0.052 - Y, 0.001)
     up = H.smin(up, st, 0.0006)
+    up_plain = H.smin(up_plain, st, 0.0006)
     # sole: thick cup sole with a groove and a lugged bottom
     s_top = 0.0290 + spring * 0.9 + 0.0030 * smoothstep(0.19, 0.24, Z)
     yb = spring
     wall = out - 0.0008 * np.cos((Y - 0.014) / 0.014 * np.pi)
     sole = H.smax(H.smax(wall, Y - s_top, 0.003), yb - Y, 0.003)
+    pl, ql, _ = to_mesh(H.smin(up_plain, H.smax(H.smax(out, Y - s_top, 0.003), yb - Y, 0.003), 0.0010), lo, h)
     sole = H.smax(sole, -(np.hypot(out - 0.0002, Y - s_top + 0.0085) - 0.0013), 0.0008)
     sole = H.smax(sole, -(np.hypot(out - 0.0002, Y - s_top + 0.0170) - 0.0010), 0.0008)
     gx, gz = x / 0.0150, Z / 0.0130
@@ -278,7 +284,7 @@ def shoe():
 
     def w(x_):
         return np.tile(one("foot_l"), (len(x_), 1))
-    save("shoes", p, q, n, 1050, w, dict(pid=pid.astype(np.int8)))
+    save("shoes", p, q, n, 950, w, dict(pid=pid.astype(np.int8)), plain=(pl, ql))
 
 
 # ------------------------------------------------------------------------------------------------ neck and socks

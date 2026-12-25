@@ -40,7 +40,7 @@ export const blackpine: TrackDef = {
     { name: 'rejoin', len: 46, g: 15, w: 9.5, zone: 'forest', f: [{ k: 'arch', at: 32, label: 'check' }] },
     { turn: -74, r: 40, g: 12, w: 9, zone: 'forest' },
     // 3 logging road gap, then the steepest dirt on the hill
-    { name: 'road gap', len: 74, g: 13, w: 10, zone: 'forest', f: [{ k: 'kick', at: 30, h: 1.7, up: 8 }, { k: 'drop', at: 40, h: 3.6, run: 13 }, { k: 'prop', at: 49, id: 'road', off: 0 }] },
+    { name: 'road gap', len: 74, g: 13, w: 10, zone: 'forest', f: [{ k: 'kick', at: 30, h: 1.7, up: 8 }, { k: 'drop', at: 40, h: 3.6, run: 13 }, { k: 'prop', at: 50, id: 'road', off: 0 }] },
     { name: 'elevator', len: 62, g: 38, w: 10, zone: 'forest', gully: 0.9, f: [{ k: 'pickup', at: 40, kind: 'energy', off: -2 }] },
     // 4 old growth: narrow, dark, rooty
     { name: 'old growth', turn: 52, r: 34, g: 10, w: 7.5, zone: 'oldgrowth', surf: Surf.LOAM, rough: 0.35, f: [{ k: 'roots', at: 6, len: 22, n: 13 }] },

@@ -71,7 +71,7 @@ export class Models {
     const items = [...rocks, ...plants].filter((i) => i.biome.includes(biome));
     await Promise.all(
       w.scatter.map(async (set) => {
-        const kinds = items.filter((i) => i.kind === set.kind || (i.kind === 'cliff' && set.kind === 'rockL' && false));
+        const kinds = items.filter((i) => i.kind === set.kind);
         const n = Math.max(1, kinds.length);
         // share the places out over the variants
         const lists: number[][] = Array.from({ length: n }, () => []);
@@ -93,9 +93,12 @@ export class Models {
 
   private async species(k: ItemInfo, kind: ScatterKind) {
     const g = await this.load.gltf.loadAsync(this.base + k.file);
-    const leafy = !kind.startsWith('rock');
+    const leafy = !kind.startsWith('rock') && kind !== 'cliff';
+    // stones come in all sizes; bring them to the size the physics expects
+    const fit = ({ rockL: 1.55, rockM: 0.62, rockS: 0.17 } as Record<string, number>)[kind];
+    const grow = fit ? fit / k.radius : 1;
     const lods: SpeciesLod[] = [];
-    const far = k.switch ?? (kind === 'rockL' ? [30, 90, 420] : kind === 'rockM' ? [16, 48, 150] : kind === 'rockS' ? [7, 20, 48] : [14, 40, 90]);
+    const far = k.switch ?? (kind === 'cliff' ? [38, 110, 500] : kind === 'rockL' ? [30, 90, 420] : kind === 'rockM' ? [16, 48, 150] : kind === 'rockS' ? [7, 20, 48] : [14, 40, 90]);
     const own: Record<string, PartMaterial> = {};
     if (k.tex) {
       const [map, normalMap, orm] = await Promise.all([this.texture(k.tex.color, true), k.tex.normal ? this.texture(k.tex.normal, false) : null, k.tex.orm ? this.texture(k.tex.orm, false) : null]);
@@ -112,6 +115,7 @@ export class Models {
         const src = m.material as THREE.MeshStandardMaterial;
         const geo = m.geometry.clone();
         geo.applyMatrix4(m.matrixWorld);
+        if (grow !== 1) geo.scale(grow, grow, grow);
         const isLeaf = /leaf|card|grass|foliage/i.test(src.name);
         const mat: PartMaterial = own.rock ?? {
           kind: isLeaf ? 'leaf' : 'bark',
@@ -137,7 +141,7 @@ export class Models {
       lods.push({ parts: [{ geometry: c, material: { kind: 'card', map, normalMap, alphaTest: 0.42, translucency: k.translucency ? new THREE.Color(k.translucency).getHex() : undefined, views: k.imp.views } }], far: 1500, shadow: false });
     }
     const tall = kind.startsWith('tree') || kind === 'snag';
-    return { name: k.id, lods, radius: Math.max(k.radius, k.height / 2), height: k.height, thin: ['grass', 'fern', 'flower', 'debris', 'rockS', 'bush'].includes(kind), casts: tall || leafy === false };
+    return { name: k.id, lods, radius: Math.max(k.radius, k.height / 2) * grow, height: k.height * grow, thin: ['grass', 'fern', 'flower', 'debris', 'rockS', 'bush'].includes(kind), casts: tall || leafy === false };
   }
 }
 

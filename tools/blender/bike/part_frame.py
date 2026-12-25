@@ -96,8 +96,12 @@ def guard_field(ff):
     """Down tube guard: an offset skin of the real frame, trimmed to an outline."""
     d = np.array([0, .872 - .418, .262 + .136]); d /= np.linalg.norm(d); up = np.cross([1, 0, 0], d); up *= -1 if up[1] < 0 else 1
     under = HALF(up, np.array([0, .545, -.032]) - up * .0165)
-    reg = INT(.012, OFF(ff, .0032), under, HALF(d, (0, .690, .104)), HALF(-d, (0, .345, -.205)), HALF((0, 0, -1), (0, 0, -.222)))
-    return SUB(.0015, reg, *[box(np.array([0, .545, -.032]) + d * t - up * .0385, (.0200, .0032, .0030), .002, np.stack([[1, 0, 0], up, d])) for t in np.linspace(-.105, .125, 9)])
+    along = lambda P: (P[:, 1] - .545) * d[1] + (P[:, 2] + .032) * d[2]
+    def skin(P):  # raised pads with shallow grooves: the skin only gets thinner, so paint never shows through
+        t = along(P); w = np.abs(P[:, 0]); g_ = np.abs((t + w * .35 + .5) % .0290 - .0145)
+        cut = np.clip((g_ - .0118) / .0014, 0, 1) * np.clip((.0245 - w) / .002, 0, 1) * np.clip((.150 - np.abs(t - .005)) / .004, 0, 1)
+        return ff(P) - (.0034 - .0017 * cut).astype(P.dtype)
+    return INT(.012, skin, under, HALF(d, (0, .690, .104)), HALF(-d, (0, .345, -.205)), HALF((0, 0, -1), (0, 0, -.222)))
 
 
 def bumper_field(ff):
@@ -136,12 +140,12 @@ def swingarm():
 
 def protector_field(sf):
     """Ribbed chainstay protector on the drive side."""
-    reg = INT(.004, OFF(sf, .0028), plate([(.500, -.262), (.448, -.500), (.380, -.500), (.400, -.262)], -.07, -.036, r=.002),
-              lambda P: -(P[:, 1] - np.interp(P[:, 2], [-.54, -.44, -.34, -.255], [.383, .409, .436, .459]).astype(P.dtype)) + .002)
-    ribs = [box((-.05, .47, z), (.03, .06, .0042), .002, np.stack([[1, 0, 0], [0, .97, -.24], [0, .24, .97]])) for z in np.linspace(-.475, -.285, 11)]
-    base = OFF(sf, .0012)
-    r2 = U(0, *ribs)
-    return lambda P: np.maximum(reg(P), np.minimum(r2(P), base(P)))
+    zz, yy = [-.54, -.44, -.34, -.255], [.383, .409, .436, .459]
+    def skin(P):  # rubber ribs: one skin whose thickness ripples along the stay
+        r = .5 + .5 * np.cos((P[:, 2] + .24 * P[:, 1]) * 2 * np.pi / .0185); r = np.clip(r * 1.9 - .35, 0, 1); r = r * r * (3 - 2 * r)
+        return sf(P) - (.0013 + .0021 * r).astype(P.dtype)
+    lower = lambda P: -(P[:, 1] - np.interp(P[:, 2], zz, yy).astype(P.dtype)) + .0098    # stops above the machined recess
+    return INT(.002, skin, lower, plate([(.500, -.268), (.456, -.468), (.380, -.480), (.400, -.268)], -.07, -.036, r=.002))
 
 
 def rocker_l():

@@ -1,10 +1,10 @@
-# Copied to public/_headers so that Vite puts it into dist/. Files under /assets/ built by Vite carry a hash in their name.
-/assets/*
+# Copy to public/_headers so that Vite puts it into dist/.
+# Vite's own output has a hash in its name and may be kept for ever. Models and textures from public/assets/ have none:
+# they keep the default (ask each time, answered with 304), so only these endings are listed.
+/assets/*.js
   Cache-Control: public, max-age=31536000, immutable
-/
-  Cache-Control: no-cache
-/index.html
-  Cache-Control: no-cache
+/assets/*.css
+  Cache-Control: public, max-age=31536000, immutable
 /*
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin

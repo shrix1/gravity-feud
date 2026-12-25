@@ -115,6 +115,12 @@ const KEYS: [string, number][][] = [
 export function keyDrawing(c: ControlSettings): string {
   const does = (m: KeyMap, code: string) => (Object.keys(m) as (keyof KeyMap)[]).filter((a) => m[a].includes(code) && !(['up', 'down'] as string[]).includes(a)).map((a) => (a === 'left' ? 'Left' : a === 'right' ? 'Right' : ACTION_LABEL[a as Action]))[0];
   const U = 66;
+  /** two words on a small key go on two lines */
+  const caption = (t: string, w: number) => {
+    const words = w < 80 && t.includes(' ') ? t.split(' ') : [t];
+    const size = Math.min(20, (w - 6) / (Math.max(...words.map((x) => x.length)) * 0.44)).toFixed(1);
+    return words.map((x, i) => `<text class="ka" style="font-size:${size}px" x="${w / 2}" y="${words.length > 1 ? 47 + i * 19 : 58}" text-anchor="middle">${esc(x)}</text>`).join('');
+  };
   let out = '';
   KEYS.forEach((row, r) => {
     let x = 4;
@@ -122,7 +128,7 @@ export function keyDrawing(c: ControlSettings): string {
       if (code) {
         const a = does(c.kb1, code), b = does(c.kb2, code);
         const who = a ? 'k1' : b ? 'k2' : '';
-        out += `<g class="key ${who}" transform="translate(${x} ${r * 84 + 6})"><rect width="${w * U - 6}" height="76" rx="8"/><text class="kc" x="9" y="24">${esc(keyLabel(code))}</text>${a || b ? `<text class="ka" style="font-size:${Math.min(20, ((w * U - 6 - 8) / ((a ?? b)!.length * 0.44))).toFixed(1)}px" x="${(w * U - 6) / 2}" y="60" text-anchor="middle">${esc((a ?? b)!)}</text>` : ''}</g>`;
+        out += `<g class="key ${who}" transform="translate(${x} ${r * 84 + 6})"><rect width="${w * U - 6}" height="76" rx="8"/><text class="kc" x="9" y="24">${esc(keyLabel(code))}</text>${a || b ? caption((a ?? b)!, w * U - 6) : ''}</g>`;
       }
       x += w * U;
     }

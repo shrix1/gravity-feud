@@ -36,6 +36,8 @@ const H = ['highline'];
 const m1 = (n) => new RegExp(`set_01_rock0${n}$`);
 const m2 = (n) => new RegExp(`set_02_rock${n}$`);
 
+const PIER = { set: 'pier', atlas: ['modular_wooden_pier_planks', 'modular_wooden_pier_poles'], size: 768 };
+
 export const ASSETS = {
   evergreen: [
     rock('boulder_big_a', 'rockL', E, 'boulder_01', { scale: 2.3, reproject: [1, 2] }),
@@ -52,7 +54,25 @@ export const ASSETS = {
     rock('stone_small_c', 'rockS', EH, 'rock_moss_set_02', { pick: m2('10'), scale: 0.22 }),
     rock('stone_small_d', 'rockS', EH, 'rock_moss_set_02', { pick: m2('07'), scale: 0.26 }),
   ],
-  props: [],
+  props: [
+    // pier kit: one texture set (planks | poles side by side) for every piece
+    prop('pier_plank', 'modular_wooden_pier', 'wood', { pick: /pier_planks$/, part: 0, lods: [760, 160, 40], ...PIER }),
+    prop('pier_deck', 'modular_wooden_pier', 'wood', { pick: /pier_planks$/, lods: [5000, 1000, 240], ...PIER }),
+    prop('pier_post', 'modular_wooden_pier', 'wood', { pick: /pier_poles$/, part: 1, lods: [830, 200, 40], col: 'cylinder', ...PIER }),
+    prop('pier_beam', 'modular_wooden_pier', 'wood', { pick: /section_01$/, mat1: /poles/, part: 1, lods: [900, 200, 40], ...PIER }),
+    prop('pier_section', 'modular_wooden_pier', 'wood', { pick: /section_02$/, lods: [5000, 1100, 300], col: 'none', ...PIER }),
+    prop('tyre_old', 'old_tyre', 'plastic', { lods: [2880, 800, 160] }),
+    prop('crate_a', 'wooden_crate_01', 'wood'),
+    prop('crate_b', 'wooden_crate_02', 'wood'),
+    prop('barrel_steel', 'barrel_03', 'metal', { lods: [1473, 500, 120], col: 'cylinder' }),
+    prop('barrel_wood', 'wine_barrel_01', 'wood', { col: 'cylinder' }),
+    prop('picnic_table', 'wooden_picnic_table', 'wood'),
+    prop('bench_painted', 'painted_wooden_bench', 'wood', { lods: [630, 400, 120] }),
+    prop('barrier_concrete', 'concrete_road_barrier_02', 'rock'),
+    prop('ladder_wood', 'wooden_ladder', 'wood'),
+    prop('megaphone', 'Megaphone_01', 'plastic', { col: 'none' }),
+    prop('generator', 'portable_generator', 'metal'),
+  ],
   canyon: [],
   highline: [],
 };
@@ -91,7 +111,7 @@ async function source(id) {
 }
 
 /** all triangles of the picked nodes, in world space, as unindexed-then-welded arrays; `slot` = material name per vertex */
-function gather(doc, pick) {
+function gather(doc, pick, mat1) {
   const tris = [];
   let overflow = 0;
   for (const node of doc.getRoot().listNodes()) {
@@ -104,6 +124,7 @@ function gather(doc, pick) {
       const T = prim.getAttribute('TEXCOORD_0');
       const I = prim.getIndices();
       const mat = prim.getMaterial().getName();
+      if (mat1 && !mat1.test(mat)) continue;
       const v = [];
       for (let k = 0; k < P.getCount(); k++) {
         const p = P.getElement(k, []);
@@ -387,13 +408,13 @@ async function textures(dir, set, srcMaps, size) {
 const round = (x, d = 3) => Math.round(x * 10 ** d) / 10 ** d;
 async function build(a) {
   const doc = await source(a.src);
-  let tris = gather(doc, a.pick);
+  let tris = gather(doc, a.pick, a.mat1);
   if (a.part !== undefined) {
     const parts = components(tris);
     tris = [].concat(a.part).flatMap((i) => parts[i]);
   }
   // materials used by this piece: more than one is packed into a horizontal atlas
-  const mats = [...new Set(tris.map((t) => t[0].m))].filter((m) => !/glass/.test(m)).sort();
+  const mats = a.atlas ?? [...new Set(tris.map((t) => t[0].m))].filter((m) => !/glass/.test(m)).sort();
   const uvShift = (m) => Math.max(0, mats.indexOf(m));
   if (mats.length > 1) {
     tris = tris.map((t) => t.map((v) => ({ ...v, t: [(Math.min(1, Math.max(0, v.t[0])) + uvShift(v.m)) / mats.length, v.t[1]] })));

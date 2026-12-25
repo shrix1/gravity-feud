@@ -38,6 +38,9 @@ def maxrects(sizes, W, H, tries=400):
     return None
 
 
+GRADE = dict(fir=(.80, .95, .62), pine=(.86, .96, .66))   # photographed needles are greyer than a wet forest
+
+
 def finish_cell(a, ao_mix=.6):
     """[H,W,8] premade cell -> albedo with a little baked occlusion, coverage-true alpha, normal"""
     al = a[..., 3]; ao = np.clip(a[..., 7], 0, 1.2); m = al > .5; ao = ao / max(ao[m].mean(), .1)
@@ -60,6 +63,7 @@ def build(fam, W, H, cells, shrink=1.0):
     PAD = 8; out = {}; ims = {}
     for name, (a, mpp, x0, ytop, view) in cells.items():
         rgb, al, n = finish_cell(a)
+        if fam in GRADE: gm = np.clip((rgb[..., 1:2] - rgb[..., 0:1]) * 14 + .6, 0, 1); rgb = rgb * (1 - gm + gm * np.array(GRADE[fam]))
         ys, xs = np.where(al > .12); l, r, t, b = xs.min(), xs.max() + 1, ys.min(), ys.max() + 1
         w = (r - l + 2 * PAD + 7) // 8 * 8; h = (b - t + 2 * PAD + 7) // 8 * 8
         R = np.zeros((h, w, 7), np.float32); R[PAD:PAD + b - t, PAD:PAD + r - l] = np.dstack([rgb, al, n])[t:b, l:r]

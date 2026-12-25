@@ -977,8 +977,9 @@ export interface Master {
 
 /** Glue compression, then a look-ahead limiter that cannot overshoot, judged on the wave between the samples as well. */
 export function masterCore(sr: number): Master {
-  const CEIL = 0.84; // -1.5 dBFS
+  const CEIL = 0.82; // -1.7 dBFS
   const LOOK = 144; // 3 ms
+  const HOLD = 12;
   const N = 256;
   const M = N - 1;
   const bl = new Float32Array(N), br = new Float32Array(N);
@@ -996,8 +997,8 @@ export function masterCore(sr: number): Master {
   // nothing below 16 Hz: it moves no speaker, it only eats headroom
   const kDc = 1 - Math.exp((-2 * Math.PI * 16) / sr);
   let dl = 0, dr = 0;
-  // 4x interpolation, 8 taps per phase
-  const TAPS = 8;
+  // 4x interpolation, 16 taps per phase
+  const TAPS = 16;
   const fir: Float32Array[] = [];
   for (let p = 1; p < 4; p++) {
     const h = new Float32Array(TAPS);
@@ -1050,11 +1051,11 @@ export function masterCore(sr: number): Master {
           }
         }
         pk[w] = p;
-        // keep the biggest peak of the last LOOK+8 samples at the front
+        // keep the biggest peak of the last LOOK + HOLD samples (the interpolator is 8 samples late) at the front
         while (tail !== head && pk[dq[(tail - 1) & QM] & M] <= p) tail = (tail - 1) & QM;
         dq[tail] = time;
         tail = (tail + 1) & QM;
-        while (((time - dq[head]) & 0x3fffffff) > LOOK + 8) head = (head + 1) & QM;
+        while (((time - dq[head]) & 0x3fffffff) > LOOK + HOLD) head = (head + 1) & QM;
         const top = pk[dq[head] & M];
         const need = top > CEIL ? CEIL / top : 1;
         env = need < env ? need : env + (need - env) * rel;

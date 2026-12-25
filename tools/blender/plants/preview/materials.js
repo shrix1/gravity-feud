@@ -1,6 +1,6 @@
 // Reference materials for the vegetation set (three.js 0.188, WebGPURenderer + TSL). COLOR_0 is data, never a tint.
 import * as THREE from 'three/webgpu';
-import { Fn, attribute, texture, uv, vec2, vec3, vec4, float, positionView, positionViewDirection, positionLocal, normalViewGeometry, uniform, mix, atan, floor, fract, round, cameraPosition, modelWorldMatrix, cameraViewMatrix, instanceIndex, varying, normalize, cross, sin, cos, positionGeometry, min, max, smoothstep, instancedBufferAttribute } from 'three/tsl';
+import { Fn, attribute, texture, uv, vec2, vec3, vec4, float, positionView, positionViewDirection, positionLocal, normalViewGeometry, uniform, mix, atan, floor, fract, round, cameraPosition, modelWorldMatrix, cameraViewMatrix, instanceIndex, varying, normalize, cross, sin, cos, positionGeometry, min, max, smoothstep, instancedBufferAttribute, screenCoordinate } from 'three/tsl';
 
 const data = attribute( 'color', 'vec4' );   // R wind, G phase, B occlusion, A spare
 
@@ -41,7 +41,7 @@ export function impostorMaterial( T, w, h, translucency, views = 8, alphaTest = 
 	const a = varying( fract( atan( to.x, to.y ).sub( sy.x ).div( TAU ) ).mul( views ) ), k0 = floor( a ), f = fract( a );
 	const cell = k => vec2( k.mod( views ).add( uv().x.clamp( .004, .996 ) ).div( views ), uv().y );
 	// one sharp view per pixel, dithered between neighbours: keeps the outline crisp
-	const k = f.greaterThan( smoothstep( .35, .65, f ).mul( .0 ).add( .5 ) ).select( k0.add( 1 ), k0 ), t = texture( T.color, cell( k ) ), n = texture( T.normal, cell( k ) );
+	const ign = fract( fract( screenCoordinate.x.mul( .06711056 ).add( screenCoordinate.y.mul( .00583715 ) ) ).mul( 52.9829189 ) ), k = f.greaterThan( ign.mul( .5 ).add( .25 ) ).select( k0.add( 1 ), k0 ), t = texture( T.color, cell( k ) ), n = texture( T.normal, cell( k ) );
 	m.colorNode = vec4( seenFromBehind( t.rgb ), t.a ); m.alphaTest = alphaTest; m.aoNode = n.a; m.specularIntensityNode = smoothstep( - .1, .6, positionViewDirection.dot( sunView ) ).mul( .4 );
 	const R = varying( vec3( right.x, 0, right.y ) ), F = varying( vec3( to.x, 0, to.y ) ), nv = n.xyz.mul( 2 ).sub( 1 );
 	const nw = R.mul( nv.x ).add( vec3( 0, 1, 0 ).mul( nv.y ) ).add( F.mul( nv.z ) ); m.normalNode = cameraViewMatrix.mul( vec4( nw, 0 ) ).xyz.normalize();

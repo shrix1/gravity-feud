@@ -53,7 +53,7 @@ export interface PropSpot {
 }
 
 /** Plant and rock kinds the scatterer knows; each biome maps them to real models. */
-export const SCATTER = ['treeA', 'treeB', 'treeC', 'snag', 'sapling', 'bush', 'fern', 'grass', 'flower', 'rockS', 'rockM', 'rockL', 'log', 'stump', 'debris'] as const;
+export const SCATTER = ['treeA', 'treeB', 'treeC', 'snag', 'sapling', 'bush', 'fern', 'grass', 'flower', 'rockS', 'rockM', 'rockL', 'log', 'stump', 'debris', 'cliff'] as const;
 export type ScatterKind = (typeof SCATTER)[number];
 export interface ScatterSet {
   kind: ScatterKind;
@@ -83,7 +83,10 @@ export interface World {
   decks: Deck[];
   pickups: Pickup[];
   props: PropSpot[];
-  creeks: { x: number; z: number; y: number; yaw: number; w: number; s: number }[];
+  /** water surfaces: points along the stream, half width */
+  creeks: { pts: { x: number; y: number; z: number }[]; hw: number; s: number }[];
+  /** forest roads crossing the course */
+  roads: { pts: { x: number; y: number; z: number }[]; hw: number; s: number }[];
   scatter: ScatterSet[];
   start: { x: number; z: number; yaw: number }[];
   finishS: number;
@@ -223,6 +226,7 @@ export function buildWorld(def: TrackDef, opts: { scatter?: boolean } = {}): Wor
     pickups: [],
     props: [],
     creeks: [],
+    roads: [],
     scatter: [],
     start: [],
     finishS: main.length,
@@ -548,7 +552,7 @@ function placeFeatures(w: World) {
         }
         case 'creek': {
           const q = at(p.s, 0);
-          w.creeks.push({ x: q.x, z: q.z, y: q.y + f.depth * 0.55, yaw: q.yaw, w: f.w, s: L.id === 0 ? p.s : lerp(L.from, L.to, p.s / L.length) });
+          w.creeks.push({ pts: strip(w, q, f.w * 0.42, f.depth, 0.045, L, p.s, 'creek'), hw: f.w * 0.5, s: L.id === 0 ? p.s : lerp(L.from, L.to, p.s / L.length) });
           break;
         }
         case 'pickup': {
@@ -566,6 +570,10 @@ function placeFeatures(w: World) {
           break;
         case 'prop': {
           const q = at(p.s, f.off);
+          if (f.id === 'road') {
+            w.roads.push({ pts: strip(w, q, 3.4, 0, 0.03, L, p.s, 'road'), hw: 3.4, s: p.s });
+            break;
+          }
           w.props.push({ id: f.id, x: q.x, y: q.y, z: q.z, yaw: q.yaw + (f.yaw ?? 0), scale: f.scale ?? 1, s: p.s });
           break;
         }
@@ -580,6 +588,101 @@ function placeFeatures(w: World) {
     w.start.push({ x: main.x[k] + Math.cos(main.yaw[k]) * d, z: main.z[k] - Math.sin(main.yaw[k]) * d, yaw: main.yaw[k] });
   }
   w.checkpoints.sort((a, b) => a - b);
+}
+
+/**
+ * A stream bed or a road, crossing the course and running on into the woods on both sides. Presses itself into the ground
+ * everywhere except on the trail, whose own shape already allows for it. Returns points on its surface (water level or road).
+ */
+function strip(w: World, c: { x: number; z: number; y: number; yaw: number }, hw: number, depth: number, slope: number, L: Line, s: number, kind: 'creek' | 'road') {
+  const { hf } = w;
+  const pts: { x: number; y: number; z: number }[] = [];
+  const N = 60;
+  const STEP = 2.5;
+  const seed = w.def.seed + 61;
+  void L;
+  void s;
+  // across the trail: the left side of the heading is (cos, -sin)
+  for (const dir of [-1, 1]) {
+    let x = c.x;
+    let z = c.z;
+    let yaw = c.yaw + (dir * Math.PI) / 2;
+    const side: typeof pts = [];
+    for (let i = 1; i <= N; i++) {
+      yaw += 0.09 * noise2(i / 5, dir * 3.3, seed) * (i > 5 ? 1 : 0.15);
+      x += Math.sin(yaw) * STEP;
+      z += Math.cos(yaw) * STEP;
+      if (!hf.inside(x, z, 3)) break;
+      // follow the land roughly, but only ever fall towards the left
+      const run = i * STEP * dir;
+      const land = hf.h(x, z);
+      const y = lerp(c.y - slope * run, land - (kind === 'creek' ? depth * 0.6 : 0.1), smoothstep(12, 60, i * STEP) * 0.75);
+      side.push({ x, y, z });
+    }
+    if (dir < 0) pts.push(...side.reverse(), { x: c.x, y: c.y, z: c.z });
+    else pts.push(...side);
+  }
+  // smooth heights so that water never steps
+  for (let k = 0; k < 6; k++) for (let i = 1; i < pts.length - 1; i++) pts[i].y = (pts[i - 1].y + 2 * pts[i].y + pts[i + 1].y) / 4;
+  const reach = hw + (kind === 'creek' ? 5 : 4.5);
+  const done = new Map<number, number>();
+  for (let i = 0; i < pts.length - 1; i++) {
+    const a = pts[i];
+    const b = pts[i + 1];
+    const ux = b.x - a.x;
+    const uz = b.z - a.z;
+    const l2 = ux * ux + uz * uz;
+    const i0 = Math.max(0, Math.floor((Math.min(a.x, b.x) - reach - hf.x0) / hf.cell));
+    const i1 = Math.min(hf.nx - 1, Math.ceil((Math.max(a.x, b.x) + reach - hf.x0) / hf.cell));
+    const j0 = Math.max(0, Math.floor((Math.min(a.z, b.z) - reach - hf.z0) / hf.cell));
+    const j1 = Math.min(hf.nz - 1, Math.ceil((Math.max(a.z, b.z) + reach - hf.z0) / hf.cell));
+    for (let q = j0; q <= j1; q++)
+      for (let p = i0; p <= i1; p++) {
+        const x = hf.x0 + p * hf.cell;
+        const z = hf.z0 + q * hf.cell;
+        const t = clamp(((x - a.x) * ux + (z - a.z) * uz) / l2, 0, 1);
+        const d = Math.hypot(x - a.x - ux * t, z - a.z - uz * t);
+        if (d > reach) continue;
+        const k = q * hf.nx + p;
+        const old = done.get(k);
+        if (old !== undefined && old <= d) continue;
+        done.set(k, d);
+      }
+  }
+  // second pass with the nearest distances, so that overlapping pieces do not press twice
+  for (const [k, d] of done) {
+    const p = k % hf.nx;
+    const q = (k / hf.nx) | 0;
+    const x = hf.x0 + p * hf.cell;
+    const z = hf.z0 + q * hf.cell;
+    const k1 = Math.min(w.nz1 - 1, q >> 1) * w.nx1 + Math.min(w.nx1 - 1, p >> 1);
+    const e = (w.edge[k1] - 128) / 32;
+    // hands off the trail and its shoulders
+    const free = w.edge[k1] === 0 ? 1 : smoothstep(1.2, 3.8, -e);
+    if (free <= 0) continue;
+    let best = 1e9;
+    let y = 0;
+    for (const o of pts) {
+      const r = (o.x - x) ** 2 + (o.z - z) ** 2;
+      if (r < best) {
+        best = r;
+        y = o.y;
+      }
+    }
+    const bed = kind === 'creek' ? y - depth * 0.62 * (1 - smoothstep(hw * 0.45, hw * 1.25, d)) + 0.55 * smoothstep(hw * 0.9, hw + 1.6, d) + 0.12 * noise2(x / 1.3, z / 1.3, seed + 3) : y + 0.07 * (1 - (d / hw) ** 2);
+    const t = (1 - smoothstep(hw + 0.4, reach, d)) * free;
+    hf.data[k] = lerp(hf.data[k], bed, t);
+    if (!(p & 1) && !(q & 1)) {
+      if (kind === 'creek') {
+        w.wet[k1] = Math.max(w.wet[k1], Math.round(255 * (1 - smoothstep(hw * 0.7, hw + 2.2, d)) * free));
+        w.rock[k1] = Math.max(w.rock[k1], Math.round(200 * (1 - smoothstep(hw, hw + 3, d)) * free));
+      } else if (d < hw + 0.6) {
+        w.edge[k1] = Math.max(w.edge[k1], clamp(Math.round(128 + (hw - d) * 32), 1, 255));
+        w.rock[k1] = 235;
+      }
+    }
+  }
+  return pts;
 }
 
 /** How much of each plant grows where. Values are instances per square metre at full density. */
@@ -601,7 +704,7 @@ const DENS: Record<TrackDef['biome'], Record<number, Density>> = {
 
 /** plants wider than this keep that much distance from the trail edge */
 const CLEAR: Record<ScatterKind, number> = {
-  treeA: 1.5, treeB: 1.4, treeC: 1.3, snag: 1.1, sapling: 0.8, bush: 0.7, fern: 0.15, grass: -0.25, flower: 0.1, rockS: 0.05, rockM: 0.9, rockL: 1.8, log: 1.8, stump: 1.0, debris: -0.5,
+  treeA: 1.5, treeB: 1.4, treeC: 1.3, snag: 1.1, sapling: 0.8, bush: 0.7, fern: 0.15, grass: 0, flower: 0.15, rockS: 0.05, rockM: 0.9, rockL: 1.8, log: 1.8, stump: 1.0, debris: 0, cliff: 1,
 };
 
 function scatterAll(w: World) {
@@ -633,6 +736,8 @@ function scatterAll(w: World) {
         const k = Math.round(z - z0) * nx1 + Math.round(x - x0);
         const df = far[k];
         if (df > range) continue;
+        // nothing but loose bits grows on the trail itself
+        if (w.edge[k] > 134 && kind !== 'debris') continue;
         const d = dens[w.zone[k]]?.[kind] ?? 0;
         if (d <= 0) continue;
         let p = d / max;
@@ -658,6 +763,35 @@ function scatterAll(w: World) {
     // on solids: trees and big rocks must not stand inside each other
     if (big || kind === 'rockL' || kind === 'rockM' || kind === 'stump' || kind === 'log') thin(out, w, kind);
     w.scatter.push({ kind, count: out.length / SCATTER_STRIDE, data: new Float32Array(out) });
+  }
+  // photographed rock faces against every wall and cliff
+  {
+    const rnd = mulberry32(seed + 5150);
+    const out: number[] = [];
+    for (const L of w.lines)
+      for (let i = 6; i < L.n - 6; i += 7) {
+        for (const sd of [1, -1] as const) {
+          const ed = sd > 0 ? L.edgeL[i] : L.edgeR[i];
+          if (Math.abs(ed) < 3.5) continue;
+          const rows = ed > 0 ? Math.min(3, Math.ceil(ed / 5)) : 3;
+          for (let r = 0; r < rows; r++) {
+            const j = i + Math.floor((rnd() - 0.5) * 6);
+            const hw = L.w[j] / 2;
+            const run = Math.max(2.5, Math.abs(ed) * 0.6);
+            const d = sd * (hw + (ed > 0 ? 2.1 : 2.6) + ((r + 0.15 + rnd() * 0.5) / rows) * run);
+            const x = L.x[j] + Math.cos(L.yaw[j]) * d;
+            const z = L.z[j] - Math.sin(L.yaw[j]) * d;
+            const k = Math.round(z - z0) * nx1 + Math.round(x - x0);
+            if (w.edge[k] > 88) continue;
+            const g = hf.normal(x, z, { x: 0, y: 1, z: 0 }, 1.6);
+            if (g.y > 0.86) continue;
+            // face outwards, down the slope
+            const face = Math.atan2(g.x, g.z) + (rnd() - 0.5) * 0.5;
+            out.push(x - g.x * 0.9, hf.h(x, z) - 1.6 - rnd(), z - g.z * 0.9, face, 0.75 + rnd() * 0.65, 0, 0, rnd());
+          }
+        }
+      }
+    w.scatter.push({ kind: 'cliff', count: out.length / SCATTER_STRIDE, data: new Float32Array(out) });
   }
   // canopy density: soft discs under every tall tree
   const can = new Float32Array(nx1 * nz1);

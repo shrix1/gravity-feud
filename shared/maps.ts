@@ -115,8 +115,8 @@ function farLand(w: World): GroundMaps['far'] {
       const near = Math.max(valley, slope + rough);
       const m = smoothstep(1300, 4200, d + 500 * noise2(x / 1800, z / 1800, seed + 7));
       const peaks = biome === 'canyon'
-        ? 330 * smoothstep(0.42, 0.55, ridged2(x / 1700, z / 1700, 3, seed + 5)) + 150 * smoothstep(0.55, 0.62, ridged2(x / 900, z / 900, 3, seed + 6))
-        : (biome === 'highline' ? 1500 : 1180) * Math.pow(ridged2(x / 2600, z / 2600, 6, seed + 5, 0.52), 1.35);
+        ? 190 * smoothstep(0.42, 0.55, ridged2(x / 1700, z / 1700, 3, seed + 5)) + 90 * smoothstep(0.55, 0.62, ridged2(x / 900, z / 900, 3, seed + 6))
+        : (biome === 'highline' ? 620 : 470) * Math.pow(ridged2(x / 2600, z / 2600, 5, seed + 5, 0.42), 1.2);
       h[j * nx + i] = near + m * peaks;
     }
   return { nx, nz, x0, z0, cell, h };

@@ -108,6 +108,7 @@ def main():
         m.symmetry_axis = "X"
         lv, lf = B.get_mesh(ob, evaluated=True)
         lf = lf[visible(name, lv, lf)]
+        lf = L.drop_crumbs(lf)
         lv, lf, _ = L.compact(lv, lf)
         w = np.zeros((len(lv), 20))
         w[:, L.BI["head"]] = 1

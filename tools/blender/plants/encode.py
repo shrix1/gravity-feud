@@ -28,10 +28,10 @@ def chain(name, kind):
         m = [im[..., :3] ** 2.2]
         while min(m[-1].shape[:2]) > 1: m.append(half(m[-1]))
         return [a ** (1 / 2.2) for a in m], 'R8G8B8_SRGB', 'srgb'
-    if kind == 'normal' and name.endswith('_leaf_normal'): im = half(im[..., :3] * 2 - 1); im = im / np.maximum(np.linalg.norm(im, axis=-1, keepdims=True), 1e-6) * .5 + .5   # half the colour resolution is plenty
+    if kind == 'normal' and name.endswith(('_leaf_normal', 'dead_bark_normal')): im = half(im[..., :3] * 2 - 1); im = im / np.maximum(np.linalg.norm(im, axis=-1, keepdims=True), 1e-6) * .5 + .5   # half the colour resolution is plenty
     if kind == 'normal': return [a * .5 + .5 for a in mips_normal(im[..., :3] * 2 - 1)], 'R8G8B8_UNORM', 'linear'
     if kind == 'normal4': return [np.dstack([a[..., :3] * .5 + .5, a[..., 3:]]) for a in mips_normal(np.dstack([im[..., :3] * 2 - 1, im[..., 3:]]))], 'R8G8B8A8_UNORM', 'linear'
-    m = [im[..., :3]]
+    m = [half(im[..., :3]) if name.startswith('dead') else im[..., :3]]
     while min(m[-1].shape[:2]) > 1: m.append(half(m[-1]))
     return m, 'R8G8B8_UNORM', 'linear'
 

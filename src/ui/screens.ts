@@ -13,7 +13,7 @@ import { logoSvg } from './logo.ts';
 import { hub, joinRoom } from './online.ts';
 import { options } from './options.ts';
 
-export const NAME_CHARS = ' ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-.';
+export const NAME_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-. ';
 export const cleanName = (s: string) => s.replace(/\s+/g, ' ').trim().slice(0, 12);
 
 /** Joining by link: read once, then taken out of the address so that a reload starts clean. */

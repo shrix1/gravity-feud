@@ -48,7 +48,7 @@ const RATE = 48000;
 const SFX = 0.72;
 const UI = 0.8;
 const AMB = 0.5;
-const SONG: Record<'menu' | 'race' | 'results', number> = { menu: 0.62, race: 0.3, results: 0.55 };
+const SONG: Record<'menu' | 'race' | 'results', number> = { menu: 0.62, race: 0.25, results: 0.55 };
 const RACE_SONG: Record<Surroundings['biome'], Song> = { evergreen: 'race_dnb', canyon: 'race_punk', highline: 'race_break' };
 
 interface Loop {
