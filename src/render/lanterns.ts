@@ -49,8 +49,9 @@ export function lanterns(w: World, y: Yard, lamps: Lamps, people: Spot[], height
         for (const off of [0.45, 0.9]) {
           const p = at(L, i, sd * (L.w[i] / 2 + off));
           const h = hf.h(p.x, p.z);
-          // not on another trail and not over an edge
-          if (Math.abs(h - mid) > 1.3 || !clear(p.x, p.z)) continue;
+          // not on another trail, not over an edge and not in a wall; the crest of a banked bend is fine
+          const q = at(L, i, sd * (L.w[i] / 2 + off + 0.5));
+          if (h - mid < -1.3 || h - mid > 3.5 || Math.abs(hf.h(q.x, q.z) - h) > 0.6 || !clear(p.x, p.z)) continue;
           const top = out ? 0.62 : 0.4;
           y.frame(p.x, h, p.z, L.yaw[i]);
           y.rod([0, -0.15, 0], [0, top, 0], 0.014, 0.014, DARK, 5);
@@ -62,7 +63,8 @@ export function lanterns(w: World, y: Yard, lamps: Lamps, people: Spot[], height
         for (let off = 0.3; !done && off < 1.6; off += 0.1) {
           const p = at(L, i, sd * (L.w[i] / 2 + off));
           if (hf.h(p.x, p.z) < mid + 0.95) continue;
-          if (clear(p.x, p.z)) shine(p.x, mid + 1, p.z);
+          const q = at(L, i, sd * (L.w[i] / 2 + off - 0.12));
+          if (clear(p.x, p.z)) shine(q.x, Math.max(mid + 1, hf.h(q.x, q.z) + 0.1), q.z);
           done = true;
         }
       }

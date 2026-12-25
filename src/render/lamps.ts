@@ -297,7 +297,7 @@ export class Lamps {
     })();
     const rr = T.uv().sub(0.5).mul(2).length().toVar();
     const core = falloff(0.12, 0.34, rr);
-    const halo = rr.oneMinus().max(0).pow(3).mul(0.3);
+    const halo = rr.oneMinus().max(0).pow(3).mul(0.2);
     m.colorNode = vTone.rgb;
     m.opacityNode = core.add(halo).min(1).mul(vTone.a);
     this.mesh = new THREE.Mesh(g, m);
@@ -318,11 +318,11 @@ export class Lamps {
     q.throw = reach;
     const { at, tone, to: dir } = this.shown;
     const k = i * SHOW;
-    at.setXYZW(k, head.x, head.y, head.z, 0.42);
-    tone.setXYZW(k, LED.r, LED.g, LED.b, 26 * on);
+    at.setXYZW(k, head.x, head.y, head.z, 0.3);
+    tone.setXYZW(k, LED.r, LED.g, LED.b, 15 * on);
     dir.setXYZW(k, to.x, to.y, to.z, 1);
-    at.setXYZW(k + 1, bar.x, bar.y, bar.z, 0.3);
-    tone.setXYZW(k + 1, LED.r, LED.g, LED.b, 18 * on);
+    at.setXYZW(k + 1, bar.x, bar.y, bar.z, 0.22);
+    tone.setXYZW(k + 1, LED.r, LED.g, LED.b, 11 * on);
     dir.setXYZW(k + 1, to.x, to.y, to.z, 1);
     at.setXYZW(k + 2, tail.x, tail.y, tail.z, 0.2);
     tone.setXYZW(k + 2, TAIL.r, TAIL.g, TAIL.b, 5 * on);
