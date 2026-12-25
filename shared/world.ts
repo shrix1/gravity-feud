@@ -809,7 +809,7 @@ const CLEAR: Record<ScatterKind, number> = {
   treeA: 1.5, treeB: 1.4, treeC: 1.3, snag: 1.1, sapling: 0.8, bush: 0.7, fern: 0.15, grass: 0, flower: 0.15, rockS: 0.05, rockM: 0.9, rockL: 1.8, log: 1.8, stump: 1.0, debris: 0, cliff: 1, pebble: -9,
 };
 
-/** Ground kept clear of anything hard: the outside of corners, both sides of where people land, and where a shortcut joins the trail. */
+/** Ground kept clear of anything hard: the outside of corners, both sides of where people land, and along the shortcuts. */
 function runOff(w: World): Uint8Array {
   const { nx1, nz1, hf } = w;
   const m = new Uint8Array(nx1 * nz1);
@@ -843,12 +843,13 @@ function runOff(w: World): Uint8Array {
         mark(L, i, -hw * 0.8, -hw - 3.4);
       }
     }
-    // everybody cuts in over the last few metres
+    // shortcuts are narrow and fast: nothing hard right beside them, and more room where everybody cuts in over the last few metres
     if (L.id !== 0)
-      for (let i = L.n - 1; i > L.n - 45 / DS; i--) {
+      for (let i = 0; i < L.n; i++) {
         const hw = L.w[i] / 2;
-        mark(L, i, hw * 0.8, hw + 3.4);
-        mark(L, i, -hw * 0.8, -hw - 3.4);
+        const room = i > L.n - 45 / DS ? 3.4 : 2;
+        mark(L, i, hw * 0.8, hw + room);
+        mark(L, i, -hw * 0.8, -hw - room);
       }
   }
   return m;

@@ -20,14 +20,15 @@ export const highline: TrackDef = {
   segs: [
     // 0 summit snow
     { name: 'gate', len: 26, g: 6, w: 14, zone: 'ridge', surf: Surf.SNOW, f: [{ k: 'arch', at: 15, label: 'start' }] },
-    { name: 'snowfield', len: 84, g: 36, w: 16, zone: 'ridge', surf: Surf.SNOW, f: [{ k: 'rollers', at: 50, n: 2, gap: 15, h: 0.6 }] },
-    { turn: 34, r: 70, g: 20, w: 13, zone: 'ridge', surf: Surf.SNOW, f: [{ k: 'pickup', at: 20, kind: 'energy', off: 3 }] },
-    { turn: -40, r: 66, g: 16, w: 10, zone: 'ridge', surf: Surf.SNOW },
+    { name: 'snowfield', len: 84, g: 32, w: 16, zone: 'ridge', surf: Surf.SNOW, f: [{ k: 'rollers', at: 50, n: 2, gap: 15, h: 0.6 }] },
+    { turn: 34, r: 70, g: 17, w: 13, zone: 'ridge', surf: Surf.SNOW, berm: 0.6, f: [{ k: 'pickup', at: 20, kind: 'energy', off: 3 }] },
+    // banked, and blown free of snow: whoever slides here would go straight over the edge that follows
+    { turn: -40, r: 66, g: 14, w: 12, zone: 'ridge', surf: Surf.ROCK, berm: 0.6 },
     // 1 the knife: drop on both sides, wind from the left, then from the right
-    { name: 'the knife', len: 62, g: 13, w: 7.6, zone: 'ridge', surf: Surf.ROCK, edge: { l: -34, r: -34 }, rough: 0.3, f: [{ k: 'gust', at: 6, len: 52, force: 5.6, period: 4.4, side: -1 }] },
-    { turn: 18, r: 110, g: 12, w: 7.2, zone: 'ridge', surf: Surf.ROCK, edge: { l: -40, r: -40 }, rough: 0.35, f: [{ k: 'pickup', at: 18, kind: 'upgrade', off: -1.4 }] },
-    { len: 58, g: 14, w: 7.2, zone: 'ridge', surf: Surf.SNOW, edge: { l: -40, r: -40 }, rough: 0.25, f: [{ k: 'gust', at: 4, len: 46, force: 6.2, period: 3.8, phase: 0.4, side: 1 }] },
-    { turn: -26, r: 84, g: 14, w: 8, zone: 'ridge', surf: Surf.ROCK, edge: { l: -30, r: -26 }, rough: 0.3 },
+    { name: 'the knife', len: 62, g: 13, w: 8.8, zone: 'ridge', surf: Surf.ROCK, edge: { l: -34, r: -34 }, rough: 0.3, f: [{ k: 'gust', at: 6, len: 52, force: 5.6, period: 4.4, side: -1 }] },
+    { turn: 18, r: 110, g: 12, w: 8.4, zone: 'ridge', surf: Surf.ROCK, edge: { l: -40, r: -40 }, rough: 0.35, f: [{ k: 'pickup', at: 18, kind: 'upgrade', off: -1.4 }] },
+    { len: 58, g: 14, w: 8.4, zone: 'ridge', surf: Surf.SNOW, edge: { l: -40, r: -40 }, rough: 0.25, f: [{ k: 'gust', at: 4, len: 46, force: 6.2, period: 3.8, phase: 0.4, side: 1 }] },
+    { turn: -26, r: 84, g: 14, w: 8.8, zone: 'ridge', surf: Surf.ROCK, edge: { l: -30, r: -26 }, rough: 0.3 },
     { name: 'cornice', len: 96, g: 27, w: 12, zone: 'ridge', surf: Surf.SNOW, f: [{ k: 'arch', at: 12, label: 'check' }, { k: 'drop', at: 34, h: 5, run: 20 }] },
     // 2 scree: loose, wide, things coming down it. The couloir goes straight (alt 1)
     { name: 'scree', turn: 62, r: 62, g: 19, w: 14, zone: 'scree', surf: Surf.GRAVEL, rough: 0.35 },

@@ -33,6 +33,8 @@ export class Human {
   private willHop = true;
   private lastLip = -1;
   private i = 0;
+  /** which shortcuts this person takes: decided before each fork, like anybody who can see it coming */
+  private takes: Record<number, boolean> = {};
   private rnd: () => number;
   private who: Person;
   private seed: number;
@@ -46,14 +48,32 @@ export class Human {
   think(r: Rider, w: World, ground: Sim['ground']): Wish {
     const { who, seed, rnd } = this;
     const s = r.s;
-    const L = w.lines[r.t.line];
     const v = Math.max(1, s.speed);
     const ahead = clamp(v * 0.85, 5, 26);
+    let L = w.lines[r.t.line];
+    let at = r.t.s;
+    let soon: typeof L | null = null;
+    for (const A of w.lines) {
+      if (!A.id || s.progress < A.from - 50 || s.progress > A.from + 45) continue;
+      const takes = (this.takes[A.id] ??= rnd() < 0.35);
+      if (r.t.line === 0 && takes && at > A.from - 2) {
+        // still counted on the main trail for some metres
+        L = A;
+        at -= A.from;
+      } else if (r.t.line === 0 && takes) soon = A;
+      else if (r.t.line === A.id && !takes) {
+        L = w.lines[0];
+        at += A.from;
+      }
+    }
     let line = L;
-    let sa = r.t.s + ahead;
+    let sa = at + ahead;
     if (L.id && sa > L.length) {
       sa = L.to + (sa - L.length);
       line = w.lines[0];
+    } else if (soon && sa > soon.from) {
+      sa -= soon.from;
+      line = soon;
     }
     if (this.i % 240 === 0) this.bias = (rnd() - 0.5) * (1.5 - who.skill);
     const p = ground.point(line.id, sa, this.bias, { x: 0, y: 0, z: 0, yaw: 0 });
@@ -62,14 +82,14 @@ export class Human {
     const look = 8 + v * 1.25;
     let safe = 99;
     for (let d = 4; d < look; d += 4) {
-      const c = Math.abs(sampleAt(line, line.curv, Math.min(line.length - 1, (line === L ? r.t.s : L.to) + d)));
+      const c = Math.abs(sampleAt(line, line.curv, Math.min(line.length - 1, (line === L ? at : line === soon ? 0 : L.to) + d)));
       if (c > 0.008) safe = Math.min(safe, Math.sqrt(11.5 / c));
     }
     const wrong = 1 + (Math.sin(seed * 7 + Math.floor(r.t.s / 40) * 12.9) * 0.5 + 0.35) * who.judge * 1.5;
     let lip = 99;
     for (const q of L.shapes)
-      if ((q.k === 'table' || q.k === 'gap' || q.k === 'kick') && q.s0 + q.up > r.t.s) {
-        lip = (q.s0 + q.up - r.t.s) / v;
+      if ((q.k === 'table' || q.k === 'gap' || q.k === 'kick') && q.s0 + q.up > at) {
+        lip = (q.s0 + q.up - at) / v;
         if (q.s0 !== this.lastLip && lip < 1.5) {
           this.lastLip = q.s0;
           this.hopAt = 0.09 + (rnd() - 0.4) * 0.22 * (1.3 - who.skill);
