@@ -2,6 +2,7 @@
 import { newBrain, think, type Brain } from './ai.ts';
 import { climb, crash, DT, newRider, placeRider, stepRider, TUNE, type Rider } from './bike.ts';
 import { Ground } from './ground.ts';
+import { gustPush, hazardPose, newPose, type HazardPose } from './hazards.ts';
 import { clamp, clamp01, lerp, wrapAngle } from './math.ts';
 import { MAX_RIDERS, RiderMode, Weapon, type Difficulty, type GameEvent, type GameMode, type RaceResult } from './types.ts';
 import type { World } from './world.ts';
@@ -54,6 +55,10 @@ export class Sim {
   events: GameEvent[] = [];
   bottles: Bottle[] = [];
   pickupT: number[];
+  /** where every hazard is now */
+  readonly hazards: HazardPose[];
+  /** seconds since something was smashed, -1 = whole */
+  readonly smashed: number[];
   order: number[] = [];
   finished: number[] = [];
   results: RaceResult[] | null = null;
@@ -72,6 +77,8 @@ export class Sim {
     this.opts = opts;
     this.ground = ground ?? new Ground(world);
     this.pickupT = world.pickups.map(() => 0);
+    this.hazards = world.hazards.map(newPose);
+    this.smashed = world.hazards.map(() => -1);
     const n = Math.min(MAX_RIDERS, opts.riders.length);
     for (let i = 0; i < n; i++) {
       const r = newRider(i, this.ground);
@@ -124,18 +131,25 @@ export class Sim {
     } else if (this.phase === 'race' || this.phase === 'over') this.time += dt;
 
     const racing = this.phase === 'race' || this.phase === 'over';
+    for (let k = 0; k < this.hazards.length; k++) {
+      const h = this.world.hazards[k];
+      if (h.kind !== 'smash' && h.kind !== 'gust') hazardPose(h, this.time, this.hazards[k]);
+      else if (!this.hazards[k].on) hazardPose(h, 0, this.hazards[k]);
+      if (this.smashed[k] >= 0) this.smashed[k] += dt;
+    }
     for (let i = 0; i < this.riders.length; i++) {
       const r = this.riders[i];
       const b = this.brains[i];
       if (this.remote[i]) continue;
       if (b && racing && r.s.mode !== RiderMode.FINISHED) {
         this.catchUp(r);
-        think(b, r, this.ground, this.riders, dt, this.time, this.opts.fighting);
+        think(b, r, this.ground, this.riders, dt, this.time, this.opts.fighting, this.hazards, this.smashed);
       }
       stepRider(r, this.ground, dt, this.emit);
       if (racing) {
         this.attacks(r, i, dt);
         this.pickups(r);
+        this.meetHazards(r, dt);
         this.gates(r, i);
       }
     }
@@ -145,7 +159,8 @@ export class Sim {
       for (let k = 0; k < this.pickupT.length; k++) if (this.pickupT[k] > 0) this.pickupT[k] -= dt;
     }
     this.sortOrder();
-    if (this.phase === 'race') {
+    // online the server decides when it is over, and computer riders still have to finish
+    if (this.phase === 'race' && !this.serverPlaces) {
       const humans = this.riders.filter((_, i) => this.opts.riders[i] === 'human');
       const wait = humans.length ? humans : this.riders;
       if (wait.length && wait.every((r) => r.s.mode === RiderMode.FINISHED)) {
@@ -231,6 +246,64 @@ export class Sim {
       }
       this.emit({ t: 'pickup', id: s.id, kind: p.kind });
     });
+  }
+
+  private meetHazards(r: Rider, dt: number) {
+    const s = r.s;
+    if (s.mode === RiderMode.CRASH || s.mode === RiderMode.FINISHED) return;
+    const H = this.world.hazards;
+    for (let k = 0; k < H.length; k++) {
+      const h = H[k];
+      if (h.kind === 'gust') {
+        const a = gustPush(h, s.progress, this.time);
+        if (a !== 0) {
+          const f = s.mode === RiderMode.AIR ? 1.25 : 0.75;
+          s.vx += Math.cos(s.yaw) * a * f * dt;
+          s.vz -= Math.sin(s.yaw) * a * f * dt;
+        }
+        continue;
+      }
+      if (Math.abs(s.progress - h.s) > 45 + h.a) continue;
+      if (this.smashed[k] >= 0) continue;
+      const p = this.hazards[k];
+      if (!p.on) continue;
+      const dx = s.x - p.x;
+      const dz = s.z - p.z;
+      const min = h.r + 0.42;
+      const d2 = dx * dx + dz * dz;
+      if (d2 > min * min) continue;
+      const dy = s.y + 0.75 - p.y;
+      if (h.kind === 'smash') {
+        if (dy > 1.55) continue;
+        this.smashed[k] = 0;
+        const v = Math.max(0, s.speed);
+        const heavy = h.model === 'tyre' ? 0.88 : 0.93;
+        s.vx *= heavy;
+        s.vz *= heavy;
+        s.balance -= v > 9 ? 0.1 : 0.04;
+        s.score += 25;
+        this.emit({ t: 'smash', id: s.id, n: k });
+        this.emit({ t: 'clip', id: s.id, impact: v * 0.4, material: 'wood' });
+        continue;
+      }
+      if (Math.abs(dy) > h.r + 0.75 || r.grace > 0) continue;
+      const d = Math.sqrt(d2) || 0.01;
+      const nx = dx / d;
+      const nz = dz / d;
+      const vn = (s.vx - p.vx) * nx + (s.vz - p.vz) * nz;
+      s.x += nx * (min - d);
+      s.z += nz * (min - d);
+      if (vn >= 0) continue;
+      s.vx -= nx * vn * 1.2;
+      s.vz -= nz * vn * 1.2;
+      const im = -vn;
+      if (im > 4.6) crash(r, im, h.model === 'log' || h.model === 'barrel' ? 'tree' : 'rock', this.emit);
+      else if (r.lastHit > 0.3) {
+        r.lastHit = 0;
+        s.balance -= 0.1 + im * 0.07;
+        this.emit({ t: 'clip', id: s.id, impact: im + 2, material: h.model === 'log' ? 'wood' : 'rock' });
+      }
+    }
   }
 
   // ------------------------------------------------------------------ fighting

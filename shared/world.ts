@@ -5,6 +5,7 @@
 import { blur, HeightField, pullPush } from './heightfield.ts';
 import { buildAlt, buildMain, DS, lineHeight, resolveAt, sampleAt, ZONES, type Line } from './line.ts';
 import { clamp, clamp01, fbm2, hash2, lerp, mulberry32, noise2, ridged2, smootherstep, smoothstep } from './math.ts';
+import { ROLL_STEP, type Hazard } from './hazards.ts';
 import type { TrackDef } from './trackdef.ts';
 import { type PickupKind, Surf } from './types.ts';
 
@@ -87,6 +88,7 @@ export interface World {
   creeks: { pts: { x: number; y: number; z: number }[]; hw: number; s: number }[];
   /** forest roads crossing the course */
   roads: { pts: { x: number; y: number; z: number }[]; hw: number; s: number }[];
+  hazards: Hazard[];
   scatter: ScatterSet[];
   start: { x: number; z: number; yaw: number }[];
   finishS: number;
@@ -227,6 +229,7 @@ export function buildWorld(def: TrackDef, opts: { scatter?: boolean } = {}): Wor
     props: [],
     creeks: [],
     roads: [],
+    hazards: [],
     scatter: [],
     start: [],
     finishS: main.length,
@@ -486,6 +489,9 @@ function nearestZone(lines: Line[], x0: number, z0: number, nx1: number, nz1: nu
   return out;
 }
 
+/** distance on the main line that corresponds to s on any line */
+const mainS = (L: Line, s: number) => (L.id === 0 ? s : lerp(L.from, L.to, s / L.length));
+
 function placeFeatures(w: World) {
   const rnd = mulberry32(w.def.seed + 777);
   const main = w.lines[0];
@@ -543,7 +549,7 @@ function placeFeatures(w: World) {
             const t = i / n;
             const q = at(p.s + f.len * t, off);
             const chord = lerp(a.y, b.y, t);
-            const up = f.rise * smoothstep(0, ramp, t * f.len) * (1 - smoothstep(f.len - ramp, f.len, t * f.len));
+            const up = f.rise * smoothstep(0, ramp, t * f.len) * (f.open ? 1 : 1 - smoothstep(f.len - ramp, f.len, t * f.len));
             const y = Math.max(q.y + 0.12, chord + up + 0.05);
             pts.push({ x: q.x, y, z: q.z });
           }
@@ -553,6 +559,64 @@ function placeFeatures(w: World) {
         case 'creek': {
           const q = at(p.s, 0);
           w.creeks.push({ pts: strip(w, q, f.w * 0.42, f.depth, 0.045, L, p.s, 'creek'), hw: f.w * 0.5, s: L.id === 0 ? p.s : lerp(L.from, L.to, p.s / L.length) });
+          break;
+        }
+        case 'chasm':
+          strip(w, at(p.s, 0), f.w * 0.5, f.depth, 0.02, L, p.s, 'chasm');
+          break;
+        case 'roller': {
+          const path: Hazard['path'] = [];
+          const side = f.side ?? 1;
+          if (f.way === 'cross') {
+            const c = at(p.s, 0);
+            // comes from the left when side = 1, a little downhill as it goes
+            const dir = c.yaw + (side * Math.PI) / 2;
+            const reach = hw + 17;
+            for (let u = -reach; u <= reach + 6; u += ROLL_STEP) {
+              const x = c.x - Math.sin(dir) * u + Math.sin(c.yaw) * (u + reach) * 0.22;
+              const z = c.z - Math.cos(dir) * u + Math.cos(c.yaw) * (u + reach) * 0.22;
+              path.push({ x, y: w.hf.h(x, z), z });
+            }
+          } else
+            for (let u = 0; u <= (f.len ?? 60); u += ROLL_STEP) {
+              const d = (f.off ?? 0) + Math.sin(u / 9 + p.s) * hw * 0.35;
+              const q = at(p.s + u, d);
+              path.push({ x: q.x, y: q.y, z: q.z });
+            }
+          for (let k = 0; k < 3; k++) for (let i = 1; i < path.length - 1; i++) path[i].y = Math.max(w.hf.h(path[i].x, path[i].z), (path[i - 1].y + 2 * path[i].y + path[i + 1].y) / 4);
+          w.hazards.push({ kind: 'roller', model: f.model, s: mainS(L, p.s), r: f.r, period: f.period, phase: f.phase ?? 0, path, speed: f.speed, a: f.way === 'down' ? (f.len ?? 60) : 0, b: 0, yaw: 0 });
+          break;
+        }
+        case 'swing': {
+          const q = at(p.s, 0);
+          const rope = 4.6;
+          w.hazards.push({ kind: 'swing', model: 'log', s: mainS(L, p.s), r: 0.42, period: f.period, phase: f.phase ?? 0, path: [{ x: q.x, y: q.y + 1.05 + rope, z: q.z }], speed: 0, a: rope, b: Math.min(rope * 0.9, f.wide), yaw: q.yaw });
+          break;
+        }
+        case 'gust': {
+          const q = at(p.s, 0);
+          w.hazards.push({ kind: 'gust', model: 'boulder', s: mainS(L, p.s), r: 0, period: f.period, phase: f.phase ?? 0, path: [{ x: q.x, y: q.y, z: q.z }], speed: 0, a: f.force * f.side, b: f.len, yaw: q.yaw });
+          break;
+        }
+        case 'smash':
+          for (let i = 0; i < f.n; i++) {
+            const r = f.model === 'tyre' ? 0.36 : 0.42;
+            const q = at(p.s + (rnd() - 0.5) * 1.6 + (i % 2) * 0.9, f.off + (i - (f.n - 1) / 2) * r * 2.15);
+            w.hazards.push({ kind: 'smash', model: f.model, s: mainS(L, p.s), r, period: 1, phase: 0, path: [{ x: q.x, y: q.y, z: q.z }], speed: 0, a: 0, b: 0, yaw: q.yaw + (rnd() - 0.5) * 1.2 });
+          }
+          break;
+        case 'block': {
+          const q = at(p.s, f.off);
+          const yaw = q.yaw + (f.yaw ?? 0);
+          w.props.push({ id: f.id, x: q.x, y: q.y, z: q.z, yaw, scale: 1, s: p.s });
+          // long things are a row of round ones
+          const n = Math.max(1, Math.ceil((f.len ?? 0) / (f.r * 1.4)));
+          for (let i = 0; i < n; i++) {
+            const u = n === 1 ? 0 : ((i / (n - 1)) * 2 - 1) * Math.max(0, (f.len ?? 0) / 2 - f.r);
+            const x = q.x + Math.cos(yaw) * u;
+            const z = q.z - Math.sin(yaw) * u;
+            w.solids.push({ kind: 'cyl', x, y: w.hf.h(x, z), z, r: f.r, h: f.h, mat: f.id.startsWith('barrier') ? 'rock' : f.id === 'generator' ? 'metal' : 'wood' });
+          }
           break;
         }
         case 'pickup': {
@@ -594,7 +658,7 @@ function placeFeatures(w: World) {
  * A stream bed or a road, crossing the course and running on into the woods on both sides. Presses itself into the ground
  * everywhere except on the trail, whose own shape already allows for it. Returns points on its surface (water level or road).
  */
-function strip(w: World, c: { x: number; z: number; y: number; yaw: number }, hw: number, depth: number, slope: number, L: Line, s: number, kind: 'creek' | 'road') {
+function strip(w: World, c: { x: number; z: number; y: number; yaw: number }, hw: number, depth: number, slope: number, L: Line, s: number, kind: 'creek' | 'road' | 'chasm') {
   const { hf } = w;
   const pts: { x: number; y: number; z: number }[] = [];
   const N = 60;
@@ -624,7 +688,7 @@ function strip(w: World, c: { x: number; z: number; y: number; yaw: number }, hw
   }
   // smooth heights so that water never steps
   for (let k = 0; k < 6; k++) for (let i = 1; i < pts.length - 1; i++) pts[i].y = (pts[i - 1].y + 2 * pts[i].y + pts[i + 1].y) / 4;
-  const reach = hw + (kind === 'creek' ? 5 : 4.5);
+  const reach = hw + (kind === 'creek' ? 5 : kind === 'chasm' ? depth * 0.55 + 3 : 4.5);
   const done = new Map<number, number>();
   for (let i = 0; i < pts.length - 1; i++) {
     const a = pts[i];
@@ -669,14 +733,14 @@ function strip(w: World, c: { x: number; z: number; y: number; yaw: number }, hw
         y = o.y;
       }
     }
-    const bed = kind === 'creek' ? y - depth * 0.62 * (1 - smoothstep(hw * 0.45, hw * 1.25, d)) + 0.55 * smoothstep(hw * 0.9, hw + 1.6, d) + 0.12 * noise2(x / 1.3, z / 1.3, seed + 3) : y + 0.07 * (1 - (d / hw) ** 2);
-    const t = (1 - smoothstep(hw + 0.4, reach, d)) * free;
+    const bed = kind === 'creek' ? y - depth * 0.62 * (1 - smoothstep(hw * 0.45, hw * 1.25, d)) + 0.55 * smoothstep(hw * 0.9, hw + 1.6, d) + 0.12 * noise2(x / 1.3, z / 1.3, seed + 3) : kind === 'chasm' ? y - depth * (1 - smoothstep(hw * 0.35, reach - 1, d)) + 1.3 * (ridged2(x / 7, z / 7, 3, seed + 9) - 0.5) : y + 0.07 * (1 - (d / hw) ** 2);
+    const t = (1 - smoothstep(kind === 'chasm' ? reach - 2.5 : hw + 0.4, reach, d)) * free;
     hf.data[k] = lerp(hf.data[k], bed, t);
     if (!(p & 1) && !(q & 1)) {
       if (kind === 'creek') {
         w.wet[k1] = Math.max(w.wet[k1], Math.round(255 * (1 - smoothstep(hw * 0.7, hw + 2.2, d)) * free));
         w.rock[k1] = Math.max(w.rock[k1], Math.round(200 * (1 - smoothstep(hw, hw + 3, d)) * free));
-      } else if (d < hw + 0.6) {
+      } else if (kind === 'road' && d < hw + 0.6) {
         w.edge[k1] = Math.max(w.edge[k1], clamp(Math.round(128 + (hw - d) * 32), 1, 255));
         w.rock[k1] = 235;
       }
@@ -698,8 +762,23 @@ const DENS: Record<TrackDef['biome'], Record<number, Density>> = {
     [Z('ravine')]: { treeA: 0.01, treeB: 0.006, treeC: 0.008, snag: 0.002, sapling: 0.01, bush: 0.03, fern: 0.7, grass: 0.5, rockS: 0.22, rockM: 0.02, rockL: 0.004, log: 0.004, stump: 0.002, debris: 0.12 },
     [Z('arena')]: { treeA: 0.0016, treeB: 0.0022, sapling: 0.003, bush: 0.006, grass: 3.0, flower: 0.22, rockS: 0.02, rockM: 0.001 },
   },
-  canyon: {},
-  highline: {},
+  canyon: {
+    [Z('canyon')]: { treeC: 0.0011, bush: 0.016, grass: 0.35, rockS: 0.34, rockM: 0.024, rockL: 0.0034, debris: 0.015 },
+    [Z('cliff')]: { bush: 0.006, grass: 0.08, rockS: 0.4, rockM: 0.04, rockL: 0.009 },
+    [Z('ravine')]: { bush: 0.012, grass: 0.22, rockS: 0.55, rockM: 0.05, rockL: 0.006, debris: 0.03 },
+    [Z('scree')]: { bush: 0.01, grass: 0.12, rockS: 0.75, rockM: 0.07, rockL: 0.009 },
+    [Z('village')]: { treeC: 0.0018, bush: 0.02, grass: 0.4, rockS: 0.2, rockM: 0.01, rockL: 0.001, debris: 0.03 },
+    [Z('arena')]: { treeC: 0.0008, bush: 0.012, grass: 0.35, rockS: 0.18, rockM: 0.006 },
+  },
+  highline: {
+    [Z('ridge')]: { rockS: 0.35, rockM: 0.03, rockL: 0.005 },
+    [Z('scree')]: { grass: 0.3, flower: 0.05, rockS: 0.85, rockM: 0.09, rockL: 0.011 },
+    [Z('cliff')]: { grass: 0.5, flower: 0.08, bush: 0.006, rockS: 0.35, rockM: 0.035, rockL: 0.008 },
+    [Z('meadow')]: { treeB: 0.0008, treeC: 0.0007, sapling: 0.003, bush: 0.012, grass: 3.3, flower: 0.95, rockS: 0.09, rockM: 0.008, rockL: 0.0017 },
+    [Z('forest')]: { treeA: 0.006, treeB: 0.011, treeC: 0.007, snag: 0.001, sapling: 0.014, bush: 0.02, grass: 1.7, flower: 0.4, rockS: 0.1, rockM: 0.01, rockL: 0.002, log: 0.001, stump: 0.001 },
+    [Z('village')]: { treeB: 0.001, treeC: 0.001, bush: 0.012, grass: 2.8, flower: 0.7, rockS: 0.06, rockM: 0.003 },
+    [Z('arena')]: { treeB: 0.0012, treeC: 0.001, sapling: 0.002, bush: 0.006, grass: 3.0, flower: 0.6, rockS: 0.03, rockM: 0.001 },
+  },
 };
 
 /** plants wider than this keep that much distance from the trail edge */

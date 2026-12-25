@@ -223,7 +223,9 @@ export type GameEvent =
   | { t: 'pickup'; id: number; kind: PickupKind }
   | { t: 'checkpoint'; id: number; index: number; time: number }
   | { t: 'finish'; id: number; place: number; time: number }
-  | { t: 'splash'; id: number; power: number };
+  | { t: 'splash'; id: number; power: number }
+  /** rode through something breakable; `n` is its number in World.hazards */
+  | { t: 'smash'; id: number; n: number };
 
 export type LandQuality = 'perfect' | 'good' | 'sketchy' | 'crash';
 export type CrashCause = 'tree' | 'rock' | 'landing' | 'fight' | 'water' | 'trick' | 'reset';

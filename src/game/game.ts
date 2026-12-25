@@ -119,6 +119,9 @@ export class Game implements GameApi {
     this.ui.title();
     this.audio.music('menu');
     this.gfx.renderer.setAnimationLoop((t: number) => this.frame(t));
+    // reloaded in the middle of an online race: go back to it
+    const open = this.net.unfinished;
+    if (open) this.net.join(open).catch(() => {});
   }
 
   private pickLevel() {
@@ -235,6 +238,7 @@ export class Game implements GameApi {
     this.raceNet = net;
     this.paused = false;
     this.resultsShown = false;
+    this.lateResults = null;
     this.showing = null;
     this.overT = 0;
     this.audio.music('off');
@@ -263,7 +267,11 @@ export class Game implements GameApi {
     const sets = await Race3D.sets(this.models, this.dresser, looks);
     const race = new Race3D(this.stage!, cfg, looks, kinds, seed, sets);
     this.race = race;
-    if (net) net.slots.forEach((s, i) => (race.sim.remote[i] = !s.mine));
+    if (net) {
+      race.sim.serverPlaces = true;
+      // riders may have changed hands while this machine was loading
+      net.slots.forEach((_, i) => (race.sim.remote[i] = !this.net.owns(i)));
+    }
     race.sim.riders.forEach((r, i) => {
       if (kinds[i] !== 'human') return;
       r.assist = this.settings.assist;
@@ -288,7 +296,11 @@ export class Game implements GameApi {
     this.ui.race(players, this.rects, cfg);
     this.phase = 'race';
     this.last = performance.now();
-    if (net) this.net.reportLoaded({ length: this.stage!.world.finishS, floor: 75000 });
+    if (net) {
+      this.net.reportLoaded({ length: this.stage!.world.finishS });
+      // the race may even be over by the time a slow machine has loaded it
+      if (this.lateResults) this.finish(this.lateResults);
+    }
     else race.sim.startCountdown(4.2);
   }
   private camMode: ('chase' | 'far' | 'helmet')[] = [];
@@ -385,7 +397,18 @@ export class Game implements GameApi {
       });
     });
     net.onGo(() => {
-      const go = () => this.race?.sim.startCountdown(Math.max(0.05, -net.raceTime()));
+      const go = () => {
+        const t = net.raceTime();
+        const sim = this.race?.sim;
+        if (!sim) return;
+        if (t < -0.05) return sim.startCountdown(-t);
+        // late or back after a reload: jump straight in
+        sim.phase = 'race';
+        sim.time = t;
+        sim.riders.forEach((r, i) => {
+          if (!sim.remote[i] && r.s.mode === RiderMode.WAIT) r.s.mode = RiderMode.RIDE;
+        });
+      };
       // loading may still be finishing on this machine
       void this.busy.then(go);
     });
@@ -408,10 +431,16 @@ export class Game implements GameApi {
       }
     });
     net.onResults((list) => {
-      if (this.phase !== 'race' && this.phase !== 'results') return;
-      this.finish(list);
+      if (this.phase === 'race' || this.phase === 'results') this.finish(list);
+      else this.lateResults = list;
+    });
+    net.onAbort((why) => {
+      if (!this.raceNet) return;
+      this.ui.notice(typeof why === 'string' && why ? why : 'The race is over for you: connection lost.', 'warn');
+      this.quitToMenu();
     });
   }
+  private lateResults: import('../../shared/types.ts').RaceResult[] | null = null;
 
   private finish(list: import('../../shared/types.ts').RaceResult[]) {
     if (this.resultsShown || !this.cfg || !this.race) return;
@@ -491,7 +520,8 @@ export class Game implements GameApi {
       r.slow = 1;
       events = r.update(dt);
     }
-    for (const e of events) this.happened(e);
+    // online, the server announces finishes (ours too), so that everybody sees the same order
+    for (const e of events) if (!(this.raceNet && e.t === 'finish')) this.happened(e);
     this.sounds(dt);
     if (!this.raceNet && r.sim.phase === 'over') {
       this.overT += dt;

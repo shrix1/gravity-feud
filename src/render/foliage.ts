@@ -359,7 +359,8 @@ export class Foliage {
       if (p.normalMap) n = n.add(T.texture(p.normalMap, vUv).xyz.mul(2).sub(1).mul(T.vec3(0.35, 0.35, 0))).normalize();
       m.normalNode = T.cameraViewMatrix.transformDirection(n);
     } else if (p.normalMap) {
-      m.normalNode = T.normalMap(T.texture(p.normalMap, vUv));
+      // image rows run downwards, so the green channel is upside down for the frame built from screen derivatives
+      m.normalNode = T.normalMap(T.texture(p.normalMap, vUv), T.vec2(1, -1));
     }
     if (leafy && p.translucency) {
       const s = m as THREE.MeshSSSNodeMaterial;

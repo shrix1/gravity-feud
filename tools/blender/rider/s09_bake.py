@@ -97,8 +97,10 @@ def main():
     # ---- garments: exact correspondence through the shared UVs
     FF, FU, off = [], [], 0
     G = {k: [] for k in ("drape", "nfine", "body")}
+    FI = []
     for p in ("jersey", "pants"):
         f = P[f"fine/{p}/f"]
+        FI.append(P[f"fine/{p}/isl"])
         FF.append(f + off); FU.append(P[f"fine/{p}/uv"][f]); off += len(P[f"fine/{p}/uv"])
         for k in G:
             G[k].append(P[f"fine/{p}/{k}"])
@@ -110,6 +112,16 @@ def main():
     idx = np.where(have)[0]
     for j, k in enumerate(("drape", "nfine", "body")):
         fields[idx, 3 * j:3 * j + 3] = np.einsum("nk,nkc->nc", b2[idx], G[k][FF[tri2[idx]]])
+    isl = np.full(n, -1, np.float32)
+    isl[idx] = np.concatenate(FI)[tri2[idx]]
+    hv = have.reshape(RES, RES).copy()
+    I_ = isl.reshape(RES, RES).copy()
+    for _ in range(6):                                    # nearest label into the border texels
+        for dy, dx in ((0, 1), (0, -1), (1, 0), (-1, 0)):
+            r_, i_ = np.roll(hv, (dy, dx), (0, 1)), np.roll(I_, (dy, dx), (0, 1))
+            m_ = ~hv & r_
+            I_[m_] = i_[m_]; hv |= m_
+    isl = I_.ravel()
     fields = fill(fields.reshape(RES, RES, 9), have.reshape(RES, RES), 6).reshape(n, 9)
     g = q[part[q] < 2]
     nh = unit(fields[g, 3:6])
@@ -162,7 +174,7 @@ def main():
             at[g, 0], at[g, 1], at[g, 2], at[g, 3] = hp["dorsal"][v], hp["finger"][v].max(1), hp["t"][v], hp["seg"][v, 0]
         else:
             at[g, 0] = hp["pid"][v]
-    np.savez(L.WORK + "/fields.npz", res=RES, part=part, inside=ins, N=N, pos=pos, ao=ao, dist=dist, at=at, parts=np.array(PARTS))
+    np.savez(L.WORK + "/fields.npz", res=RES, part=part, inside=ins, N=N, pos=pos, ao=ao, dist=dist, at=at, isl=isl, parts=np.array(PARTS))
     print("done", round(time.time() - t0, 1))
 
 

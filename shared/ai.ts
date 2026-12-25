@@ -1,6 +1,7 @@
 /** Computer riders. They hold the same controller as you do: everything here ends in a BikeInput. */
 import { DS, sampleAt } from './line.ts';
 import type { Ground } from './ground.ts';
+import { hazardPose, newPose, type HazardPose } from './hazards.ts';
 import { clamp, clamp01, damp, hash2, lerp, mulberry32, noise2, smoothstep, wrapAngle } from './math.ts';
 import type { Rider } from './bike.ts';
 import { type Difficulty, RiderMode, Trick, Weapon } from './types.ts';
@@ -52,7 +53,8 @@ export function newBrain(id: number, difficulty: Difficulty, seed: number): Brai
 
 const AIR_TRICKS = [Trick.NO_HANDER, Trick.ONE_HANDER, Trick.NO_FOOTER, Trick.CAN_CAN, Trick.NAC_NAC, Trick.TABLETOP, Trick.X_UP];
 
-export function think(b: Brain, r: Rider, g: Ground, others: Rider[], dt: number, raceT: number, fighting: boolean) {
+const POSE = newPose();
+export function think(b: Brain, r: Rider, g: Ground, others: Rider[], dt: number, raceT: number, fighting: boolean, poses: HazardPose[] = [], smashed: number[] = []) {
   const s = r.s;
   const inp = r.in;
   inp.attackL = inp.attackR = false;
@@ -129,6 +131,28 @@ export function think(b: Brain, r: Rider, g: Ground, others: Rider[], dt: number
       if (Math.abs(f) < 1.15 && Math.abs(lat) < 1.75) strike = lat > 0 ? -1 : 1;
     }
     if (fighting && s.weapon === Weapon.BOTTLE && s.ammo > 0 && f > 5 && f < 20 && Math.abs(lat) < 2.4) strike = lat > 0 ? -1 : 1;
+  }
+  // moving things: where will they be when I get there?
+  for (let k = 0; k < poses.length; k++) {
+    const h = w.hazards[k];
+    if (h.kind === 'gust' || smashed[k] >= 0) continue;
+    const dS = h.s - s.progress;
+    if (dS < -h.a - 4 || dS > 42) continue;
+    const eta = clamp(dS / v, 0, 2.4);
+    const p = h.kind === 'smash' ? poses[k] : hazardPose(h, raceT + eta, POSE);
+    if (!p.on) continue;
+    const dx = p.x - s.x;
+    const dz = p.z - s.z;
+    const f = dx * Math.sin(s.yaw) + dz * Math.cos(s.yaw);
+    if (f < -1 || f > 40) continue;
+    const lat = r.t.d + dx * Math.cos(s.yaw) - dz * Math.sin(s.yaw);
+    const mine = lane * hw * 0.8;
+    const need = h.r + 1.15;
+    if (Math.abs(lat - mine) < need && hash2(b.seed, k) < 0.55 + 0.45 * b.skill) {
+      // pass behind something that crosses, on the wider side of something that stands
+      const go = h.kind === 'smash' ? (lat > 0 ? -1 : 1) : lat > mine ? -1 : 1;
+      lane = clamp((lat + go * need) / (hw * 0.8), -0.95, 0.95);
+    }
   }
   lane = clamp(lane + clamp(side, -1, 1) * 0.6, -0.82, 0.82);
   // stay on narrow decks

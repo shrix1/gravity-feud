@@ -121,6 +121,10 @@ def slashes(p, u, v, t, pitch=0.030, slope=0.75):
     return smoothstep(-0.05, 0.05, np.clip(t, -0.2, 1.2) * 1.08 - np.abs(c - 0.5) * 2)
 
 
+g_ = np.load(L.WORK + "/jersey_pattern.npz")
+SLEEVES = [k for k in range(g_["cisl"].max() + 1) if abs(g_["cv"][g_["cf"][g_["cisl"] == k]][..., 0].mean()) > 0.2]
+
+
 def jersey():
     p = Paint("jersey")
     x, y, z, ax_ = p.x, p.y, p.z, np.abs(p.x)
@@ -138,10 +142,8 @@ def jersey():
         t1, t2 = (b - P3[0]) @ a1, (b - P3[1]) @ a2
         up = t1 < l1 * 0.98
         t = np.where(up, t1, l1 + np.maximum(t2, 0)) / (l1 + l2)
-        far = np.zeros(len(x), bool)
+        far = ~np.isin(fld["isl"][p.i], SLEEVES)
         for a_, o_, sel in ((a1, P3[0], up), (a2, P3[1], ~up)):
-            rr = (b - o_) - ((b - o_) @ a_)[:, None] * a_
-            far |= sel & (np.linalg.norm(rr, axis=1) > 0.115)
             u0 = unit(np.array([0, 1, 0]) - a_ * a_[1]); u1 = np.cross(a_, u0) * sg
             r = b - o_
             aa = np.arctan2(r @ u1, r @ u0)
@@ -152,7 +154,7 @@ def jersey():
     # torso
     phi = np.arctan2(z - 0.010, ax_)
     torso = q < 0.05
-    side = np.interp(y, [0.92, 1.05, 1.20, 1.30, 1.36], [0.46, 0.44, 0.36, 0.20, -0.1])
+    side = np.interp(y, [0.92, 1.05, 1.20, 1.30, 1.36], [0.46, 0.44, 0.38, 0.30, 0.16])
     dside = (side - np.abs(phi + 0.05)) * 0.155                      # metres inside the side panel
     # lower back: slashes fade to black
     t = (1.105 - y) / 0.150
@@ -166,14 +168,14 @@ def jersey():
     p.put(p.line(dy + 0.0125, 0.0050) * (torso | (q < 0.35)), m=2)
     p.put(p.line(dy + 0.0255, 0.0022) * (torso | (q < 0.35)), m=1)
     # side panels
-    p.put(p.step(dside) * (y < 1.37) * torso, (0.028,) * 3, r=0.86)
-    p.put(p.line(dside, 0.0022) * (y < 1.355) * torso, m=2)
+    p.put(p.step(dside) * torso, (0.028,) * 3, r=0.86)
+    p.put(p.line(dside, 0.0022) * torso, m=2)
     # sleeves: secondary cap, accent chevrons, dark forearm
     sl = smoothstep(0.02, 0.06, q)
     L_ = 0.535
     tb = 0.36 + 0.050 * np.cos(an)
     dc = (tb - q) * L_
-    p.put(p.step(dc) * (q > 0.10), m=1)
+    p.put(p.step(dc) * (q > 0.02), m=1)
     p.put(p.step(-dc) * (q > 0.10), m=0)
     p.put(p.line(dc + 0.013, 0.0060) * (q > 0.1), m=2)
     p.put(p.line(dc + 0.027, 0.0025) * (q > 0.1), m=1)
@@ -189,7 +191,7 @@ def jersey():
     dark = 1 - p.M.sum(1)
     U, V = uu[p.i] / p.k, vv[p.i] / p.k
     eye = np.cos(2 * np.pi * U / 0.0046) * np.cos(2 * np.pi * V / 0.0046)
-    hole = smoothstep(0.35, 0.8, eye) * dark * (y < 1.37) * torso
+    hole = smoothstep(0.35, 0.8, eye) * dark * torso * (y < 1.5)
     p.C *= (1 - 0.55 * hole)[:, None]
     p.H -= 0.00022 * hole
     p.H += 0.00004 * np.sin(2 * np.pi * V / 0.0034) * (1 - dark)

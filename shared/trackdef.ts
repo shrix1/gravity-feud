@@ -1,4 +1,5 @@
 /** How a mountain is described by its designer. Pure data: `shared/world.ts` turns it into terrain, lines and colliders. */
+import type { HazardModel } from './hazards.ts';
 import type { PickupKind, Surf } from './types.ts';
 
 export type ZoneId = 'meadow' | 'forest' | 'oldgrowth' | 'burn' | 'cliff' | 'ravine' | 'arena' | 'canyon' | 'ridge' | 'scree' | 'village' | 'orchard';
@@ -47,11 +48,23 @@ export type Feature =
   /** A fallen trunk to hop, across the trail. `gapSide` leaves room to ride around it. */
   | { k: 'log'; at: number; r: number; gapSide?: 'l' | 'r' }
   /** Wooden deck following the trail, `rise` above the ground */
-  | { k: 'deck'; at: number; len: number; rise: number; w: number; off?: number; rails?: boolean; ramp?: number }
+  | { k: 'deck'; at: number; len: number; rise: number; w: number; off?: number; rails?: boolean; ramp?: number; /** ends in mid-air like a roof edge */ open?: boolean }
   /** Stream across the trail */
   | { k: 'creek'; at: number; w: number; depth: number }
   | { k: 'pickup'; at: number; kind: PickupKind; off?: number }
   | { k: 'arch'; at: number; label: 'start' | 'finish' | 'check' }
+  /** Something heavy that rolls over the course again and again: across it, or down it for `len` metres */
+  | { k: 'roller'; at: number; model: HazardModel; r: number; speed: number; period: number; phase?: number; way: 'cross' | 'down'; len?: number; side?: 1 | -1; off?: number }
+  /** A log on ropes swinging across the trail */
+  | { k: 'swing'; at: number; period: number; phase?: number; wide: number }
+  /** Wind across the trail for `len` metres, in gusts */
+  | { k: 'gust'; at: number; len: number; force: number; period: number; phase?: number; side: 1 | -1 }
+  /** Crates, barrels or tyres to ride through or round */
+  | { k: 'smash'; at: number; model: 'crate' | 'barrel' | 'tyre'; n: number; off: number }
+  /** Something solid in the way */
+  | { k: 'block'; at: number; id: string; off: number; yaw?: number; r: number; h: number; len?: number }
+  /** A deep cleft across the whole mountainside; put a `gap` jump over it */
+  | { k: 'chasm'; at: number; w: number; depth: number }
   | { k: 'prop'; at: number; id: string; off: number; yaw?: number; scale?: number };
 
 /** A second way down between two points of the main line. */

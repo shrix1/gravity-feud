@@ -73,16 +73,28 @@ def garment(name):
         # what the jersey covers goes a little inwards: no cloth poking through in extreme poses
         nn = L.vertex_normals(v, f)
         v = v - nn * (0.0045 * smoothstep(0.985, 1.03, body[:, 1]))[:, None]
+    # shave off solver spikes: anything sharper than the cloth can really bend
+    bd = np.unique(L.boundary_edges(f))
+    for r in range(3):
+        s4 = L.smooth_fast(v, e, n, 4, 0.5, fixed=bd)
+        d = np.linalg.norm(v - s4, axis=1)
+        k = smoothstep(0.0007, 0.0020, L.smooth_fast(d, e, n, 3, 0.5))
+        v = v + (L.smooth_fast(v, e, n, 9, 0.5, fixed=bd) - v) * (0.9 * k)[:, None]
+    v = L.smooth_fast(v, e, n, 1, 0.5, fixed=bd)
     rest = RG.lbs_inv(v, W, A, T)
     pat = s["rest"]
     if name == "jersey":
         # the front hem is trapped between belly and thighs in the crouch (never seen there): use the clean cut instead
-        m = smoothstep(-0.015, 0.075, body[:, 2]) * smoothstep(1.24, 1.10, body[:, 1])
+        m = smoothstep(-0.045, 0.045, body[:, 2]) * smoothstep(1.24, 1.10, body[:, 1])
         m = L.smooth_fast(np.maximum(m, 0), e, n, 25, 0.5)
+        near = body + L.vertex_normals(body, f) * 0.0165      # close to the hips instead of flaring
+        kn = 0.85 * smoothstep(1.16, 1.06, body[:, 1])
+        pat0, pat = pat, pat + (near - pat) * kn[:, None]
         cut = pat.copy()                                  # and shorter, level with where the draped hem sits at the sides
-        sq = 0.40 - 0.28 * smoothstep(0.05, 0.13, np.abs(body[:, 0]))
+        sq = 0.34 - 0.24 * smoothstep(0.05, 0.12, np.abs(body[:, 0]))
         cut[:, 1] = np.where(pat[:, 1] < 1.065, 1.065 - (1.065 - pat[:, 1]) * sq, pat[:, 1])
         rest = rest * (1 - m[:, None]) + cut * m[:, None]
+        pat = pat0
     else:
         # same for the deep fold in the groin
         m = smoothstep(-0.005, 0.060, body[:, 2]) * smoothstep(0.83, 0.93, body[:, 1])
@@ -215,6 +227,7 @@ def main():
             for k in ("f", "uv", "rest", "drape", "W", "n", "t", "rn", "rt"):
                 out[f"{l}/{n}/{k}"] = p[k].astype(np.int32 if k == "f" else np.float32)
     for n in fine:
+        out[f"fine/{n}/isl"] = np.concatenate([fine[n]["isl"]] * 2)
         for k in ("f", "uv", "drape", "nfine", "body", "S", "skeys", "W", "vi"):
             out[f"fine/{n}/{k}"] = fine[n][k]
     np.savez(L.WORK + "/parts.npz", **out)

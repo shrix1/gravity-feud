@@ -103,7 +103,11 @@ export class Race3D {
       if (this.sim.events.length) out.push(...this.sim.takeEvents());
     }
     const t = this.acc / DT;
-    this.sim.riders.forEach((r, i) => lerpState(this.prev[i], r.s, t, this.shown[i]));
+    this.sim.riders.forEach((r, i) => {
+      // riders from the network are already smooth in time; blending them with old steps would make them shake
+      if (this.sim.remote[i]) Object.assign(this.shown[i], r.s);
+      else lerpState(this.prev[i], r.s, t, this.shown[i]);
+    });
     this.riders.forEach((v, i) => {
       const s = this.shown[i];
       // the hill leaves its mark: slowly while riding, all at once in a fall
@@ -124,6 +128,16 @@ export class Race3D {
     const sim = this.sim;
     if (clock === null || sim.phase === 'grid') return this.update(dt);
     const lag = clock - sim.time;
+    // far behind (reload, very long pause): join the race where it is instead of replaying it
+    if (lag > 3) {
+      sim.phase = 'race';
+      sim.time = clock;
+      this.acc = 0;
+      sim.riders.forEach((r, i) => {
+        if (!sim.remote[i] && r.s.mode === RiderMode.WAIT) r.s.mode = RiderMode.RIDE;
+      });
+      return this.update(dt);
+    }
     // a long pause (hidden tab) is caught up in one go, small drift is steered out
     if (lag > 0.4) return [...this.update(Math.min(0.1, lag)), ...(lag > 0.8 ? this.update(0.1) : []), ...(lag > 1.6 ? this.update(0.1) : [])];
     return this.update(Math.max(0, dt + (lag - dt) * 0.12));
@@ -140,6 +154,7 @@ export class Race3D {
     r.safeS = r.t.s;
     r.grace = 0.5;
     if (!mine) {
+      sim.opts.riders[i] = 'bot';
       sim.brains[i] = newBrain(i, this.cfg.difficulty, 7);
       r.assist = 0.85;
     }
