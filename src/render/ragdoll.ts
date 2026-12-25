@@ -63,10 +63,14 @@ export class Verlet {
     }
     for (let i = 0; i < n; i++) {
       const k = i * 3;
-      const h = g.w.hf.h(p[k], p[k + 2]) + this.rad[i];
+      const h = g.height(p[k], p[k + 2], p[k + 1] + 0.2) + this.rad[i];
+      const deck = g.hit === 3;
       if (p[k + 1] < h) {
-        g.normal(p[k], p[k + 2], this.nrm);
         const N = this.nrm;
+        if (deck) {
+          N.x = N.z = 0;
+          N.y = 1;
+        } else g.normal(p[k], p[k + 2], N);
         let vx = p[k] - q[k];
         let vy = p[k + 1] - q[k + 1];
         let vz = p[k + 2] - q[k + 2];

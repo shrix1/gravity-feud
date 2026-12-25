@@ -366,45 +366,53 @@ function relax(path: [number, number][], R: number) {
 }
 
 /**
- * On the main trail and its shoulders nobody else has a say about the ground. Where a shortcut runs over them, at both ends and
- * wherever it crosses in between, it takes the height that is there; what is left over is spread along the stretches on its own.
+ * Where a shortcut crosses the main trail between fork and merge, the ground is the main trail's (see carve): the shortcut has to be
+ * at that height there, or its bank stands across it like a wall. What is missing is spread over the way up to it and on from it.
  */
 function level(L: Line, M: Line, ia: number, ib: number) {
-  const n = L.n;
-  const own = new Uint8Array(n);
-  const H = new Float32Array(n);
-  let k = ia;
-  for (let i = 0; i < n; i++) {
+  const plan = L.h.slice();
+  /** how far the main trail and its shoulders are above the plan here, NaN beside them */
+  const above = (i: number) => {
+    let b = ia;
     let bd = 1e12;
-    let b = k;
-    for (let q = Math.max(0, ia - 40); q <= Math.min(M.n - 1, ib + 40); q++) {
-      const d = (M.x[q] - L.x[i]) ** 2 + (M.z[q] - L.z[i]) ** 2;
-      if (d < bd) {
-        bd = d;
-        b = q;
+    for (let k = ia; k <= ib; k++) {
+      const d2 = (M.x[k] - L.x[i]) ** 2 + (M.z[k] - L.z[i]) ** 2;
+      if (d2 < bd) {
+        bd = d2;
+        b = k;
       }
     }
-    k = b;
     const d = (L.x[i] - M.x[b]) * Math.cos(M.yaw[b]) - (L.z[i] - M.z[b]) * Math.sin(M.yaw[b]);
-    own[i] = Math.abs(d) > M.w[b] / 2 + 5.5 ? 1 : 0;
-    H[i] = lineHeight(M, b * DS, d);
+    return Math.abs(d) < M.w[b] / 2 + 5.5 ? lineHeight(M, b * DS, d) - plan[i] : NaN;
+  };
+  let last = 0;
+  let end = L.n - 1;
+  while (last < end && !Number.isNaN(above(last))) last++;
+  while (last < end && !Number.isNaN(above(end))) end--;
+  /** stretches of its own, from one crossing to the next */
+  const own: [number, number][] = [];
+  for (let i = last + 1, was = 0; i <= end; i++) {
+    const off = i === end ? 0 : above(i);
+    if (Number.isNaN(off)) continue;
+    for (let k = last + 1; k <= i; k++) L.h[k] += lerp(was, off, (k - last) / (i - last));
+    if (i - last > 4) own.push([last, i]);
+    last = i;
+    was = off;
   }
-  for (let i = 0; i < n; ) {
-    if (!own[i]) {
-      L.h[i] = H[i];
-      i++;
-      continue;
+  // The trail lies flat across a steep slope. Without a bend in between, a bike that comes down meets it like a wall
+  const was = L.h.slice();
+  own.forEach(([a, b], n) => {
+    const wide = Math.min(EASE / DS, (b - a) * 0.45);
+    // the first starts at the fork and the last ends at the merge: those ends have the main trail's gradient already
+    const ends: [number, 1 | -1][] = [...(n > 0 ? [[a, 1] as [number, 1]] : []), ...(n < own.length - 1 ? [[b, -1] as [number, -1]] : [])];
+    for (const [e, way] of ends) {
+      const slope = was[e] - was[Math.max(0, e - way)];
+      for (let k = 1; k < wide; k++) L.h[e + k * way] = lerp(was[e] + slope * k, L.h[e + k * way], smoothstep(0, 1, k / wide));
     }
-    let j = i;
-    while (j < n && own[j]) j++;
-    const e0 = i > 0 ? H[i - 1] - base0(L, i - 1) : 0;
-    const e1 = j < n ? H[j] - base0(L, j) : 0;
-    for (let q = i; q < j; q++) L.h[q] += lerp(e0, e1, (q - i + 1) / (j - i + 1));
-    i = j;
-  }
+  });
 }
-let planned: Float32Array = new Float32Array(0);
-const base0 = (_L: Line, i: number) => planned[i];
+/** metres over which a shortcut turns into the slope of a trail it crosses, and out of it again */
+const EASE = 16;
 
 export function buildAlt(id: number, a: AltLine, M: Line, from: number, to: number, ridden?: number[]): Line {
   const ia = Math.round(from / DS);
@@ -545,7 +553,6 @@ export function buildAlt(id: number, a: AltLine, M: Line, from: number, to: numb
   fall = shapeJumps(L, h, M.v[ia], ridden);
   h = base(fall[n - 1]);
   for (let i = 0; i < n; i++) L.h[i] = h[i] - fall[i];
-  planned = L.h.slice();
   level(L, M, ia, ib);
   speedProfile(L, gradeOf(L.h), M.v[ia]);
   useRidden(L, ridden);

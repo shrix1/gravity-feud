@@ -3,7 +3,7 @@ import { DS, sampleAt } from './line.ts';
 import type { Ground } from './ground.ts';
 import { hazardPose, newPose, type HazardPose } from './hazards.ts';
 import { clamp, clamp01, damp, hash2, lerp, mulberry32, noise2, smoothstep, wrapAngle } from './math.ts';
-import type { Rider } from './bike.ts';
+import { SURF_GRIP, type Rider } from './bike.ts';
 import { type Difficulty, RiderMode, Trick, Weapon } from './types.ts';
 
 export interface Brain {
@@ -84,14 +84,17 @@ export function think(b: Brain, r: Rider, g: Ground, others: Rider[], dt: number
   // ---- choose a line at every fork
   let line = L;
   let sHere = r.t.s;
+  /** a shortcut that is coming up and will be taken: what lies behind its fork is its own bend, not the main trail's */
+  let soon: typeof L | null = null;
   if (r.t.line === 0) {
     for (const A of w.lines) {
-      if (A.id === 0 || sHere < A.from - 45 || sHere > A.from + 6) continue;
+      // (counted on the main trail for some metres after the fork: whoever has decided does not turn back)
+      if (A.id === 0 || sHere < A.from - 45 || sHere > A.from + 34) continue;
       if (b.choice[A.id] === undefined) b.choice[A.id] = b.rnd() < A.appeal * (0.55 + 0.6 * b.aggression);
       if (b.choice[A.id] && sHere > A.from - 2) {
         line = A;
         sHere = clamp(r.t.s - A.from, 0, A.length);
-      }
+      } else if (b.choice[A.id]) soon = A;
     }
   }
 
@@ -102,8 +105,11 @@ export function think(b: Brain, r: Rider, g: Ground, others: Rider[], dt: number
   let sa = sHere + look;
   let tgt = line;
   if (line.id !== 0 && sa > line.length) {
-    sa = lerp(line.from, line.to, 1) + (sa - line.length);
+    sa = line.to + (sa - line.length);
     tgt = w.lines[0];
+  } else if (soon && sa > soon.from) {
+    sa -= soon.from;
+    tgt = soon;
   }
   const k1 = sampleAt(tgt, tgt.curv, sa);
   const kNear = sampleAt(line, line.curv, sHere + 6);
@@ -217,13 +223,18 @@ export function think(b: Brain, r: Rider, g: Ground, others: Rider[], dt: number
     if (q > M.length && M.id !== 0) {
       q = M.to + (q - M.length);
       M = w.lines[0];
+    } else if (soon && q > soon.from) {
+      q = Math.min(q - soon.from, soon.length - 1);
+      M = soon;
     }
     const c = Math.abs(sampleAt(M, M.curv, q));
     if (c < 0.004) continue;
     const berm = sampleAt(M, M.berm, q) * clamp(c * 30, 0, 1);
-    const vc = Math.sqrt((8.6 + 12.5 * berm) / c) * b.pace * (1 - (b.ease > 0 ? 0.13 : 0.05) * b.ease);
+    // shortcuts have tight bends: on snow the tyres hold less than on dirt, and the brakes, going downhill, less still
+    const hold = M.id === 0 ? 1 : Math.min(1, SURF_GRIP[M.surf[Math.round(q / DS)]]);
+    const vc = Math.sqrt((hold * (8.6 + 12.5 * berm)) / c) * b.pace * (1 - (b.ease > 0 ? 0.13 : 0.05) * b.ease);
     const room = d > starts ? Math.min(starts, d) + Math.max(0, d - starts - flown) : d;
-    limit = Math.min(limit, Math.sqrt(vc * vc + 2 * 5 * Math.max(0, room - 3)));
+    limit = Math.min(limit, Math.sqrt(vc * vc + 2 * 5 * hold * hold * Math.max(0, room - 3)));
   }
   // off the trail, or pointing somewhere else: slow down first, then steer back
   const out = Math.abs(r.t.d) - sampleAt(L, L.w, r.t.s) / 2;

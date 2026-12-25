@@ -286,11 +286,12 @@ export function respawn(r: Rider, g: Ground, emit: Emit) {
   const line = r.safeLine;
   const L = g.w.lines[line];
   let back = clamp(r.safeS - 3, 2, L.length - 2);
-  // whoever ends up in a chasm goes on from its far side: a missed jump costs time, it does not trap anybody
+  // whoever ends up in a chasm goes on from its far side: a missed jump costs time, it does not trap anybody. Behind the crest,
+  // not on the climb before it: from there a moment's hesitation rolls him back into the hole
   for (const q of L.feats)
     if (q.f.k === 'chasm') {
       const reach = q.f.w / 2 + q.f.depth * 0.55 + 3;
-      if (back > q.s - reach - 16 && back < q.s + reach + 4) back = q.s + reach + 4;
+      if (back > q.s - reach - 16 && back < q.s + reach + 14) back = q.s + reach + 14;
     }
   const p = g.point(line, back, 0, { x: 0, y: 0, z: 0, yaw: 0 });
   placeRider(r, g, p.x, p.z, p.yaw, 6.5);
@@ -622,6 +623,13 @@ export function stepRider(r: Rider, g: Ground, dt: number, emit: Emit) {
   s.vx += Fx * im * dt;
   s.vy += (Fy * im - GRAV) * dt;
   s.vz += Fz * im * dt;
+  // a wheel this deep in the ground has met a wall: the springs may push it out, but not shoot the rider into the sky
+  if (Math.max(comp[0], comp[1]) > 0.6) {
+    const keep = Math.min(1, Math.max(4, spd) / Math.max(0.01, Math.hypot(s.vx, s.vy, s.vz)));
+    s.vx *= keep;
+    s.vy *= keep;
+    s.vz *= keep;
+  }
   if (ground) torque -= 60 * s.pitchRate;
   s.pitchRate += (torque / T.inertia) * dt;
   s.pitchRate = clamp(s.pitchRate, -11, 11);
@@ -671,7 +679,12 @@ export function stepRider(r: Rider, g: Ground, dt: number, emit: Emit) {
   s.bodyX += (steerIn * (ground ? 0.8 : 0.5) - s.bodyX) * damp(0.12, dt);
   s.bodyZ += (lean * 0.9 - s.braking * 0.5 - clamp(-groundPitch, -0.3, 0.6) * 0.7 - s.bodyZ) * damp(0.11, dt);
   if (r.lastHit > 1) s.balance = Math.min(1, s.balance + 0.24 * dt);
-  if (s.balance <= 0 && s.mode === RiderMode.RIDE) {
+  // over the back wheel or the bars without ever leaving the ground: a fall like any other
+  const over = ground && Math.cos(s.pitch - groundPitch) < 0.1;
+  if (over && r.grace > 0) {
+    s.pitch = groundPitch;
+    s.pitchRate = 0;
+  } else if ((over || s.balance <= 0) && s.mode === RiderMode.RIDE) {
     crash(r, spd, r.blameT > 0 ? 'fight' : 'landing', emit);
     return;
   }
@@ -777,13 +790,15 @@ function stepAir(r: Rider, g: Ground, steerIn: number, lean: number, dt: number)
   const want = inAir ? r.in.trick : 0;
 
   // ---- flips and spins
+  // a whole turn takes three quarters of a second: with less left, the button is still meant as hop or already as slide
+  const enough = r.tLand > 0.7;
   if (want === Trick.BACKFLIP || want === Trick.FRONTFLIP) {
-    if (r.flipDir === 0) {
+    if (r.flipDir === 0 && enough) {
       r.flipDir = want === Trick.BACKFLIP ? 1 : -1;
       // fast enough to finish in the air that is left, within what a human could do
       r.flipRate = clamp((Math.PI * 2) / Math.max(0.5, r.tLand - 0.28), 5.6, 8.8);
     }
-  } else if (want >= Trick.SPIN_180 && want <= Trick.SPIN_720 && r.spinDir === 0) {
+  } else if (want >= Trick.SPIN_180 && want <= Trick.SPIN_720 && r.spinDir === 0 && enough) {
     r.spinDir = steerIn > 0 ? -1 : 1;
     r.flipRate = clamp((Math.PI * 2) / Math.max(0.5, r.tLand - 0.25), 5.4, 8.6);
   }
@@ -904,9 +919,6 @@ function land(r: Rider, nx: number, ny: number, nz: number, groundPitch: number,
   const air = r.sinceGround;
   const vn = -(s.vx * nx + s.vy * ny + s.vz * nz);
   const TWO = Math.PI * 2;
-  // full turns count, the rest is error
-  const flips = Math.round(s.flipAcc / TWO);
-  const spins = Math.round(s.spinAcc / TWO);
   const ePitch = wrapAngle(s.pitch - groundPitch);
   const velYaw = Math.atan2(s.vx, s.vz);
   const eYaw = Math.abs(wrapAngle(s.yaw - velYaw));
@@ -928,8 +940,15 @@ function land(r: Rider, nx: number, ny: number, nz: number, groundPitch: number,
   s.trickT = 0;
   if (air > r.stats.bigAir) r.stats.bigAir = air;
   if (q === 'crash') {
-    if (r.grace > 0) q = 'sketchy';
-    else {
+    if (r.grace > 0) {
+      // nobody falls just after being put back, but nobody rides on upside down either: back on the wheels, and no points for it
+      q = 'sketchy';
+      s.pitch = groundPitch;
+      if (Math.hypot(s.vx, s.vz) > 5) s.yaw = velYaw;
+      s.pitchRate = s.yawRate = 0;
+      s.flipAcc = s.spinAcc = 0;
+      r.air.length = 0;
+    } else {
       emit({ t: 'land', id: s.id, impact: vn, quality: 'crash', airTime: air });
       crash(r, vn + 4, cause, emit);
       return;
@@ -949,7 +968,9 @@ function land(r: Rider, nx: number, ny: number, nz: number, groundPitch: number,
     s.vz += (s.vz / sp) * push;
     s.boost = Math.min(1, s.boost + 0.03 + 0.03 * air);
   }
-  // bank the tricks
+  // bank the tricks: full turns count, the rest was error
+  const flips = Math.round(s.flipAcc / TWO);
+  const spins = Math.round(s.spinAcc / TWO);
   if (Math.abs(flips) > 0) {
     const n = Math.abs(flips);
     const name = (n > 1 ? (n === 2 ? 'Double ' : 'Triple ') : '') + (flips > 0 ? 'Backflip' : 'Frontflip');
@@ -1055,10 +1076,15 @@ function stepCrash(r: Rider, g: Ground, dt: number, emit: Emit) {
   s.x += s.vx * dt;
   s.y += s.vy * dt;
   s.z += s.vz * dt;
-  const h = g.w.hf.h(s.x, s.z);
+  // the planks of a bridge carry whoever has fallen on them, too
+  const h = g.height(s.x, s.z, s.y + 0.3);
+  const deck = g.hit === 3;
   if (s.y < h) {
     s.y = h;
-    g.normal(s.x, s.z, N3);
+    if (deck) {
+      N3.x = N3.z = 0;
+      N3.y = 1;
+    } else g.normal(s.x, s.z, N3);
     const vn = s.vx * N3.x + s.vy * N3.y + s.vz * N3.z;
     if (vn < 0) {
       const e = vn < -3 ? 1.28 : 1;

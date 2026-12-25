@@ -130,12 +130,21 @@ export class Sim {
         this.riders.forEach((r, i) => {
           if (this.remote[i]) return;
           r.s.mode = RiderMode.RIDE;
-          // pedalling the instant the gate drops is worth a flying start; holding it down early is not
+          // pedalling when the gate drops is worth a flying start; holding on to it early is fine, the first hint asks for that
           const early = this.lastThrottle[i];
           if (this.brains[i] ? this.brains[i]!.rnd() < 0.5 * this.brains[i]!.skill : early < 0.28) this.launch(r, 3.2);
         });
       }
-    } else if (this.phase === 'race' || this.phase === 'over') this.time += dt;
+    } else if (this.phase === 'race' || this.phase === 'over') {
+      this.time += dt;
+      // whoever waits for the signal and answers it at once is not worse off than whoever was early
+      if (this.time < 0.3)
+        this.riders.forEach((r, i) => {
+          if (this.remote[i] || this.brains[i] || this.lastThrottle[i] < 9 || r.in.throttle <= 0.5) return;
+          this.lastThrottle[i] = 0;
+          this.launch(r, 3.2);
+        });
+    }
 
     const racing = this.phase === 'race' || this.phase === 'over';
     for (let k = 0; k < this.hazards.length; k++) {

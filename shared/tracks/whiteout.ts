@@ -67,7 +67,7 @@ export const whiteout: TrackDef = {
     { len: 52, g: 15, w: 8.5, zone: 'forest', surf: Surf.LOAM, f: [{ k: 'roots', at: 6, len: 30, n: 16 }] },
     { name: 'last larch', turn: 100, r: 25, g: 12, w: 10, zone: 'forest', surf: Surf.LOAM },
     // 6 the last pasture
-    { name: 'home stretch', len: 124, g: 32, w: 17, zone: 'arena', f: [{ k: 'arch', at: 8, label: 'check' }, { k: 'pickup', at: 22, kind: 'energy', off: -5 }, { k: 'table', at: 52, h: 2.4, up: 12, v: 26 }] },
+    { name: 'home stretch', len: 124, g: 32, w: 17, zone: 'arena', f: [{ k: 'arch', at: 8, label: 'check' }, { k: 'pickup', at: 22, kind: 'energy', off: -5 }, { k: 'table', at: 30, h: 2.4, up: 12, v: 26 }] },
     { len: 136, g: 26, w: 18, zone: 'arena', f: [{ k: 'table', at: 18, h: 3, up: 13, v: 28 }] },
     { name: 'arena', len: 94, g: 10, w: 18, zone: 'arena', f: [{ k: 'arch', at: 60, label: 'finish' }] },
     { len: 95, g: 1, w: 22, zone: 'arena' },

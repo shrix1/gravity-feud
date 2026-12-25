@@ -85,7 +85,7 @@ export const millrace: TrackDef = {
     ] },
     { turn: -58, r: 52, g: 17, w: 12, zone: 'forest', f: [{ k: 'arch', at: 30, label: 'check' }] },
     // 7 the last shift
-    { name: 'last shift', len: 108, g: 33, w: 17, zone: 'arena', f: [{ k: 'pickup', at: 14, kind: 'energy', off: 5 }, { k: 'table', at: 46, h: 2.2, up: 11, v: 24 }] },
+    { name: 'last shift', len: 108, g: 33, w: 17, zone: 'arena', f: [{ k: 'pickup', at: 14, kind: 'energy', off: 5 }, { k: 'table', at: 22, h: 2.2, up: 11, v: 24 }] },
     { len: 126, g: 24, w: 18, zone: 'arena', f: [{ k: 'table', at: 16, h: 2.8, up: 13, v: 26 }] },
     { name: 'arena', len: 92, g: 10, w: 18, zone: 'arena', f: [{ k: 'arch', at: 60, label: 'finish' }] },
     { len: 95, g: 1, w: 22, zone: 'arena' },

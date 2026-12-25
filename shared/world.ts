@@ -349,8 +349,13 @@ function carve(
         let wetV = 0;
         let rockV = 0;
         let lowest = 1e9;
-        // only where the other line really runs alongside, not beyond its ends
-        for (const L of lines) if (L.id !== 0 && best[L.id].i > 20 && best[L.id].i < L.n - 20 && best[L.id].d2 < 2600) lowest = Math.min(lowest, L.h[best[L.id].i]);
+        // only where the other line really runs alongside. Towards its beginning and a few metres beside it the floor sinks away (no
+        // cliff is 45 m high): otherwise it would stop from one point to the next, and whoever falls off up there would meet a wall
+        for (const L of lines) {
+          const { i: k, d2 } = best[L.id];
+          if (L.id === 0 || k <= 20 || k >= L.n - 20 || d2 > 576) continue;
+          lowest = Math.min(lowest, L.h[k] - 45 * Math.max(1 - smoothstep(20, 60, k), smoothstep(13, 24, Math.sqrt(d2))));
+        }
         // metres outside the edge of the main trail: in there nobody else has a say
         let aside = 1e9;
         for (const L of lines) {
@@ -801,10 +806,10 @@ const DENS: Record<TrackDef['biome'], Record<number, Density>> = {
 
 /** plants wider than this keep that much distance from the trail edge */
 const CLEAR: Record<ScatterKind, number> = {
-  treeA: 1.5, treeB: 1.4, treeC: 1.3, snag: 1.1, sapling: 0.8, bush: 0.7, fern: 0.15, grass: 0, flower: 0.15, rockS: 0.05, rockM: 1.7, rockL: 1.8, log: 1.8, stump: 1.0, debris: 0, cliff: 1, pebble: -9,
+  treeA: 1.5, treeB: 1.4, treeC: 1.3, snag: 1.1, sapling: 0.8, bush: 0.7, fern: 0.15, grass: 0, flower: 0.15, rockS: 0.05, rockM: 0.9, rockL: 1.8, log: 1.8, stump: 1.0, debris: 0, cliff: 1, pebble: -9,
 };
 
-/** Ground kept clear of anything hard: the outside of corners, and both sides of where people land. */
+/** Ground kept clear of anything hard: the outside of corners, both sides of where people land, and where a shortcut joins the trail. */
 function runOff(w: World): Uint8Array {
   const { nx1, nz1, hf } = w;
   const m = new Uint8Array(nx1 * nz1);
@@ -838,6 +843,13 @@ function runOff(w: World): Uint8Array {
         mark(L, i, -hw * 0.8, -hw - 3.4);
       }
     }
+    // everybody cuts in over the last few metres
+    if (L.id !== 0)
+      for (let i = L.n - 1; i > L.n - 45 / DS; i--) {
+        const hw = L.w[i] / 2;
+        mark(L, i, hw * 0.8, hw + 3.4);
+        mark(L, i, -hw * 0.8, -hw - 3.4);
+      }
   }
   return m;
 }

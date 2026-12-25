@@ -5,6 +5,7 @@ import { DT } from '../../shared/bike.ts';
 import { MAX_GHOST } from '../../shared/protocol.ts';
 import { Sim } from '../../shared/race.ts';
 import { TRACKS } from '../../shared/tracks/index.ts';
+import { RiderMode } from '../../shared/types.ts';
 import { buildWorld } from '../../shared/world.ts';
 import { Ghost, packRun, Recorder, unpackRun } from '../../src/game/ghost.ts';
 import { ROSTER } from '../../src/game/roster.ts';
@@ -14,7 +15,7 @@ it('records a run and plays it back within centimetres', async () => {
   const sim = new Sim(w, { mode: 'race', difficulty: 2, fighting: false, seed: 4, riders: ['human'] as never });
   const b = newBrain(0, 2, 8);
   const rec = new Recorder();
-  const truth: { t: number; x: number; y: number; z: number; p: number; fly: boolean }[] = [];
+  const truth: { t: number; x: number; y: number; z: number; p: number; down: boolean }[] = [];
   sim.startCountdown(0.05);
   for (let i = 0; i < 240 * 120 && sim.phase !== 'over'; i++) {
     think(b, sim.riders[0], sim.ground, sim.riders, DT, sim.time, false);
@@ -22,7 +23,7 @@ it('records a run and plays it back within centimetres', async () => {
     const s = sim.riders[0].s;
     // frames, not steps
     if (i % 2 === 0 && sim.phase === 'race') rec.push(s, sim.time);
-    if (i % 60 === 0 && sim.time > 1) truth.push({ t: sim.time, x: s.x, y: s.y, z: s.z, p: s.progress, fly: s.mode === 1 });
+    if (i % 60 === 0 && sim.time > 1) truth.push({ t: sim.time, x: s.x, y: s.y, z: s.z, p: s.progress, down: s.mode === RiderMode.CRASH });
   }
   const time = sim.riders[0].s.finishTime;
   expect(time).toBeGreaterThan(60);
@@ -49,8 +50,10 @@ it('records a run and plays it back within centimetres', async () => {
   // after a fall a rider covers a few metres twice: the first time is the one that counts
   let far = 0;
   for (const q of truth) {
+    // (between two records of a fall there may be half a metre that is only written down when the rider comes by again)
     if (q.p <= far) continue;
     far = q.p;
+    if (q.down) continue;
     const t = g.timeAt(q.p);
     if (t !== null) expect(Math.abs(t - q.t)).toBeLessThan(0.35);
   }

@@ -38,7 +38,10 @@ export class Recorder {
     this.room();
     if (this.last && Math.hypot(s.x - this.last.x, s.z - this.last.z) > 9) this.jump = !this.jump;
     this.last = { x: s.x, z: s.z };
-    writeRecord(new DataView(this.bytes.buffer), this.n * REC, 0, s, { jump: this.jump, locked: false });
+    // pictures rarely fall on the eighth of a second: write down where he was then, not where he is now, or the playback surges
+    const late = t - this.n / HZ;
+    const then = { ...s, x: s.x - s.vx * late, y: s.y - s.vy * late, z: s.z - s.vz * late, progress: s.progress - s.speed * late };
+    writeRecord(new DataView(this.bytes.buffer), this.n * REC, 0, then, { jump: this.jump, locked: false });
     this.n++;
   }
   private room() {

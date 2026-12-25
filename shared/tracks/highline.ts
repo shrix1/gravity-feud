@@ -75,9 +75,9 @@ export const highline: TrackDef = {
   ],
   alts: [
     {
-      name: 'the couloir', from: 'scree+19', to: 'galleries-3', w: 7, zone: 'scree', surf: Surf.SNOW, rough: 0.28, gully: 1.5, appeal: 0.42,
-      pts: [{ t: 0.3, off: -1 }, { t: 0.65, off: 1 }],
-      f: [{ k: 'drop', at: 28, h: 3, run: 11 }, { k: 'pickup', at: 56, kind: 'points', off: 0 }, { k: 'drop', at: 80, h: 2.6, run: 10 }],
+      name: 'the couloir', from: 'scree+19', to: 'galleries+2', w: 7, zone: 'scree', surf: Surf.SNOW, rough: 0.28, gully: 1.5, appeal: 0.42,
+      pts: [{ t: 0.3, off: -4 }, { t: 0.65, off: 3 }],
+      f: [{ k: 'drop', at: 28, h: 3, run: 11 }, { k: 'pickup', at: 56, kind: 'points', off: 0 }],
     },
     {
       name: 'the bank', from: 'larches+84', to: 'pin 2-6', w: 7, zone: 'forest', surf: Surf.LOAM, rough: 0.3, gully: 1, appeal: 0.4,

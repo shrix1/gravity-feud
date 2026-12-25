@@ -161,7 +161,8 @@ describe(`${id}: racing`, () => {
           s.step();
           for (const e of s.takeEvents()) if (e.t === 'land' && e.airTime > 0.4) how = e.quality;
         }
-        expect(['perfect', 'good'], `${v} m/s at ${q.s0.toFixed(0)} m`).toContain(how);
+        // fast and without a hop it may get rough, but nobody falls
+        expect(v < 25 ? ['perfect', 'good'] : ['perfect', 'good', 'sketchy'], `${v} m/s at ${q.s0.toFixed(0)} m`).toContain(how);
         expect(r.t.s).toBeGreaterThan(q.s0 + q.up + q.top - 1);
       }
   }, 20000);

@@ -74,16 +74,16 @@ export const bonespur: TrackDef = {
     { len: 66, g: 21, w: 11, zone: 'canyon', f: [{ k: 'drop', at: 20, h: 2.8, run: 12 }] },
     { name: 'last corner', turn: -50, r: 56, g: 17, w: 12, zone: 'canyon', f: [{ k: 'arch', at: 28, label: 'check' }, { k: 'smash', at: 14, model: 'barrel', n: 3, off: 3 }] },
     // 7 the biggest of all
-    { name: 'last rib', len: 110, g: 35, w: 17, zone: 'arena', f: [{ k: 'pickup', at: 14, kind: 'energy', off: 5 }, { k: 'table', at: 46, h: 2.4, up: 11.5, v: 25.5 }] },
+    { name: 'last rib', len: 110, g: 35, w: 17, zone: 'arena', f: [{ k: 'pickup', at: 14, kind: 'energy', off: 5 }, { k: 'table', at: 22, h: 2, up: 11.5, v: 25.5 }] },
     { len: 132, g: 26, w: 18, zone: 'arena', f: [{ k: 'table', at: 18, h: 3, up: 13, v: 28 }] },
     { name: 'arena', len: 94, g: 11, w: 18, zone: 'arena', f: [{ k: 'arch', at: 60, label: 'finish' }] },
     { len: 95, g: 1, w: 22, zone: 'arena' },
   ],
   alts: [
     {
-      name: 'fall line', from: 'first bowl+35', to: 'second bowl+122', w: 7, zone: 'canyon', surf: Surf.ROCK, rough: 0.3, gully: 0.6, appeal: 0.4,
+      name: 'fall line', from: 'first bowl+35', to: 'second bowl+152', w: 7, zone: 'canyon', surf: Surf.ROCK, rough: 0.3, gully: 0.6, appeal: 0.4,
       pts: [{ t: 0.3, off: 5 }, { t: 0.65, off: -3 }],
-      f: [{ k: 'drop', at: 24, h: 2.4, run: 9 }, { k: 'pickup', at: 44, kind: 'points', off: 0 }, { k: 'drop', at: 58, h: 2.6, run: 10 }],
+      f: [{ k: 'drop', at: 30, h: 2, run: 12 }, { k: 'pickup', at: 70, kind: 'rush', off: 0 }],
     },
     {
       name: 'below the ledge', from: 'ledge+6', to: 'last corner+8', w: 7.5, zone: 'cliff', surf: Surf.GRAVEL, rough: 0.2, appeal: 0.36,

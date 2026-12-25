@@ -95,19 +95,24 @@ export const blackpine: TrackDef = {
   ],
   alts: [
     {
+      name: 'the firebreak', from: 'sweep+99', to: 'doubles-1', w: 7, zone: 'forest', surf: Surf.DIRT, rough: 0.25, gully: 0.6, appeal: 0.4,
+      pts: [{ t: 0.35, off: 2 }, { t: 0.7, off: -1 }],
+      f: [{ k: 'drop', at: 34, h: 2, run: 12 }, { k: 'pickup', at: 74, kind: 'rush', off: 0 }],
+    },
+    {
       name: 'rock garden', from: 'split-8', to: 'rejoin+57', w: 7, zone: 'ravine', surf: Surf.ROCK, rough: 0.4, appeal: 0.45,
       pts: [{ t: 0.3, off: 2.5 }, { t: 0.55, off: -1 }, { t: 0.78, off: 1 }],
       f: [{ k: 'drop', at: 34, h: 1.8, run: 9 }, { k: 'rocks', at: 50, len: 34, n: 30, size: 0.4 }, { k: 'pickup', at: 70, kind: 'upgrade', off: 0 }, { k: 'drop', at: 100, h: 2.2, run: 11 }, { k: 'pickup', at: 140, kind: 'rush', off: 0 }],
     },
     {
-      name: 'the chute', from: 'switchbacks+17', to: 'hairpin 2+74', w: 7, zone: 'forest', surf: Surf.DIRT, rough: 0.3, gully: 1.2, appeal: 0.4,
-      pts: [{ t: 0.35, off: 1.5 }, { t: 0.7, off: -1 }],
-      f: [{ k: 'drop', at: 22, h: 3.2, run: 10 }, { k: 'pickup', at: 36, kind: 'rush', off: 0 }],
-    },
-    {
       name: 'between the giants', from: 'old growth+21', to: 'creek-34', w: 6.5, zone: 'oldgrowth', surf: Surf.LOAM, rough: 0.28, appeal: 0.4,
       pts: [{ t: 0.12, off: 1.5 }, { t: 0.34, off: 3.5 }, { t: 0.62, off: 3 }, { t: 0.86, off: 1 }],
       f: [{ k: 'drop', at: 34, h: 2.4, run: 11 }, { k: 'pickup', at: 72, kind: 'rush', off: 0 }, { k: 'drop', at: 104, h: 2, run: 11 }, { k: 'roots', at: 126, len: 18, n: 9 }],
+    },
+    {
+      name: 'the back door', from: 'greased+19', to: 'last call+16', w: 7, zone: 'forest', surf: Surf.DIRT, rough: 0.22, appeal: 0.38,
+      pts: [{ t: 0.35, off: 1 }, { t: 0.7, off: -1 }],
+      f: [{ k: 'drop', at: 34, h: 2, run: 12 }, { k: 'pickup', at: 70, kind: 'rush', off: 0 }, { k: 'pickup', at: 126, kind: 'rush', off: 0 }],
     },
   ],
 };
