@@ -16,7 +16,7 @@ const Qr = new THREE.Quaternion();
 export class RideCamera {
   mode: CameraMode = 'chase';
   shakeAmount = 1;
-  baseFov = 66;
+  baseFov = 63;
   private yaw = 0;
   private pitch = 0;
   private dist = 4;
@@ -30,7 +30,7 @@ export class RideCamera {
   /** was the rider on the ground in the last picture? */
   private lay = false;
   private roll = 0;
-  private fov = 66;
+  private fov = 63;
   private kick = 0;
   private kickV = 0;
   private rumble = 0;
@@ -71,6 +71,10 @@ export class RideCamera {
       cam.quaternion.copy(view.eyeQ).multiply(Qr);
       // the neck takes out most of the lean
       cam.rotateZ(-clamp(s.roll, -1, 1) * -0.25);
+      // a camera on the chin of a helmet looks down at the bar: hands, wheel and trail in one picture
+      cam.translateZ(0.11);
+      cam.translateY(0.13);
+      cam.rotateX(back ? 0 : -0.3);
       this.noise(cam, s, k, 0.6);
       this.setFov(cam, this.baseFov + 18 + 8 * this.speedFeel, k);
       const at = this.focus.distanceToSquared(cam.position);
@@ -130,8 +134,9 @@ export class RideCamera {
     this.focus.z += C.z * (1 - Math.exp(-k * 26));
     this.focus.y += C.y * (1 - Math.exp(-k * (air ? 13 : 17)));
 
-    // As the lens opens with speed the camera does not fall back: the rider stays big in the picture and the ground rushes by closer
-    const want = (far ? 6.2 : 3.72) + this.speedFeel * (far ? 0.5 : 0.12) + (s.boosting ? 0.18 : 0) + 1.6 * fell + (air ? clamp01(s.airTime - 0.4) * 1.1 : 0) + (cam.aspect > 2.05 ? 1.15 : 0);
+    // As the lens opens with speed the camera moves in: the rider stays as big in the picture and the ground rushes by right below
+    const open = Math.tan((this.baseFov * Math.PI) / 360) / Math.tan((this.fov * Math.PI) / 360);
+    const want = (far ? 6.4 : 4.05) * Math.pow(open, 0.8) + 1.6 * fell + (air ? clamp01(s.airTime - 0.4) * 1.1 : 0) + (cam.aspect > 2.05 ? 1.15 : 0);
     this.dist += (want - this.dist) * (1 - Math.exp(-k * 3.2));
     const yaw = this.yaw + (back ? Math.PI : 0);
     const up = (far ? 1.55 : 0.82) + 0.6 * fell + (cam.aspect > 2.05 ? 0.14 : 0);
@@ -164,7 +169,7 @@ export class RideCamera {
       }
     });
     L.copy(this.focus).addScaledVector(A, 7);
-    L.y += far ? 0.5 : 0.62;
+    L.y += far ? 0.5 : 0.78;
     if (fell) L.lerp(this.focus, fell);
     M.lookAt(cam.position, L, A.set(0, 1, 0));
     cam.quaternion.setFromRotationMatrix(M);
@@ -172,7 +177,7 @@ export class RideCamera {
     this.roll += (roll - this.roll) * (1 - Math.exp(-k * 5));
     cam.rotateZ(-this.roll);
     this.noise(cam, s, k, 1);
-    this.setFov(cam, this.baseFov + 11 * smoothstep(0, 1, this.speedFeel) + (s.boosting ? 5 : 0), k);
+    this.setFov(cam, this.baseFov + 12 * smoothstep(0, 1, this.speedFeel) + (s.boosting ? 6 : 0), k);
   }
 
   private setFov(cam: THREE.PerspectiveCamera, f: number, k: number) {

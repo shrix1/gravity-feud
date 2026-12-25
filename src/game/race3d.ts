@@ -461,10 +461,13 @@ export class Race3D {
   /** true while the picture of view k is the first after a cut */
   readonly cuts: boolean[] = [];
   /**
-   * Nobody may block the view of a player's own rider: whoever is right in front of the lens or between it and the rider turns
-   * see-through. Per view, right before it is drawn; `who` = -1: everybody is solid.
+   * Rivals are solid, also when they brush past the lens: that is the thrill of it. Only who really covers a player's own rider turns
+   * see-through, the more the longer it lasts, and who is about to pass through the lens. Per view, right before it is drawn;
+   * `who` = -1: everybody is solid. `inside`: whose eyes this view looks through.
    */
-  clearView(cam: THREE.Camera, who: number) {
+  private readonly covers = new Map<number, number>();
+  private clock = 0;
+  clearView(cam: THREE.Camera, who: number, inside = -1) {
     const me = this.shown[who];
     let ax = 0;
     let ay = 0;
@@ -491,7 +494,12 @@ export class Race3D {
         if (d < far + 1) {
           const along = (x * ax + y * ay + z * az) / far;
           const off = Math.sqrt(Math.max(0, d * d - along * along));
-          const between = along > 0.1 && along < far - 0.6 ? 0.72 * smoothstep(1.2, 0.5, off) : 0;
+          const cover = along > 0.1 && along < far - 1.1 ? smoothstep(0.62, 0.26, off) : 0;
+          const key = who * 64 + i;
+          if (cover > 0.3) {
+            if (!this.covers.has(key)) this.covers.set(key, this.clock);
+          } else if (cover === 0) this.covers.delete(key);
+          const between = cover * (0.42 + 0.34 * smoothstep(0.35, 1, this.clock - (this.covers.get(key) ?? this.clock)));
           // right at the lens: gone altogether. What counts is the nearest wheel, hip or helmet, also upside down
           let gap = 9;
           if (d < 4) for (const [py, pz, r] of BULK) {
@@ -501,17 +509,21 @@ export class Race3D {
             const w = s.qx * py * 2;
             gap = Math.min(gap, Math.hypot(x + s.qw * u + s.qy * w - s.qz * v, y - 0.95 + py + s.qw * v + s.qz * u - s.qx * w, z + pz + s.qw * w + s.qx * v - s.qy * u) - r);
           }
-          const close = smoothstep(1.75, 0.75, gap);
+          const close = smoothstep(0.5, 0.14, gap);
           c = Math.max(between, close);
         }
       }
-      if (kit) kit.clear = c;
+      if (kit) {
+        kit.clear = c;
+        kit.inside = i === inside ? 1 : 0;
+      }
       // never solid
       if (v === g?.view) c = Math.max(0.5, c);
       v.glass(kit ? c : 0);
     });
   }
   frame(views: View[], dt: number, still = false) {
+    this.clock += dt;
     const humans = this.humans();
     views.forEach((view, k) => {
       const i = humans[k] ?? 0;

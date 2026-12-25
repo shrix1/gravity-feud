@@ -46,7 +46,7 @@ export interface BiomeLook {
 }
 export const LOOKS: Record<string, BiomeLook> = {
   evergreen: {
-    sky: { image: 'assets/sky/sky_b.webp', sunU: 0.59509, sunV: 0.23413, azimuth: 34 * DEG, elevation: 42, sunColour: 0xfff0dc, sunPower: 9, ground: 0x2a2a1c, hazeDensity: 0.00009, hazeTint: 0xb9cbe0, mistHeight: 0, mistDensity: 0.00026, clouds: 0.72 },
+    sky: { image: 'assets/sky/sky_b.webp', sunU: 0.59509, sunV: 0.23413, azimuth: 34 * DEG, elevation: 42, sunColour: 0xfff0dc, sunPower: 9, fill: 1.25, ground: 0x2a2a1c, hazeDensity: 0.00009, hazeTint: 0xb9cbe0, mistHeight: 0, mistDensity: 0.00026, clouds: 0.72 },
     grade: { exposure: 0.92, contrast: 1.34, saturation: 1.16, cool: 0x070d14, warm: 0xfff4e2, vignette: 0.16, grain: 0.03 },
     shafts: 0.0028,
     ground: [
@@ -65,7 +65,7 @@ export const LOOKS: Record<string, BiomeLook> = {
     cliff: 0x6f6d62,
   },
   canyon: {
-    sky: { image: 'assets/sky/sky_canyon.webp', sunU: 0.60046, sunV: 0.26147, azimuth: -74 * DEG, elevation: 27, lift: -15.9, sunColour: 0xffe2ba, sunPower: 11.5, ground: 0x6e4a34, skySat: 1.6, skyTint: 0xe6f1ff, hazeDensity: 0.00007, hazeTint: 0xdfd3c8, mistHeight: -40, mistDensity: 0.00025, clouds: 0.45 },
+    sky: { image: 'assets/sky/sky_canyon.webp', sunU: 0.60046, sunV: 0.26147, azimuth: -74 * DEG, elevation: 27, lift: -15.9, sunColour: 0xffe2ba, sunPower: 11.5, ground: 0x6e4a34, fill: 2.3, skySat: 1.6, skyTint: 0xe6f1ff, hazeDensity: 0.00007, hazeTint: 0xdfd3c8, mistHeight: -40, mistDensity: 0.00025, clouds: 0.45 },
     grade: { exposure: 0.78, contrast: 1.34, saturation: 1.02, cool: 0x0a0a14, warm: 0xfff0da, vignette: 0.16, grain: 0.028 },
     shafts: 0.0016,
     ground: [
@@ -115,7 +115,7 @@ const EVENING: Record<string, Pick<BiomeLook, 'grade' | 'shafts' | 'ranges' | 'd
     dustLight: 0.66,
   },
   canyon: {
-    sky: { image: 'assets/sky/eve_desert.webp', sunU: 0.59998, sunV: 0.46606, azimuth: -40 * DEG, elevation: 14, lift: 7.9, skySat: 1.4, skyTint: 0xffffff, sunColour: 0xffb478, sunPower: 9.5, ground: 0x54342a, hazeDensity: 0.00009, hazeTint: 0xd8c8c4, mistHeight: -30, mistDensity: 0.00028, clouds: 0.25, glow: 0.1 },
+    sky: { image: 'assets/sky/eve_desert.webp', sunU: 0.59998, sunV: 0.46606, azimuth: -40 * DEG, elevation: 14, lift: 7.9, skySat: 1.4, skyTint: 0xffffff, sunColour: 0xffb478, sunPower: 9.5, fill: 1.45, ground: 0x54342a, hazeDensity: 0.00009, hazeTint: 0xd8c8c4, mistHeight: -30, mistDensity: 0.00028, clouds: 0.25, glow: 0.1 },
     grade: { exposure: 0.72, contrast: 1.27, saturation: 0.98, cool: 0x0c0c1e, warm: 0xffeeda, vignette: 0.32, grain: 0.03 },
     shafts: 0.0022,
     ranges: 0xecbca0,

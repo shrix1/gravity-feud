@@ -29,6 +29,8 @@ export interface SkyLook {
   ground: number;
   hazeDensity: number;
   hazeTint: number;
+  /** how much light comes back from everything the sun shines on: walls of a canyon light up its floor */
+  fill?: number;
   mistHeight: number;
   mistDensity: number;
   /** how much the haze lights up towards the sun */
@@ -262,14 +264,14 @@ export class Sky {
   /** light up the clouds and the land, 0..1 */
   flash(k: number) {
     this.uFlash.value = k;
-    if (this.scene) this.scene.environmentIntensity = 1 + k * 2.6;
+    if (this.scene) this.scene.environmentIntensity = (this.look.fill ?? 1) + k * 2.6;
   }
 
   addTo(scene: THREE.Scene) {
     this.scene = scene;
     scene.add(this.dome, this.sun);
     scene.environment = this.environment;
-    scene.environmentIntensity = 1;
+    scene.environmentIntensity = this.look.fill ?? 1;
     (scene as unknown as { fogNode: N }).fogNode = T.fog(this.fogNode.rgb, this.fogNode.a);
   }
 }

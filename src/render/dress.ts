@@ -22,6 +22,8 @@ export interface Kit {
   dirt: number;
   /** 0 solid … 1 gone; for whoever gets in the way of the camera */
   clear: number;
+  /** 1: somebody looks out of this head; helmet and goggles are left out of the picture, not out of the shadow */
+  inside: number;
   /** 1: the frame is bare metal in the colour bikeA */
   metal: number;
 }
@@ -38,6 +40,7 @@ export const kitOf = (l: RiderLook): Kit => ({
   number: l.number,
   dirt: 0.18,
   clear: 0,
+  inside: 0,
   metal: l.frame ? 1 : 0,
 });
 
@@ -318,6 +321,9 @@ export class Dresser {
     m.clearcoatRoughnessNode = T.float(0.1);
     m.sheenNode = T.vec3(L.z);
     m.sheenRoughnessNode = T.float(0.55);
+    const helmeted = id.greaterThanEqual(T.int(CLOTHES.indexOf('helmet'))).and(id.lessThanEqual(T.int(CLOTHES.indexOf('goggle_lens')))).or(is('skin'));
+    m.maskNode = value('inside', 0).lessThan(0.5).or(helmeted.not());
+    (m as unknown as { maskShadowNode: N }).maskShadowNode = T.bool(true);
     this.body = { '*': m };
     return this.body;
   }

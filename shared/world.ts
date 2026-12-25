@@ -669,7 +669,8 @@ function placeFeatures(w: World) {
   }
   // two rows of four on the start platform
   for (let i = 0; i < 8; i++) {
-    const s = 11 - Math.floor(i / 4) * 3.2;
+    // the second row far enough behind that nobody stands at the lens of the first when it starts
+    const s = 11 - Math.floor(i / 4) * 5.4;
     const d = (1.5 - (i % 4)) * 1.9 + (i >= 4 ? 0.95 : 0);
     const k = Math.round(s / DS);
     w.start.push({ x: main.x[k] + Math.cos(main.yaw[k]) * d, z: main.z[k] - Math.sin(main.yaw[k]) * d, yaw: main.yaw[k] });
