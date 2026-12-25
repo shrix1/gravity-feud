@@ -96,7 +96,9 @@ export function think(b: Brain, r: Rider, g: Ground, others: Rider[], dt: number
   }
 
   // ---- aim at a point down the trail
-  const look = clamp(5 + v * 0.62, 6, 24);
+  // out of the gate everybody rides straight and looks far ahead; the elbows come a moment later
+  const settled = smoothstep(0.7, 4.2, raceT);
+  const look = Math.max(clamp(5 + v * 0.62, 6, 24), 24 * (1 - settled));
   let sa = sHere + look;
   let tgt = line;
   if (line.id !== 0 && sa > line.length) {
@@ -173,6 +175,11 @@ export function think(b: Brain, r: Rider, g: Ground, others: Rider[], dt: number
   for (const d of w.decks) {
     const p = d.pts[0];
     if (d.hw > 1.2 && Math.abs(p.x - s.x) < 30 && Math.abs(p.z - s.z) < 60) lane *= 0.55;
+  }
+  if (settled < 1 && r.t.line === 0) {
+    const own = clamp(r.t.d / (hw * 0.8), -1, 1);
+    lane = lerp(own, lane, settled);
+    if (raceT < 0.12) b.laneNow = own;
   }
   b.laneNow += (lane - b.laneNow) * damp(0.35, dt);
   const p = g.point(tgt.id, sa, b.laneNow * hw * 0.8, { x: 0, y: 0, z: 0, yaw: 0 });

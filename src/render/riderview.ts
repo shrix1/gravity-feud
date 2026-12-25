@@ -181,6 +181,10 @@ export class RiderView {
     this.group.traverse((o) => (o as THREE.SkinnedMesh).skeleton?.dispose());
   }
 
+  /** 0 riding … 1 standing with a foot on the ground */
+  private stand = 0;
+  private fresh = true;
+
   setLod(l: number) {
     this.lod = l;
     // a shadow is a silhouette a few centimetres coarse: the simple versions throw it
@@ -217,6 +221,20 @@ export class RiderView {
     const { rig } = this;
     this.group.position.set(s.x, s.y, s.z);
     this.group.quaternion.set(s.qx, s.qy, s.qz, s.qw);
+    // nobody balances on the spot: whoever stands puts the left foot down and leans on it
+    const still = s.mode === RiderMode.WAIT || ((s.mode === RiderMode.FINISHED || s.mode === RiderMode.RIDE) && s.speed < 0.7 && s.pedal < 0.2 && s.onR);
+    this.stand += ((still ? 1 : 0) - this.stand) * (dt > 0 ? 1 - Math.exp(-Math.min(dt, 0.05) * (still ? 6 : 15)) : 0);
+    if (this.fresh && still) this.stand = 1;
+    this.fresh = false;
+    const st = this.stand < 0.004 ? 0 : this.stand;
+    // at walking pace a bike cannot lean on the turn it is making: that needs speed
+    let less = 0;
+    if (s.speed < 6 && s.onR && !down) {
+      const v = Math.max(0, s.speed);
+      const lim = Math.atan((v * (0.44 * v + 1.1 * (1 - clamp01(v / 3.5)))) / 9.81) + 0.06;
+      less = clamp(s.roll, -lim, lim) - s.roll;
+    }
+    if (st || less) this.group.quaternion.multiply(Q1.setFromAxisAngle(T1.set(0, 0, 1), less - 0.085 * st));
     this.group.updateMatrixWorld(true);
     T1.set(0, 0.8, 0).applyMatrix4(this.group.matrixWorld);
     this.hulls(T1, T1);
@@ -276,6 +294,7 @@ export class RiderView {
     else if (tr === Trick.TAILWHIP) T1.lerp(T2.set(0, 1.16, -0.3), Math.sin(Math.min(1, s.trickT) * Math.PI));
     else if (tr === Trick.NAC_NAC || tr === Trick.CAN_CAN) T1.lerp(T2.set(tr === Trick.NAC_NAC ? 0.12 : -0.1, 1.12, -0.44), w);
     else if (tr === Trick.TABLETOP) T1.lerp(T2.set(-0.16, 1.1, -0.34), w);
+    if (st) T1.lerp(T2.set(0.08, 0.93, -0.27), st);
     // legs are springs: the hips lag behind when the bike is kicked up or dropped
     const k = Math.min(dt, 0.05);
     if (k > 0) {
@@ -293,8 +312,9 @@ export class RiderView {
     hip.y += this.bob;
 
     // ------------------------------------------------ torso
-    const lean = clamp(s.roll, -0.9, 0.9);
+    const lean = clamp(s.roll + less, -0.9, 0.9);
     let bend = 1.13 + 0.16 * cr + 0.1 * s.bodyZ - 0.22 * s.pedal + 0.1 * clamp01(s.speed / 26);
+    if (st) bend = lerp(bend, 0.72, st);
     if (tr === Trick.NO_HANDER) bend = lerp(bend, 0.42, w);
     if (tr === Trick.SUPERMAN) bend = lerp(bend, 1.52, w);
     if (tr === Trick.TABLETOP) bend = lerp(bend, 0.8, w);
@@ -409,6 +429,12 @@ export class RiderView {
       } else if (tr === Trick.TAILWHIP) {
         off = smoothstep(0.02, 0.16, s.trickT) * (1 - smoothstep(0.8, 0.96, s.trickT));
         free.set(sd * 0.2, 0.86, -0.3);
+      }
+      if (st && sd === 1 && !tr) {
+        // on the way down and up again it swings clear of the pedal
+        off = st;
+        free.set(0.37, 0.035 + 0.14 * st * (1 - st) * 4, 0.02);
+        point = 0.03;
       }
       if (e !== 0 && sd === side && s.weapon === Weapon.KICK) {
         off = clamp01(Math.abs(e) * 1.5);
