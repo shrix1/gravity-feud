@@ -96,7 +96,7 @@ function farLand(w: World): GroundMaps['far'] {
   const floor = Math.min(hf.h(hf.x0, hf.z1), hf.h(hf.x1, hf.z1), hf.h(cx, hf.z1)) - 5;
   const biome = w.def.biome;
   // a long lake across the valley, right where you look on the way down
-  const lake = biome === 'canyon' ? undefined : floor - 13;
+  const lake = biome === 'canyon' ? undefined : floor - 17;
   const lx = cx + 420 * noise2(3.7, 1.1, seed + 12);
   const lz = hf.z1 + 1050;
   for (let j = 0; j < nz; j++)

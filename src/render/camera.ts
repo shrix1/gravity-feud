@@ -27,6 +27,8 @@ export class RideCamera {
   blink = 0;
   /** 0 riding … 1 watching a body on the ground */
   private fall = 0;
+  /** was the rider on the ground in the last picture? */
+  private lay = false;
   private roll = 0;
   private fov = 68;
   private kick = 0;
@@ -85,10 +87,12 @@ export class RideCamera {
     const climb = sp > 2.5 ? Math.atan2(s.vy, sp) : s.pitch;
     const far = this.mode === 'far';
     // put back on the trail, or joined a race under way: a clean cut, with a blink over it, instead of flying there
-    if (!this.fresh && !down && B.set(s.x, s.y + 1.12, s.z).distanceToSquared(this.focus) > 36) {
+    // (back on the bike after a fall it is always a cut, or the picture would whip over to the trail)
+    if (!this.fresh && !down && B.set(s.x, s.y + 1.12, s.z).distanceToSquared(this.focus) > (this.lay ? 1.4 : 36)) {
       this.fresh = true;
       this.blink = 1;
     }
+    this.lay = down;
     this.jumped = this.fresh;
     this.blink = Math.max(0, this.blink - k * 5);
     // from the rider to the body on the ground, and back again: a swing, never a jolt
