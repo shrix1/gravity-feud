@@ -25,7 +25,8 @@ export class Coach {
   private rest = 0;
   private idle = 0;
   private wasAir = false;
-  private hopped = false;
+  /** seconds since the hop button was last held on the ground */
+  private hopT = 9;
   private tricked = false;
   private wasBoost = false;
   private wasHit = false;
@@ -52,9 +53,9 @@ export class Coach {
       if (i.throttle > 0.5 && s.speed > 4) this.done.pedal ??= ENOUGH;
       if (Math.abs(i.steer) > 0.5 && !air) this.done.steer = (this.done.steer ?? 0) + dt * 2;
       if (i.brake > 0.5 && s.speed > 6 && this.now === 'brake') this.did('brake');
-      if (i.hop && !air) this.hopped = true;
-      if (air && !this.wasAir && this.hopped && s.airTime < 0.2) this.did('hop');
-      if (!i.hop && !air) this.hopped = false;
+      this.hopT = i.hop && !air ? 0 : this.hopT + dt;
+      // people let go a moment before the edge
+      if (air && !this.wasAir && this.hopT < 0.4) this.did('hop');
       if (air && i.trick > 0 && !this.tricked) {
         this.did(i.trick >= 20 ? 'flip' : 'trick');
         this.tricked = true;
