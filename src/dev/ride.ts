@@ -13,6 +13,9 @@ import { uWet } from '../render/weather.ts';
 import type { CameraMode } from '../render/camera.ts';
 import { RiderMode, type RiderLook } from '../../shared/types.ts';
 
+/** motion blur as the game has it unless somebody turns it up: 20 %, of which a race uses 0.85 */
+const AS_PLAYED = 0.17;
+
 const q = new URLSearchParams(location.search);
 const W = window as unknown as Record<string, unknown>;
 const t0 = performance.now();
@@ -112,7 +115,7 @@ if (q.get('hide') === 'weather' && stage.storm) stage.storm.mesh.visible = false
 W.__shoot = async (o: Record<string, number | string>) => {
   stand(o);
   if (o.cam) race.cams[0].mode = o.cam as CameraMode;
-  view.u.shutter.value = Number(o.blur ?? 0.5);
+  view.u.shutter.value = Number(o.blur ?? AS_PLAYED);
   const until = Number(o.t ?? 10);
   // physics only up to just before the moment, then real frames so that history, shadows and cloth settle
   while (race.sim.time < until - 0.7 && race.sim.phase !== 'over') race.update(1 / 30);
@@ -134,7 +137,7 @@ W.__shoot = async (o: Record<string, number | string>) => {
 /** A film strip: from second t, one picture every `every` frames. */
 W.__strip = async (o: Record<string, number>) => {
   stand(o);
-  view.u.shutter.value = o.blur ?? 0.6;
+  view.u.shutter.value = o.blur ?? AS_PLAYED;
   while (race.sim.time < o.t - 0.7) race.update(1 / 30);
   race.cams[0].cut();
   for (let i = 0; i < 42; i++) {
@@ -329,7 +332,7 @@ W.__film = async (o: Record<string, number>) => {
     race.cams[0].cut();
     race.shot.until = 0;
     race.shot.kind = o.kind !== undefined ? o.kind - 1 : -1;
-    view.u.shutter.value = o.blur ?? 0.5;
+    view.u.shutter.value = o.blur ?? AS_PLAYED;
     take = { left: 48, mode, t: o.t };
   }
   const out: string[] = [];
