@@ -224,8 +224,8 @@ export class Shell {
       const gap = vert ? Math.max(0, b.left - a.right, a.left - b.right) : Math.max(0, b.top - a.bottom, a.top - b.bottom);
       const off = vert ? Math.abs(b.left - a.left) * 0.04 : Math.abs((b.top + b.bottom) / 2 - (a.top + a.bottom) / 2) * 0.3;
       const size = (vert ? a.height : a.width) * 0.3;
-      // sideways, whoever stands in the same row comes before a wide thing above or below it
-      const row = vert || gap === 0 ? 0 : 1e4;
+      // whoever stands in the same row or column comes first: a card that is still sliding into place must not lead next door
+      const row = gap === 0 ? 0 : 1e4;
       if (along > size) {
         const d = along + gap * 4 + off + row;
         if (d < bestD) (bestD = d), (best = i);

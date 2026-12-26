@@ -513,7 +513,8 @@ const extras = (kind) => async () => {
 
   // the sign on the instruments
   await page.evaluate(() => { const v = window.dev; v.startHud(v.cfg(1)); v.ui.achieved(0, 'Win without a fall'); });
-  await sleep(120);
+  // (it waits for half a second of calm, nine at the most)
+  await page.waitForFunction(() => document.querySelector('.deed.on'), null, { timeout: 12000 }).catch(() => {});
   assert(/Challenge done.*Win without a fall/.test(await page.evaluate(() => document.querySelector('.deed.on')?.textContent ?? '')), `${kind}: a challenge is announced while riding`);
   // online the others ride on: no photo there
   await page.evaluate(() => { const v = window.dev; v.startHud(v.cfg(1, { online: { room: 'ABCD', slot: 0, host: true } })); v.pause('kb1'); });
