@@ -163,7 +163,7 @@ because wrangler shows the Worker its real host name.
 
 ## Deploy
 
-    npx wrangler auth create personal     # once, opens the browser: sign in to the personal account, not the work one
+    npx wrangler auth create personal     # only if no saved sign-in reaches the personal account; opens the browser: the personal account, not the work one
     tools/deploy.sh                       # checks the account, builds, deploys, waits until the new version answers
 
 Wrangler gives up on the sign-in after two minutes; run it again if it says "Timed out". The script refuses to go on when the sign-in does

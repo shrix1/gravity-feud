@@ -73,10 +73,10 @@ Small helpers, all in `tools/`:
 
 ## Put it online
 
-**On this Mac:** double-click `go-online.command`. It asks for the sign-in once and does the rest. The same by hand:
+**On this Mac:** double-click `go-online.command`. It uses whichever saved Cloudflare sign-in reaches the personal account, asks for one only if there is none, and does the rest. The same by hand:
 
 ```bash
-npx wrangler auth create personal   # once: sign in to the personal Cloudflare account
+npx wrangler auth create personal   # only if tools/deploy.sh finds no sign-in to the personal Cloudflare account
 tools/deploy.sh                     # builds, checks the account, deploys to https://downhill.shrix1.com
 tools/after-deploy.sh               # does everything work there? about two minutes
 node tools/board.mjs list           # the public best times; "remove" and "rename" tidy them up

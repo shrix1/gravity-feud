@@ -1,14 +1,14 @@
 #!/bin/bash
 # Puts the game online at https://downhill.shrix1.com, on the personal Cloudflare account and nowhere else.
-# First time only: npx wrangler auth create personal   (opens the browser; choose the personal account, not the work one)
+# Uses whichever saved sign-in reaches that account: the one called "personal", or else Wrangler's standard one.
+#   tools/deploy.sh --signed-in   only says whether there is one
 set -euo pipefail
 cd "$(dirname "$0")/.."
 ACCOUNT=741e0b7d58326eebd8f219993f452499 # shrix1
 HOST=downhill.shrix1.com
-# the profile goes in by its variable: "whoami" refuses the --profile flag
-export CLOUDFLARE_AUTH_PROFILE=personal WRANGLER_SEND_METRICS=false WRANGLER_HIDE_BANNER=true
+export WRANGLER_SEND_METRICS=false WRANGLER_HIDE_BANNER=true
 # a token in the environment would silently win over the profile
-unset CLOUDFLARE_API_TOKEN CF_API_TOKEN CLOUDFLARE_API_KEY CLOUDFLARE_EMAIL
+unset CLOUDFLARE_API_TOKEN CF_API_TOKEN CLOUDFLARE_API_KEY CLOUDFLARE_EMAIL CLOUDFLARE_ACCOUNT_ID
 W=node_modules/.bin/wrangler
 
 # Without a terminal Wrangler takes an address away from whatever uses it and says nothing; with a terminal it asks first.
@@ -27,15 +27,21 @@ exit [lindex [wait] 3]
 EXPECT
 }
 
-if ! $W auth list 2>/dev/null | grep -qw personal; then
-  echo "Not signed in to the personal account yet. Run this once, then start me again:"
+# What a sign-in is called says nothing about where it leads (the standard one was the work account once): what counts is the account it reaches.
+# The profile goes in by its variable: "whoami" refuses the --profile flag.
+SAVED=$($W auth list 2>/dev/null || true)
+LOGIN=
+for p in personal default; do
+  grep -qw "$p" <<< "$SAVED" || continue
+  if CLOUDFLARE_AUTH_PROFILE=$p $W whoami 2>/dev/null | grep -q "$ACCOUNT"; then LOGIN=$p; break; fi
+done
+if [ -z "$LOGIN" ]; then
+  echo "No sign-in on this Mac reaches the account that owns shrix1.com. Nothing was changed. Run this once, then start me again:"
   echo "  cd $(pwd) && npx wrangler auth create personal"
   exit 1
 fi
-if ! CLOUDFLARE_ACCOUNT_ID=$ACCOUNT $W whoami 2>/dev/null | grep -q "$ACCOUNT"; then
-  echo "The sign-in called 'personal' does not reach the account that owns shrix1.com. Nothing was changed."
-  exit 1
-fi
+export CLOUDFLARE_AUTH_PROFILE=$LOGIN
+if [ "${1:-}" = --signed-in ]; then echo "Signed in to the personal account ($LOGIN)."; exit 0; fi
 
 # two at a time would get in each other's way: a double-click on go-online.command while somebody is at it already
 LOCK="${TMPDIR:-/tmp}/gravity-feud-deploy.pid"

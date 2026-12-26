@@ -24,8 +24,8 @@ beforeAll(() => {
   script('node_modules/.bin/wrangler', `
 echo "$CLOUDFLARE_ACCOUNT_ID $CLOUDFLARE_AUTH_PROFILE \${CLOUDFLARE_API_TOKEN:-notoken}: $*" >> "$STAND/calls"
 case "$1 $2" in
-  "auth list") echo personal;;
-  "whoami "*) echo "$ACCOUNTS";;
+  "auth list") printf '%s\\n' \${SAVED:-personal};;
+  "whoami "*) own="REACHES_$CLOUDFLARE_AUTH_PROFILE"; echo "\${!own:-$ACCOUNTS}";;
   "deploy "*) echo "$*" | grep -oE 'BUILD:[0-9]+' | cut -d: -f2 > "$STAND/build"; exit \${DEPLOY:-0};;
   "secret put") cat > "$STAND/secret"; exit \${SECRET:-0};;
 esac`);
@@ -65,4 +65,24 @@ test.skipIf(spawnSync('which', ['expect']).status !== 0)('the owner\'s key is ma
   // from then on it is left alone
   r = deploy();
   expect([r.code, r.secrets, readFileSync(key, 'utf8')]).toEqual([0, [], made]);
+});
+
+test.skipIf(spawnSync('which', ['expect']).status !== 0)('any saved sign-in will do that reaches the personal account, and no other', () => {
+  const WORK = '5'.repeat(32);
+  const by = (r: { calls: string[] }) => r.calls.filter((c) => c.includes(': deploy')).map((c) => c.split(' ').slice(0, 3).join(' '));
+  // only the standard one, and it leads to the right account
+  let r = deploy({ SAVED: 'default other', REACHES_default: `${WORK} ${PERSONAL}`, REACHES_other: WORK });
+  expect([r.code, by(r)]).toEqual([0, [`${PERSONAL} default notoken:`]]);
+  // the standard one is the work account: the game's own is taken
+  r = deploy({ SAVED: 'default personal', REACHES_default: WORK, REACHES_personal: PERSONAL });
+  expect([r.code, by(r)]).toEqual([0, [`${PERSONAL} personal notoken:`]]);
+  // the one called "personal" was made with the wrong account
+  r = deploy({ SAVED: 'default personal', REACHES_default: PERSONAL, REACHES_personal: WORK });
+  expect([r.code, by(r)]).toEqual([0, [`${PERSONAL} default notoken:`]]);
+  // nothing leads there, or only a sign-in that is none of the game's business
+  for (const env of [{ SAVED: 'default personal', REACHES_default: WORK, REACHES_personal: WORK }, { SAVED: 'other', REACHES_other: PERSONAL }]) {
+    r = deploy(env);
+    expect([r.code, by(r)]).toEqual([1, []]);
+    expect(r.out).toMatch(/No sign-in on this Mac/);
+  }
 });

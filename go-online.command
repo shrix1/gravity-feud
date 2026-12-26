@@ -3,7 +3,7 @@
 cd "$(dirname "$0")" || exit 1
 [ -d node_modules ] || npm install
 export WRANGLER_SEND_METRICS=false WRANGLER_HIDE_BANNER=true
-signed_in() { node_modules/.bin/wrangler auth list 2>/dev/null | grep -qw personal; }
+signed_in() { tools/deploy.sh --signed-in > /dev/null 2>&1; }
 if ! signed_in; then
   echo
   echo "Open this address on this Mac, in the browser where your PERSONAL Cloudflare account is signed in, and press Allow:"
