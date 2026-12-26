@@ -30,6 +30,15 @@ for f in "$js" "$tex"; do
   is "  and is not sent twice" '^HTTP/[0-9.]+ 304' "$(head_of -H "If-None-Match: $(field "$h" etag)" "$URL/$f")"
   [ "$f" = "$js" ] && is "  comes compressed" 'br|gzip|zstd' "$(field "$h" content-encoding)"
 done
+# the second server (src/start.js) has to have exactly this version, and to let the page take it
+case $URL in https://downhill.shrix1.com)
+  second=https://gravity-feud-files.pages.dev
+  for f in "$js" "$tex"; do
+    is "$f is the same on the second server" '^same$' "$([ "$(get "$second/$f" | shasum)" = "$(get "$URL/$f" | shasum)" ] && echo same || echo different)"
+    is "  and the page may take it from there" '^\*$' "$(field "$(head_of -H "Origin: $URL" "$second/$f")" access-control-allow-origin)"
+  done
+  is "nobody plays there: it leads here" "^302 $URL/" "$(get -o /dev/null -w '%{http_code} %{redirect_url}' "$second/")" ;;
+esac
 for f in assets/index-GONE.js some/where/else; do is "$f does not exist" '^404' "$(get -o /dev/null -w '%{http_code} %{content_type}' "$URL/$f")"; done
 
 is "a room opens through the address" '^welcome' "$(perl -e 'alarm 30; exec @ARGV' node --input-type=module -e '

@@ -55,6 +55,18 @@ trap 'rm -f "$LOCK"' EXIT
 node_modules/.bin/tsc --noEmit -p .
 node_modules/.bin/tsc --noEmit -p server
 node_modules/.bin/vite build
+# The files go to a second server as well, which is much closer for some (src/start.js): first, so that the new page finds them there.
+# It gets no page of its own: whoever ends up there by hand is sent to the real address.
+SECOND=gravity-feud-files
+COPY=$(mktemp -d)
+cp -R dist/. "$COPY"
+rm "$COPY/index.html"
+printf '  X-Robots-Tag: noindex\n' >> "$COPY/_headers"
+printf '/ https://%s/ 302\n' "$HOST" > "$COPY/_redirects"
+if ! CLOUDFLARE_ACCOUNT_ID=$ACCOUNT careful $W pages deploy "$COPY" --project-name $SECOND --branch main --commit-dirty=true --commit-message "game files"; then
+  echo "The files did not get to the second server ($SECOND.pages.dev). The game itself was not touched; start me again."
+  exit 1
+fi
 # every build carries its own mark, so that the check below cannot mistake the old version for the new one
 MARK=$(date -u +%Y%m%d%H%M%S)
 if ! CLOUDFLARE_ACCOUNT_ID=$ACCOUNT careful $W deploy -c server/wrangler.jsonc --var "BUILD:$MARK"; then

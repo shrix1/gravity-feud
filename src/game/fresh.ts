@@ -5,7 +5,8 @@ const NOTE = 'gf.updated';
  * The start page names the running script, so a look at the current one tells whether this page is an old one.
  */
 export async function outdated(): Promise<boolean> {
-  const mine = document.querySelector<HTMLScriptElement>('script[type="module"][src*="assets/"]')?.src.split('/').pop();
+  // src/start.js wrote it down
+  const mine = (window as unknown as { __script?: string }).__script;
   if (!mine) return false; // the development server has no builds
   try {
     const r = await fetch('./', { cache: 'no-store', signal: AbortSignal.timeout(4000) });

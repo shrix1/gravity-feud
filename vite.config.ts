@@ -45,8 +45,30 @@ const parts: Plugin = {
   writeBundle: () => splitAll(path.join(out, 'assets'), tops),
 };
 
+/** The built page does not name its files in tags, which would fetch them from the page's own server at once: src/start.js chooses the server first. */
+const start: Plugin = {
+  name: 'start',
+  apply: 'build',
+  transformIndexHtml: {
+    order: 'post',
+    handler(html) {
+      const take = (re: RegExp) => {
+        const names: string[] = [];
+        html = html.replace(re, (_, f: string) => (names.push(f), ''));
+        return names;
+      };
+      const js = take(/\s*<script type="module" crossorigin src="\.\/([^"]+)"><\/script>/g);
+      const css = take(/\s*<link rel="stylesheet" crossorigin href="\.\/([^"]+)">/g);
+      const also = take(/\s*<link rel="modulepreload" crossorigin href="\.\/([^"]+)">/g);
+      if (js.length !== 1 || css.length !== 1) throw new Error('Vite writes the page differently now: look at src/start.js');
+      const text = readFileSync(new URL('./src/start.js', import.meta.url), 'utf8').replace(/^\/\*[\s\S]*?\*\/\n/, '');
+      return html.replace('</head>', () => `  <script>\n${text.replace('__FILES__', () => JSON.stringify({ js: js[0], css: css[0], also }))}    </script>\n  </head>`);
+    },
+  },
+};
+
 export default defineConfig({
-  plugins: [licences, parts],
+  plugins: [licences, parts, start],
   base: './',
   server: { host: '127.0.0.1', port: 5199, strictPort: true, proxy: { '/api': { target: process.env.GF_API || 'http://127.0.0.1:48800', ws: true } } },
   worker: { format: 'es' },

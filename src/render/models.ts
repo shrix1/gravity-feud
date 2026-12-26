@@ -2,6 +2,7 @@
 import * as THREE from 'three/webgpu';
 import { smoothstep } from '../../shared/math.ts';
 import { SCATTER, type ScatterKind, type World } from '../../shared/world.ts';
+import { either, json } from '../net/route.ts';
 import { closed, fitCliffs, shapeOf } from './cliffs.ts';
 import { fuseBike, fuseBody, joinLods } from './fuse.ts';
 import type { Foliage, PartMaterial, SpeciesLod } from './foliage.ts';
@@ -63,7 +64,7 @@ export class Models {
     let t = this.tex.get(key);
     if (!t) {
       const url = this.base + path;
-      t = (path.endsWith('.ktx2') ? (this.load.picture(this.base, path) as Promise<THREE.Texture>) : new THREE.TextureLoader().loadAsync(url)).then((q) => {
+      t = (path.endsWith('.ktx2') ? (this.load.picture(this.base, path) as Promise<THREE.Texture>) : either(url, (u) => new THREE.TextureLoader().loadAsync(u))).then((q) => {
         q.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
         q.wrapS = q.wrapT = THREE.RepeatWrapping;
         q.anisotropy = 8;
@@ -88,7 +89,7 @@ export class Models {
     const get = async (names: string[], fallback: () => THREE.Object3D) => {
       const have = await Promise.all(names.map((n) => exists(this.base + n)));
       if (!have[0]) return { l: [fallback()], real: false };
-      const l = await Promise.all(names.filter((_, i) => have[i]).map((n) => this.load.gltf.loadAsync(this.base + n).then((g) => g.scene as THREE.Object3D)));
+      const l = await Promise.all(names.filter((_, i) => have[i]).map((n) => this.load.model(this.base + n).then((g) => g.scene as THREE.Object3D)));
       return { l, real: true };
     };
     if (!this.bikes || !this.riders) {
@@ -110,7 +111,7 @@ export class Models {
 
   /** What grows and lies around on one kind of mountain. */
   private async growth(biome: string) {
-    const [rocks, plants] = await Promise.all(['rocks', 'plants'].map(async (n) => ((await exists(`${this.base}assets/${n}.json`)) ? ((await fetch(`${this.base}assets/${n}.json`)).json() as Promise<ItemInfo[]>) : [])));
+    const [rocks, plants] = await Promise.all(['rocks', 'plants'].map(async (n) => ((await exists(`${this.base}assets/${n}.json`)) ? json<ItemInfo[]>(`${this.base}assets/${n}.json`) : [])));
     const items = [...rocks, ...plants].filter((i) => i.biome.includes(biome) || !!ALIAS[biome]?.[base(i)]);
     if (biome === 'canyon') for (const i of items) if (base(i) === 'meadow') i.tint = 0xd8b070;
     // lists written by different tools: some paths start at public/, some at public/assets/
@@ -216,12 +217,12 @@ export class Models {
     return p;
   }
   private async loadItem(id: string): Promise<Item | null> {
-    this.lists ??= Promise.all(['props', 'rocks'].map((n) => fetch(`${this.base}assets/${n}.json`).then((r) => r.json() as Promise<ItemInfo[]>))).then((l) => l.flat());
+    this.lists ??= Promise.all(['props', 'rocks'].map((n) => json<ItemInfo[]>(`${this.base}assets/${n}.json`))).then((l) => l.flat());
     this.lists.catch(() => (this.lists = null));
     const k = (await this.lists).find((i) => i.id === id);
     if (!k?.tex) return null;
     const full = (q: string) => (q.startsWith('assets/') ? q : `assets/${q}`);
-    const [g, map, normalMap, orm] = await Promise.all([this.load.gltf.loadAsync(this.base + full(k.file)), this.texture(full(k.tex.color), true), k.tex.normal ? this.texture(full(k.tex.normal), false) : null, k.tex.orm ? this.texture(full(k.tex.orm), false) : null]);
+    const [g, map, normalMap, orm] = await Promise.all([this.load.model(this.base + full(k.file)), this.texture(full(k.tex.color), true), k.tex.normal ? this.texture(full(k.tex.normal), false) : null, k.tex.orm ? this.texture(full(k.tex.orm), false) : null]);
     const read = (node: THREE.Object3D) => {
       let geometry: THREE.BufferGeometry | null = null;
       node.updateMatrixWorld(true);
@@ -243,7 +244,7 @@ export class Models {
   }
 
   private async species(k: ItemInfo, kind: ScatterKind) {
-    const g = await this.load.gltf.loadAsync(this.base + k.file);
+    const g = await this.load.model(this.base + k.file);
     const leafy = !kind.startsWith('rock') && kind !== 'cliff' && kind !== 'pebble';
     // stones come in all sizes; bring them to the size the physics expects
     const fit = ({ rockL: 1.55, rockM: 0.62, rockS: 0.17, pebble: 0.17 } as Record<string, number>)[kind];

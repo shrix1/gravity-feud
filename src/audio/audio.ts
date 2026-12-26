@@ -7,6 +7,7 @@
  *        music -> intensity / big-air filter /
  */
 import { RiderMode, type BikeState, type GameEvent } from '../../shared/types.ts';
+import { get as fetchFile } from '../net/route.ts';
 import { createBank, FAMILIES, masterCore, TEXTURES, workletSource, type Family, type Texture } from './dsp.ts';
 import { airCut, ambienceLevels, clamp, famId, musicCutoff, musicLevel, PLACES, type Place } from './map.ts';
 import { Jukebox, type Song } from './music.ts';
@@ -161,9 +162,7 @@ export class GameAudio {
     const total = need.reduce((s, k) => s + BYTES[k], 0);
     let got = 0;
     const get = async (name: string) => {
-      const r = await fetch(`${base}${name}.m4a?v=${VERSION}`);
-      if (!r.ok) throw new Error(`${name}: ${r.status}`);
-      return r.arrayBuffer();
+      return fetchFile(`${base}${name}.m4a?v=${VERSION}`, (r) => r.arrayBuffer());
     };
     const step = (name: string) => {
       got += BYTES[name];
@@ -315,9 +314,7 @@ export class GameAudio {
     if (this.stormy) return;
     this.stormy = true;
     const get = async (name: string) => {
-      const r = await fetch(`${this.base}${name}.m4a?v=${STORM_BYTES.rain + STORM_BYTES.thunder}`);
-      if (!r.ok) throw new Error(`${name}: ${r.status}`);
-      return this.decode(await r.arrayBuffer());
+      return this.decode(await fetchFile(`${this.base}${name}.m4a?v=${STORM_BYTES.rain + STORM_BYTES.thunder}`, (r) => r.arrayBuffer()));
     };
     try {
       const [rain, claps] = await Promise.all([get('rain'), get('thunder')]);

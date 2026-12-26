@@ -5,6 +5,7 @@ import { SunLightNode } from 'three/addons/lights/SunLightNode.js';
 import { SunLightShadow as SunLightShadow3 } from './lib/SunLightShadow3.js';
 import { falloff, type N, rgb, T, v3 } from './tsl.ts';
 import { mulberry32 } from '../../shared/math.ts';
+import { get } from '../net/route.ts';
 import type { Gfx, Level } from './gfx.ts';
 import type { Lamps } from './lamps.ts';
 import type { Weather } from './looks.ts';
@@ -115,7 +116,7 @@ export class Sky {
       const none = () => new THREE.DataTexture(new Uint8Array(4), 1, 1);
       return new Sky(none(), none(), look);
     }
-    const img = await fetch(look.image).then((r) => r.blob()).then((b) => createImageBitmap(b, { colorSpaceConversion: 'none', imageOrientation: 'none' }));
+    const img = await get(look.image, (r) => r.blob()).then((b) => createImageBitmap(b, { colorSpaceConversion: 'none', imageOrientation: 'none' }));
     const t = new THREE.Texture(img as unknown as HTMLImageElement);
     t.flipY = false;
     t.colorSpace = THREE.SRGBColorSpace;

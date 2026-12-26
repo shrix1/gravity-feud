@@ -1,6 +1,8 @@
 # Everything is asked for again on each visit and answered with "not changed" (304). Vite's own files have a hash in their name and
 # could be kept for ever, but the rule would also hold for the "not found" answer a player gets while an update is rolled out,
 # and a browser that keeps THAT for a year shows a black page until its cache is emptied.
+# The files lie on two servers (src/start.js), and the page may take them from either; hence the last line.
 /*
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
+  Access-Control-Allow-Origin: *

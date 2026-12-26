@@ -4,6 +4,7 @@
  */
 import * as THREE from 'three/webgpu';
 import type { RiderLook } from '../../shared/types.ts';
+import { json } from '../net/route.ts';
 import { CLOTHES, PARTS } from './fuse.ts';
 import type { Models } from './models.ts';
 import { glowing, tempered } from './spin.ts';
@@ -276,7 +277,7 @@ export class Dresser {
   async bikeMaterials(): Promise<Record<string, THREE.Material>> {
     if (this.bike) return this.bike;
     const [surface, mask, tyreN, tyreS, chain] = await Promise.all(BIKE.map(([f, srgb]) => this.models.texture(f, srgb)));
-    this.rig = await fetch(`${this.base}assets/bike/bike_rig.json`).then((r) => r.json());
+    this.rig = await json(`${this.base}assets/bike/bike_rig.json`);
     //                 colour     rough metal coat
     const LOOK: Record<(typeof PARTS)[number], [number, number, number, number]> = {
       paint: [0xffffff, 0.34, 0.15, 1],

@@ -20,12 +20,15 @@ beforeAll(() => {
   mkdirSync(at('server'));
   copyFileSync(new URL('../../tools/deploy.sh', import.meta.url), at('tools/deploy.sh'));
   for (const f of ['tsc', 'vite']) script(`node_modules/.bin/${f}`, 'exit 0');
+  mkdirSync(at('dist/assets'), { recursive: true });
+  for (const [f, t] of [['index.html', 'page'], ['404.html', 'gone'], ['_headers', '/*\n  X: y\n'], ['assets/a.js', 'code']]) writeFileSync(at(`dist/${f}`), t);
   // writes down what it is asked and for which account; the value of a secret comes by standard input
   script('node_modules/.bin/wrangler', `
 echo "$CLOUDFLARE_ACCOUNT_ID $CLOUDFLARE_AUTH_PROFILE \${CLOUDFLARE_API_TOKEN:-notoken}: $*" >> "$STAND/calls"
 case "$1 $2" in
   "auth list") printf '%s\\n' \${SAVED:-personal};;
   "whoami "*) own="REACHES_$CLOUDFLARE_AUTH_PROFILE"; echo "\${!own:-$ACCOUNTS}";;
+  "pages deploy") (cd "$3" && find . -type f | sort | tr '\\n' ' ' && cat _headers _redirects) > "$STAND/second"; exit \${PAGES:-0};;
   "deploy "*) echo "$*" | grep -oE 'BUILD:[0-9]+' | cut -d: -f2 > "$STAND/build"; exit \${DEPLOY:-0};;
   "secret put") cat > "$STAND/secret"; exit \${SECRET:-0};;
 esac`);
@@ -85,4 +88,18 @@ test.skipIf(spawnSync('which', ['expect']).status !== 0)('any saved sign-in will
     expect([r.code, by(r)]).toEqual([1, []]);
     expect(r.out).toMatch(/No sign-in on this Mac/);
   }
+});
+
+test.skipIf(spawnSync('which', ['expect']).status !== 0)('the second server gets the files first, and no page of its own', () => {
+  let r = deploy();
+  const at0 = (what: string) => r.calls.findIndex((c) => c.includes(what));
+  expect(r.code).toBe(0);
+  expect(at0(': pages deploy')).toBeGreaterThan(-1);
+  expect(at0(': pages deploy')).toBeLessThan(at0(': deploy'));
+  expect(r.calls[at0(': pages deploy')]).toMatch(new RegExp(`^${PERSONAL} .* --project-name gravity-feud-files --branch main `));
+  expect(readFileSync(at('second'), 'utf8')).toBe('./404.html ./_headers ./_redirects ./assets/a.js /*\n  X: y\n  X-Robots-Tag: noindex\n/ https://downhill.shrix1.com/ 302\n');
+  // it did not work out: the game people are playing stays as it is
+  r = deploy({ PAGES: '1' });
+  expect([r.code, at0(': deploy')]).toEqual([1, -1]);
+  expect(r.out).toMatch(/was not touched/);
 });

@@ -1,11 +1,10 @@
 import { Game } from './game/game.ts';
+import { BASE } from './net/route.ts';
 import { createUi } from './ui/ui.ts';
 
 const host = document.getElementById('views')!;
 const ui = document.getElementById('ui')!;
 const q = new URLSearchParams(location.search);
-// relative, so that the game also runs from a sub-folder
-const base = new URL('./', location.href).pathname;
 
 function sorry(title: string, text: string) {
   const b = document.getElementById('sorry')!;
@@ -25,7 +24,7 @@ async function missing(): Promise<[string, string] | null> {
   return null;
 }
 
-const game = new Game(host, base);
+const game = new Game(host, BASE);
 (window as unknown as { __game: Game }).__game = game;
 game.onLost = () => sorry('The graphics card stopped answering.', 'This happens when its driver restarts. Reload the page to go on; your settings and times are saved.');
 const lack = q.has('webgl') ? null : await missing();

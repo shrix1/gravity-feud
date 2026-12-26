@@ -5,6 +5,7 @@ import { clamp } from '../../shared/math.ts';
 import { GameAudio, type Ear } from '../audio/audio.ts';
 import { InputManager, type PlayerExtras } from '../input/input.ts';
 import { NetClient, type RaceStart } from '../net/client.ts';
+import { get, remember } from '../net/route.ts';
 import { attract, CAMERAS, REACH } from '../render/camera.ts';
 import { createGfx, type Gfx, type Level, LEVELS, type Quality } from '../render/gfx.ts';
 import { setQuat } from '../../shared/bike.ts';
@@ -193,6 +194,7 @@ export class Game implements GameApi {
     // presses made while loading must not run through the menus
     this.input.takeMenu();
     this.ui.title();
+    remember();
     if (renewed()) this.ui.notice('The game has been updated. This is the new version.', 'info');
     this.audio.music('menu');
     // what the title can do without: the largest sizes of the pictures, then the songs of the races
@@ -831,7 +833,7 @@ export class Game implements GameApi {
       if (!on() || !biome || biome === this.stage?.world.def.biome) return;
       const files = await this.models.files(biome);
       const lane = async () => {
-        while (files.length && on()) await (await fetch(this.base + files.shift()!, { priority: 'low' })).arrayBuffer();
+        while (files.length && on()) await get(this.base + files.shift()!, (r) => r.arrayBuffer(), { priority: 'low' });
       };
       await Promise.all([lane(), lane(), lane()]);
     } catch {

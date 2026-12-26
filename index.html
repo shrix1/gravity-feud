@@ -72,7 +72,11 @@
     </style>
     <script>
       (() => {
-        const say = (title, text) => {
+        let said = false;
+        /** the first word counts: what goes wrong after it follows from it */
+        const say = (window.__sorry = (title, text) => {
+          if (said) return;
+          said = true;
           const show = () => {
             const box = document.getElementById('sorry');
             box.querySelector('strong').textContent = title;
@@ -80,15 +84,7 @@
             box.hidden = false;
           };
           document.readyState === 'loading' ? addEventListener('DOMContentLoaded', show) : show();
-        };
-        // The page arrived but the game did not: an update is being rolled out at this moment, or the line broke.
-        addEventListener(
-          'error',
-          (e) => {
-            if (e.target.tagName === 'SCRIPT') say('The game could not start.', 'A part of it could not be downloaded. Wait a moment, then reload the page.');
-          },
-          true,
-        );
+        });
         if (navigator.gpu || /[?&]webgl\b/.test(location.search)) return;
         // a plain http address: there browsers keep the graphics card from every page, however new they are
         if (!isSecureContext) {

@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { either, json, ownOf } from '../net/route.ts';
 import type { Gfx } from './gfx.ts';
 import type { GroundLayers } from './terrain.ts';
 
@@ -38,14 +39,19 @@ export class Loaders {
         p.catch(() => {
           k.transcoderPending = null;
           this.ktx2.dispose();
+          this.ktx2.setTranscoderPath(ownOf(`${base}basis/`));
         });
       return p;
     };
     this.gltf = new GLTFLoader().setKTX2Loader(this.ktx2).setMeshoptDecoder(MeshoptDecoder);
   }
+  /** a model, with everything in it */
+  model(url: string) {
+    return either(url, (u) => this.gltf.loadAsync(u));
+  }
   /** A compressed picture. Of a big one this is everything but the largest size, a quarter of the bytes; sharp() brings the rest. */
   async picture(base: string, path: string): Promise<THREE.CompressedTexture> {
-    const tex = (await this.ktx2.loadAsync(base + path)) as THREE.CompressedTexture;
+    const tex = (await either(base + path, (u) => this.ktx2.loadAsync(u))) as THREE.CompressedTexture;
     if (this.big.has(path)) {
       const top: Top = { url: base + topOf(path), tex, job: null, gone: () => this.drop(top) };
       tex.addEventListener('dispose', top.gone);
@@ -96,7 +102,7 @@ export class Loaders {
     await Promise.all(Array.from({ length: calm ? 4 : 16 }, lane));
   }
   private fetch(t: Top): Promise<void> {
-    return (t.job ??= this.ktx2.loadAsync(t.url).then(
+    return (t.job ??= either(t.url, (u) => this.ktx2.loadAsync(u)).then(
       (q) => {
         if (this.half.get(t.tex) !== t) return;
         this.drop(t);
@@ -117,7 +123,7 @@ export class Loaders {
     const [albedo, normal, info] = await Promise.all([
       this.picture(base, `assets/ground/${biome}_a.ktx2`),
       this.picture(base, `assets/ground/${biome}_n.ktx2`),
-      fetch(`${base}assets/ground/${biome}.json`).then((r) => r.json()),
+      json<GroundLayers['info']>(`${base}assets/ground/${biome}.json`),
     ]);
     for (const t of [albedo, normal] as THREE.Texture[]) {
       t.wrapS = t.wrapT = THREE.RepeatWrapping;
