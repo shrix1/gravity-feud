@@ -73,6 +73,8 @@ Small helpers, all in `tools/`:
 
 ## Put it online
 
+**On this Mac:** double-click `go-online.command`. It asks for the sign-in once and does the rest. The same by hand:
+
 ```bash
 npx wrangler auth create personal   # once: sign in to the personal Cloudflare account
 tools/deploy.sh                     # builds, checks the account, deploys to https://downhill.shrix1.com

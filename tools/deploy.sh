@@ -37,6 +37,15 @@ if ! CLOUDFLARE_ACCOUNT_ID=$ACCOUNT $W whoami 2>/dev/null | grep -q "$ACCOUNT"; 
   exit 1
 fi
 
+# two at a time would get in each other's way: a double-click on go-online.command while somebody is at it already
+LOCK="${TMPDIR:-/tmp}/gravity-feud-deploy.pid"
+if [ -f "$LOCK" ] && kill -0 "$(cat "$LOCK")" 2>/dev/null; then
+  echo "The game is being put online already. Nothing to do here."
+  exit 3
+fi
+echo $$ > "$LOCK"
+trap 'rm -f "$LOCK"' EXIT
+
 node_modules/.bin/tsc --noEmit -p .
 node_modules/.bin/tsc --noEmit -p server
 node_modules/.bin/vite build
