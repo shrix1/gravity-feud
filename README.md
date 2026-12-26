@@ -1,5 +1,9 @@
 # Gravity Feud
 
+**Play it: https://downhill.shrix1.com** (no account, nothing to install)
+
+![Gravity Feud](docs/shots/card.jpg)
+
 Downhill mountain-bike racing with fists, in the browser. Six courses on three mountains, eight riders, tricks that pay for speed,
 shortcuts, and rivals who hit back. Made in the spirit of the PS2 downhill games; own name, riders, trails, pictures and music.
 
