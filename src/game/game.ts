@@ -5,7 +5,7 @@ import { clamp } from '../../shared/math.ts';
 import { GameAudio, type Ear } from '../audio/audio.ts';
 import { InputManager, type PlayerExtras } from '../input/input.ts';
 import { NetClient, type RaceStart } from '../net/client.ts';
-import { get, remember } from '../net/route.ts';
+import { DOOR, get, remember } from '../net/route.ts';
 import { attract, CAMERAS, REACH } from '../render/camera.ts';
 import { createGfx, type Gfx, type Level, LEVELS, type Quality } from '../render/gfx.ts';
 import { setQuat } from '../../shared/bike.ts';
@@ -110,7 +110,7 @@ export class Game implements GameApi {
     this.host = host;
     this.base = base;
     this.input = new InputManager(this.settings.controls);
-    this.net = new NetClient({ look: () => this.profile.look, settings: () => ({ track: this.profile.track, bots: this.profile.bots, difficulty: this.profile.difficulty, fighting: this.profile.fighting }) });
+    this.net = new NetClient({ door: DOOR, look: () => this.profile.look, settings: () => ({ track: this.profile.track, bots: this.profile.bots, difficulty: this.profile.difficulty, fighting: this.profile.fighting }) });
     this.tracks = trackInfos(this.saved.best);
     this.wireNet();
   }

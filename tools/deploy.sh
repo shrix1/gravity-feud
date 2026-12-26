@@ -63,7 +63,8 @@ cp -R dist/. "$COPY"
 rm "$COPY/index.html"
 printf '  X-Robots-Tag: noindex\n' >> "$COPY/_headers"
 printf '/ https://%s/ 302\n' "$HOST" > "$COPY/_redirects"
-if ! CLOUDFLARE_ACCOUNT_ID=$ACCOUNT careful $W pages deploy "$COPY" --project-name $SECOND --branch main --commit-dirty=true --commit-message "game files"; then
+# (server/second/ is its door to the same online rooms)
+if ! CLOUDFLARE_ACCOUNT_ID=$ACCOUNT careful $W pages deploy "$COPY" --cwd server/second --project-name $SECOND --branch main --commit-dirty=true --commit-message "game files"; then
   echo "The files did not get to the second server ($SECOND.pages.dev). The game itself was not touched; start me again."
   exit 1
 fi

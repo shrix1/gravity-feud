@@ -1,0 +1,9 @@
+// The second server of the game (src/start.js): the same files, and a door to the same rooms, both closer to some people than downhill.shrix1.com.
+// tools/deploy.sh fills it. It has nothing of its own: whatever comes in at the door goes straight to the game's Worker.
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "gravity-feud-files",
+  "compatibility_date": "2026-12-01",
+  "pages_build_output_dir": "../../dist",
+  "services": [{ "binding": "GAME", "service": "gravity-feud" }]
+}

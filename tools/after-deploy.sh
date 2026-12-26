@@ -41,17 +41,19 @@ case $URL in https://downhill.shrix1.com)
 esac
 for f in assets/index-GONE.js some/where/else; do is "$f does not exist" '^404' "$(get -o /dev/null -w '%{http_code} %{content_type}' "$URL/$f")"; done
 
-is "a room opens through the address" '^welcome' "$(perl -e 'alarm 30; exec @ARGV' node --input-type=module -e '
-  const url = process.argv[1];
+room() { perl -e 'alarm 30; exec @ARGV' node --input-type=module -e '
+  const [, url, door] = process.argv;
   const { protocol } = await (await fetch(`${url}/api/health`)).json();
   const { code, error } = await (await fetch(`${url}/api/rooms`, { method: "POST", headers: { Origin: url }, body: "{}" })).json();
   if (!code) throw new Error(error);
-  const ws = new WebSocket(`${url.replace(/^http/, "ws")}/api/ws/${code}`, { headers: { Origin: url } });
+  const ws = new WebSocket(`${door.replace(/^http/, "ws")}/api/ws/${code}`, { headers: { Origin: url } });
   const t = Date.now();
   ws.onopen = () => ws.send(JSON.stringify({ t: "hello", v: protocol, look: { name: "Test" }, token: null, race: -1, settings: {} }));
   ws.onmessage = (m) => { const o = JSON.parse(m.data); if (o.t !== "welcome" && o.t !== "error") return; console.log(o.t, code, o.msg ?? `${Date.now() - t} ms`); ws.send(JSON.stringify({ t: "bye" })); ws.close(); };
   ws.onerror = (e) => { console.log("no connection:", e.message); process.exit(1); };
-' "$URL" 2>&1)"
+' "$URL" "$1" 2>&1; }
+is "a room opens through the address" '^welcome' "$(room "$URL")"
+[ -n "${second:-}" ] && is "and over the second server" '^welcome' "$(room "$second")"
 if [ -s server/.admin-key ]; then is "the list of best times knows its owner" 'knows the key' "$(node tools/board.mjs check 2>&1)"; fi
 
 before=$(node tools/board.mjs list)

@@ -41,6 +41,9 @@ export const get = <T>(url: string, read: (r: Response) => Promise<T>, init?: Re
   });
 export const json = <T>(url: string): Promise<T> => get(url, (r) => r.json() as Promise<T>);
 
+/** the second server when it was chosen: it also has a door to the online rooms (server/second/) */
+export const DOOR = BASE === OWN ? undefined : BASE;
+
 /** The title is up and every file came the short way: next time without asking around (and the browser still has the files from there). */
 export function remember() {
   try {

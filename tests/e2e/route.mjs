@@ -15,22 +15,25 @@ const visit = async (ctx, name, { prepare, race = true, allow } = {}) => {
     await p.evaluate(() => { const g = window.__game; return g.startRace({ mode: 'race', track: 'rustback', players: [{ device: 'kb1', look: g.profile.look }], bots: 3, difficulty: 1, fighting: true }); });
     await p.waitForFunction('window.__game.race?.sim.phase === "race"', null, { timeout: 60000 });
   }
+  const doors = [];
+  p.on('websocket', (w) => doors.push(w.url()));
+  const room = await p.evaluate(async () => { const r = await window.__game.net.create({ public: false }); window.__game.net.leave(); return !!r; }).catch((e) => String(e));
   const s = await p.evaluate(() => ({ base: window.__base, kept: localStorage.getItem('gravity-feud:way'), real: window.__game.models.real, sorry: document.getElementById('sorry').hidden, sound: !!window.__game.audio.unpacked }));
   ctx.off('response', note);
   await p.close();
-  return { ...s, from, errors: p.errors, name, fine: s.sorry && s.real.bike && s.real.rider };
+  return { ...s, doors, room, from, errors: p.errors, name, fine: s.sorry && s.real.bike && s.real.rider && room === true };
 };
 const fresh = async (fn) => {
   const { ctx, close } = await chrome({ width: 900, height: 560 });
   try { return await fn(ctx); } finally { await close(); }
 };
 let bad = 0;
-const say = (r, checks) => (bad += report(r.name, [['title, bikes and riders are there', r.fine], ...checks, ['', true, `${r.from.second} files from the second server, ${r.from.own} from the page's own`]].map(([a, b, c]) => [a || 'files', b, c]), r.errors));
+const say = (r, checks) => (bad += report(r.name, [['title, bikes, riders and an online room are there', r.fine], ...checks, ['', true, `${r.from.second} files from the second server, ${r.from.own} from the page's own`]].map(([a, b, c]) => [a || 'files', b, c]), r.errors));
 const cases = {
   close: () => fresh(async (ctx) => {
     await ctx.route(`${srv.url}assets/way.txt`, slow);
     const a = await visit(ctx, 'the second server is closer');
-    say(a, [['the files come from there', a.base === second && a.from.second > 60 && a.from.own <= 3], ['and it is remembered', a.kept === second]]);
+    say(a, [['the files come from there', a.base === second && a.from.second > 60 && a.from.own <= 3], ['and it is remembered', a.kept === second], ['online rooms go that way too', a.doors.length === 1 && a.doors[0].startsWith(second.replace('http', 'ws')), a.doors.join(' ').slice(0, 60)]]);
     let asked = 0;
     await ctx.route(`${srv.url}assets/way.txt`, (r) => (asked++, r.continue()));
     const b = await visit(ctx, 'the next visit', { race: false });
@@ -39,7 +42,7 @@ const cases = {
   equal: () => fresh(async (ctx) => {
     await ctx.route(`${second}assets/way.txt`, slow);
     const r = await visit(ctx, 'the page\'s own server is closer', { race: false });
-    say(r, [['the files come from there', r.base === '/' && r.from.own > 40 && r.from.second <= 2], ['nothing is remembered', r.kept === null]]);
+    say(r, [['the files come from there', r.base === '/' && r.from.own > 40 && r.from.second <= 2], ['online rooms as well', r.doors.length === 1 && r.doors[0].startsWith(srv.url.replace('http', 'ws'))], ['nothing is remembered', r.kept === null]]);
   }),
   dead: () => fresh(async (ctx) => {
     await ctx.route(`${srv.url}assets/way.txt`, slow);

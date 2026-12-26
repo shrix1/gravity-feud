@@ -2,6 +2,7 @@
 import { afterAll, afterEach, beforeAll, expect, test, vi } from 'vitest';
 import { botsOf, look, Player, racing, slotOf, until, wait } from './player.ts';
 import { startServer, type TestServer } from './server.ts';
+import { NetClient } from '../../src/net/client.ts';
 
 // several builders share this machine
 vi.setConfig({ testTimeout: 25000, hookTimeout: 40000 });
@@ -123,4 +124,42 @@ test("host's tab in the background: somebody else takes the bots", async () => {
   expect([...b.taken[0].slots].sort()).toEqual(botsOf(b));
   expect(b.net.owns(slotOf(a))).toBe(false);
   await until('released', () => a.released.length);
+});
+
+test('a second door that stays shut is no trouble: the first one opens, and after two times it is the only one', async () => {
+  const dead = 'http://127.0.0.1:1';
+  const { createServer } = await import('node:net');
+  // takes the call and never says a word
+  const mute = createServer((s) => void s.on('error', () => {}));
+  const port = await new Promise<number>((r) => mute.listen(0, '127.0.0.1', () => r((mute.address() as { port: number }).port)));
+  try {
+    const client = (door: string) => new NetClient({ look: () => look('Dora'), base: srv.base, door, storage: null });
+    const d = client(dead);
+    const own = d as unknown as { door: string };
+    for (const left of [dead, '', '']) {
+      const r = await d.create({ public: false });
+      expect(r.code).toMatch(/^[A-Z0-9]{4}$/);
+      expect(own.door).toBe(left);
+      d.leave();
+    }
+    // it does not answer: four seconds, not for ever
+    const m = client(`http://127.0.0.1:${port}`);
+    const t = performance.now();
+    await m.create({ public: false });
+    expect(performance.now() - t).toBeLessThan(6000);
+    m.leave();
+    // the same rooms behind both; and what the server refuses is refused once
+    const g = client(srv.base.replace('127.0.0.1', 'localhost'));
+    await expect(g.join('ZZZZ')).rejects.toThrow(/no room/i);
+    // called off while it knocks: nothing goes on behind the player's back
+    const c = client(`http://127.0.0.1:${port}`);
+    const going = c.create({ public: false }).catch((e: Error) => e.message);
+    await wait(400);
+    c.leave();
+    await going;
+    expect(c.connected).toBe(false);
+    expect(c.room).toBe(null);
+  } finally {
+    mute.close();
+  }
 });

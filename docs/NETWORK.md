@@ -161,6 +161,28 @@ Vite needs a proxy so that the page and the API share an origin: `server: { prox
 `dist/` must exist for this (`npm run build`), or pass `--assets <any folder>`. Programs without an `Origin` header are refused there,
 because wrangler shows the Worker its real host name.
 
+## Two servers
+
+On its free plan Cloudflare does not answer for `shrix1.com` from the nearest place everywhere. Measured in India on 2026-12-26, a line with
+60 Mbit/s:
+
+| | `downhill.shrix1.com` (Singapore) | `gravity-feud-files.pages.dev` (Chennai, Mumbai) |
+|---|---|---|
+| one connection | 1 Mbit/s | 60 Mbit/s |
+| title, first visit (30 MB) | not within 3 minutes | 7.5 s |
+| a message in a room, there and back | 190 to 290 ms, one in ten over 600 | 50 to 65 ms, one in ten over 130 |
+
+`workers.dev` was tried as well and is answered from Singapore like the domain. So the files lie on both, and the page takes the closer one:
+
+- `src/start.js`, in the page itself, asks both before anything big is loaded. The choice is remembered for as long as it works.
+- `src/net/route.ts`: a file that does not arrive from the second server comes from the page's own; after two of them all the others do.
+- `server/second/` is a door to the same rooms: a Pages Function that hands the WebSocket to the game's Worker. If it does not open, the
+  client takes the first door (`door` in `src/net/client.ts`).
+- The page itself, the times and opening a room stay at `downhill.shrix1.com`. Nobody plays at the second address: it leads to the first.
+
+A race over the second door costs one more request per person. `tests/e2e/route.mjs` tries a second server that is closer, farther away,
+dead, lossy and out of date.
+
 ## Deploy
 
     npx wrangler auth create personal     # only if no saved sign-in reaches the personal account; opens the browser: the personal account, not the work one
@@ -180,5 +202,7 @@ It leaves nothing in the public list. Single browser tests visit the real addres
 `public/_headers` holds the caching rules. Nothing is marked "keep for ever": the mark would also stick to the "not found" answer somebody gets
 while a new version is rolled out. A page left open during an update notices it at the next race, reloads and says so (`src/game/fresh.ts`).
 
-This creates the Worker, three Durable Object classes and the DNS record `downhill.shrix1.com`; the zone `shrix1.com` must be in that
+This creates the Worker, three Durable Object classes and the DNS record `downhill.shrix1.com`. The Pages project `gravity-feud-files` was made
+once by hand (`npx wrangler pages project create gravity-feud-files --production-branch main --force`; without `--force` Wrangler makes a Worker
+of it when an AI agent asks, and changes `package.json` and `vite.config.ts` on the way). For all of it the zone `shrix1.com` must be in that
 account. A deploy disconnects everybody for a moment; clients reconnect and running races go on.

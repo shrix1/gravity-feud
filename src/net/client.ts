@@ -51,6 +51,8 @@ export interface NetOptions {
   settings?: () => Partial<Pick<RoomSettings, 'track' | 'bots' | 'difficulty' | 'fighting'>>;
   /** origin of the server, default: where the page came from */
   base?: string;
+  /** a second door to the same rooms, closer to some people (src/start.js); the first one is taken when it does not open */
+  door?: string;
   /** keeps the seat across a page reload; default sessionStorage, null = off */
   storage?: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null;
 }
@@ -159,6 +161,9 @@ export class NetClient implements NetApi {
 
   private o: NetOptions;
   private base: string;
+  private door: string;
+  /** how often the second door stayed shut while the first one opened */
+  private shut = 0;
   private storage: NetOptions['storage'];
   private ws: WebSocket | null = null;
   private code = '';
@@ -205,6 +210,7 @@ export class NetClient implements NetApi {
   constructor(o: NetOptions) {
     this.o = o;
     this.base = (o.base ?? globalThis.location?.origin ?? '').replace(/\/$/, '');
+    this.door = (o.door ?? '').replace(/\/$/, '');
     let st = o.storage;
     if (st === undefined) {
       try {
@@ -467,11 +473,24 @@ export class NetClient implements NetApi {
     return this.room!;
   }
 
-  /** One attempt; resolves when the server has given us a seat. */
-  private open(): Promise<void> {
+  /** One attempt, by the closer door first; resolves when the server has given us a seat. */
+  private async open(): Promise<void> {
+    if (!this.door) return this.knock(this.base, 10000);
+    const { turn, code } = this;
+    try {
+      return await this.knock(this.door, 4000);
+    } catch (e) {
+      // the server itself has said no, or the player has gone elsewhere in the meantime
+      if ((e as { final?: boolean }).final || turn !== this.turn || code !== this.code) throw e;
+    }
+    await this.knock(this.base, 10000);
+    // Twice is no accident. (If this door had not opened either, the line would have been down, and the other one could not help it.)
+    if (++this.shut > 1) this.door = '';
+  }
+  private knock(at: string, ms: number): Promise<void> {
     return new Promise((resolve, reject) => {
       let settled = false;
-      const ws = new WebSocket(`${this.base.replace(/^http/, 'ws')}/api/ws/${this.code}`);
+      const ws = new WebSocket(`${at.replace(/^http/, 'ws')}/api/ws/${this.code}`);
       ws.binaryType = 'arraybuffer';
       this.ws = ws;
       const fail = (msg: string, final: boolean) => {
@@ -483,7 +502,7 @@ export class NetClient implements NetApi {
         if (this.ws === ws) this.ws = null;
         reject(Object.assign(new Error(msg), { final }));
       };
-      const limit = setTimeout(() => fail(MESSAGES.offline, false), 10000);
+      const limit = setTimeout(() => fail(MESSAGES.offline, false), ms);
       ws.onopen = () => {
         const s = this.o.settings?.() ?? {};
         this.post({ t: 'hello', v: PROTOCOL, look: this.o.look(), token: this.token, race: this.race?.loaded ? this.race.wire.n : -1, settings: s });

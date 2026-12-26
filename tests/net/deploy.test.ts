@@ -96,7 +96,7 @@ test.skipIf(spawnSync('which', ['expect']).status !== 0)('the second server gets
   expect(r.code).toBe(0);
   expect(at0(': pages deploy')).toBeGreaterThan(-1);
   expect(at0(': pages deploy')).toBeLessThan(at0(': deploy'));
-  expect(r.calls[at0(': pages deploy')]).toMatch(new RegExp(`^${PERSONAL} .* --project-name gravity-feud-files --branch main `));
+  expect(r.calls[at0(': pages deploy')]).toMatch(new RegExp(`^${PERSONAL} .* --cwd server/second --project-name gravity-feud-files --branch main `));
   expect(readFileSync(at('second'), 'utf8')).toBe('./404.html ./_headers ./_redirects ./assets/a.js /*\n  X: y\n  X-Robots-Tag: noindex\n/ https://downhill.shrix1.com/ 302\n');
   // it did not work out: the game people are playing stays as it is
   r = deploy({ PAGES: '1' });
